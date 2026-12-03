@@ -3211,7 +3211,7 @@ $("attach").onclick = () => $("file").click();
 $("file").onchange = (e) => { addImages(e.target.files); e.target.value = ""; };
 $("slashBtn").onclick = () => { const i = $("input"); if (!i.value.startsWith("/")) i.value = "/" + i.value; i.focus(); updateSlash(); sendMode(); };
 $("input").addEventListener("input", () => { resize(); state.slashSel = 0; updateSlash(); sendMode(); main.classList.toggle("typing", !!$("input").value); });
-$("input").addEventListener("blur", () => setTimeout(() => { $("slash").hidden = true; }, 120));
+$("input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("input")) $("slash").hidden = true; }, 120));   // unless it has the focus again
 $("input").addEventListener("paste", (e) => {
   const files = [...(e.clipboardData || {}).items || []].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
   if (files.length) { e.preventDefault(); addImages(files); }
@@ -3265,6 +3265,16 @@ const saved = fromHash || store.get("nanocode.key");
 })();
 if (saved) connect(saved); else askKey("");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+<script>
+  // Type anywhere to write a message: a character key pressed while no other field is in use goes to the box.
+  document.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.key.length !== 1 || e.key === " ") return; // Tab, Esc, arrows, shortcuts, Space on a button: not typing
+    const el = document.activeElement;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;               // another field is being typed in
+    if (document.getElementById("login").classList.contains("show")) return;                                 // the API key is being asked for
+    document.getElementById("input").focus();                                                                // the character lands in the box
+  });
 </script>
 </body>
 </html>
