@@ -60,6 +60,18 @@ The same `"providers"` entry can also change a built-in provider, for example to
 | `api_key` | The key (instead of `"api_keys"` or the environment) |
 | `models` | Models to list in `/model`, besides the ones the API reports |
 | `headers` | Extra HTTP headers |
+
+### More than one of your own
+
+An entry under `"providers"` with a name that isn't a built-in provider is a provider of its own, used like any other (`/provider my-proxy`, the web page's picker). It needs a `base_url`; `label` is the name shown:
+
+```json
+"providers": {
+  "my-proxy": {"label": "My proxy", "base_url": "https://llm.example.com/v1", "api_key": "…", "models": ["big-model"]}
+}
+```
+
+The web page's **Settings → Providers** adds, edits and removes these, and saves any provider's key, without editing the file.
 | `max_tokens` | A cap on the reply length, if the API rejects 16000 |
 | `reasoning` | `true` to send the `/think` level as `reasoning_effort` |
 

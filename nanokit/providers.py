@@ -276,6 +276,183 @@ def mask(key):
     return f"{key[:6]}…{key[-4:]}" if len(key) > 12 else "set"
 
 
+# --- Providers the user adds (the web page's Settings, or by hand in the config) ---
+# "providers": {"<name>": {"label", "base_url", "api_key", "models": [...], "headers"}} with a name that isn't one of
+# the built-in ones is another OpenAI-compatible API, like "custom", under its own name.
+BUILT_IN = set(nc.PROVIDERS) | {p.name for p in PROVIDER_LIST}
+USER_ADDED = set()
+
+
+def sync_user_providers():
+    """Makes the providers in the config's "providers" that nanocode doesn't know into providers, and forgets the
+    ones removed from it. Called before the provider is picked (apply_config) and when they're listed."""
+    configured = nc.st.config.get("providers") if isinstance(nc.st.config.get("providers"), dict) else {}
+    wanted = {name: value for name, value in configured.items()
+              if name not in BUILT_IN and isinstance(value, dict) and value.get("base_url")}
+    for name in USER_ADDED - set(wanted):
+        nc.PROVIDERS.pop(name, None)
+        nc.API_PROVIDERS.pop(name, None)
+        USER_ADDED.discard(name)
+    for name, value in wanted.items():
+        label = str(value.get("label") or name)
+        desc = str(value.get("description") or value.get("base_url"))
+        current = nc.API_PROVIDERS.get(name)
+        if current is None:
+            nc.API_PROVIDERS[name] = Provider(name, label, desc, "", needs_key=False, max_tokens=None)
+        else:
+            current.label, current.desc = label, desc
+        nc.PROVIDERS[name] = ("api", label, desc)
+        USER_ADDED.add(name)
+
+
+nc.sync_providers = sync_user_providers
+
+
+def key_source(name):
+    """Where a provider's key comes from: "config", "env" (an environment variable, which wins over nothing here
+    and can't be changed from the page), or None. With the masked key."""
+    if name == "openrouter":
+        if nc.st.config.get("openrouter_api_key"):
+            return "config", mask(nc.st.config["openrouter_api_key"])
+        if os.environ.get("OPENROUTER_API_KEY"):
+            return "env", mask(os.environ["OPENROUTER_API_KEY"])
+        return None, None
+    api = nc.API_PROVIDERS.get(name)
+    if api is None:
+        return None, None
+    saved = api.settings().get("api_key") or (nc.st.config.get("api_keys") or {}).get(name)
+    if saved:
+        return "config", mask(saved)
+    env = next((v for v in api.env if os.environ.get(v)), None)
+    return ("env", mask(os.environ[env])) if env else (None, None)
+
+
+def describe_provider(name):
+    """What the web page's Settings shows of a provider: never the key itself."""
+    source, masked = key_source(name)
+    info = {"key": masked, "key_source": source, "user_added": name in USER_ADDED}
+    if name == "ollama":
+        info.update(base_url=nc.st.config.get("ollama_url") or nc.OLLAMA_DEFAULT_URL, takes_key=False,
+                    takes_base_url=True)
+    elif name == "openrouter":
+        info.update(takes_key=True, takes_base_url=False, keys_url="https://openrouter.ai/keys")
+    elif name in nc.API_PROVIDERS:
+        api = nc.API_PROVIDERS[name]
+        info.update(base_url=api.base(), takes_key=True, needs_key=api.needs_key, keys_url=api.keys_url,
+                    takes_base_url=name == "custom" or name in USER_ADDED or api.local,
+                    models_list=list(api.settings().get("models") or []))
+    else:
+        info.update(takes_key=False, takes_base_url=False)
+    return info
+
+
+def clean_name(name):
+    name = str(name or "").strip().lower()
+    if not name or len(name) > 32 or not all(c.isalnum() or c in "-_" for c in name) or not name[0].isalnum():
+        raise ValueError("the name is letters, digits, - and _ (up to 32), like my-proxy")
+    return name
+
+
+def check_url(url):
+    url = str(url or "").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise ValueError("the base URL starts with http:// or https://, like https://api.example.com/v1")
+    return url
+
+
+def update_provider(name, data, create=False):
+    """Saves what the page sent for a provider: "api_key" ("" removes the saved key), "base_url", "label",
+    "models" (a list or a comma-separated string). create=True adds a new one. Raises ValueError with what's wrong."""
+    if create:
+        name = clean_name(name)
+        if name in nc.PROVIDERS:
+            raise ValueError(f"there's already a provider named {name}")
+        if not data.get("base_url"):
+            raise ValueError("a new provider needs its base URL (where its OpenAI-compatible API is)")
+    elif name not in nc.PROVIDERS:
+        raise ValueError(f"unknown provider '{name}'")
+    if name == "claude":
+        raise ValueError("the Claude subscription uses your Claude login: there's nothing to set here")
+    config = nc.st.config
+    if name == "ollama":
+        if "base_url" in data:
+            config["ollama_url"] = check_url(data["base_url"])
+            if nc.st.provider == "ollama" and not os.environ.get("OLLAMA_HOST"):
+                nc.st.ollama_url = config["ollama_url"]
+        nc.save_config()
+        return
+    if name == "openrouter":
+        if "api_key" in data:
+            key = str(data["api_key"] or "").strip()
+            if key:
+                config["openrouter_api_key"] = key
+            else:
+                config.pop("openrouter_api_key", None)
+            if nc.st.provider == "openrouter":
+                nc.st.openrouter_key = key or os.environ.get("OPENROUTER_API_KEY")
+        nc.save_config()
+        return
+    user = create or name in USER_ADDED
+    providers = config.setdefault("providers", {})
+    settings = providers.get(name) if isinstance(providers.get(name), dict) else {}
+    settings = dict(settings)
+    if "base_url" in data and (user or name == "custom" or nc.API_PROVIDERS[name].local):
+        url = str(data["base_url"] or "").strip()
+        if url:
+            settings["base_url"] = check_url(url)
+        elif user:
+            raise ValueError("a provider you added needs its base URL")
+        else:
+            settings.pop("base_url", None)           # back to the built-in address
+    if user and data.get("label") is not None:
+        settings["label"] = str(data["label"]).strip()[:40] or name
+    if "models" in data:
+        models = data["models"]
+        if isinstance(models, str):
+            models = models.split(",")
+        settings["models"] = [str(m).strip() for m in models or [] if str(m).strip()][:50]
+        if not settings["models"]:
+            settings.pop("models")
+    if "api_key" in data:                            # "" removes the saved key
+        key = str(data["api_key"] or "").strip()
+        keys = dict(config.get("api_keys") or {})
+        settings.pop("api_key", None)
+        keys.pop(name, None)
+        if key and (user or name == "custom"):
+            settings["api_key"] = key
+        elif key:
+            keys[name] = key
+        if keys:
+            config["api_keys"] = keys
+        else:
+            config.pop("api_keys", None)
+    if settings:
+        providers[name] = settings
+    else:
+        providers.pop(name, None)
+    if not providers:
+        config.pop("providers", None)
+    if name in nc.API_PROVIDERS:
+        nc.API_PROVIDERS[name]._models.clear()
+    sync_user_providers()
+    nc.save_config()
+    return name
+
+
+def remove_provider(name):
+    """Removes a provider the user added (not a built-in one: those can only lose their key)."""
+    if name not in USER_ADDED:
+        raise ValueError("only providers you added can be removed; a built-in one can have its key removed instead")
+    if nc.st.provider == name:
+        raise ValueError("it's the provider in use: switch to another one first")
+    nc.st.config.get("providers", {}).pop(name, None)
+    if not nc.st.config.get("providers"):
+        nc.st.config.pop("providers", None)
+    nc.st.config.get("models", {}).pop(name, None)
+    sync_user_providers()
+    nc.save_config()
+
+
 @command("/provider", "list providers, or switch: /provider <name> · save a key: /provider key <name> <key>")
 async def provider_command(arg):
     words = arg.split()

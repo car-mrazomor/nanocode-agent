@@ -53,7 +53,10 @@ print(reply.choices[0].message.content)
 | `GET` | `/v1/files/{id}` | A file the model sent you (`send_file`) |
 | `GET` | `/v1/search?q=words` | This folder's chats that mention the words, best first, with the matching part |
 | `GET` | `/v1/workspace` | The model and the models to pick from, thinking level, mode, themes, and the commands a client may run |
-| `GET` | `/v1/providers` | Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet |
+| `GET` | `/v1/providers` | Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet. With each one's key as its first and last characters only (`key`, and `key_source`: `config` or `env`), its `base_url`, and what can be set on it (`takes_key`, `takes_base_url`, `user_added`). Keys are never sent whole |
+| `POST` | `/v1/providers/{name}` | Save a provider's settings: `{"api_key": "…"}` (`""` removes the saved key), `{"base_url": "…"}` (Ollama, LM Studio, custom ones), `{"models": ["a", "b"]}` and `{"label": "…"}` (ones you added). Saved to the config. Refused (`400`) on a read-only API |
+| `POST` | `/v1/providers` | Add an OpenAI-compatible provider: `{"id": "my-proxy", "label": "My proxy", "base_url": "https://…/v1", "api_key": "…", "models": ["big-model"]}` (`id` and `base_url` are needed) |
+| `DELETE` | `/v1/providers/{name}` | Remove a provider you added (not the one in use; built-in ones can only lose their key) |
 | `POST` | `/v1/provider` | Switch the server to another provider, for every client: `{"provider": "ollama", "model": "qwen3"}` (the model is optional). What `/provider` does in the terminal. `409` while a reply is being written; refused (`400`) on a read-only API |
 | `GET` | `/` | The [web app](web-ui.md) (no key needed for the page; it asks for the key) |
 | `GET` | `/health`, `/v1/health` | Liveness check (no key needed) |
@@ -144,7 +147,7 @@ curl http://127.0.0.1:8765/v1/chat/completions -H "Authorization: Bearer $KEY" \
 
 Every API conversation is a normal saved nanocode chat in `.nanocode/sessions/`, so you can open it later in the app with `/resume`. A `session_id` you choose (runs, or the `X-Nanocode-Session-Id` header) names it, and later requests with the same id continue it.
 
-nanocode works on one chat at a time, so requests run **one after another**: a second request waits until the first one is done. Up to 20 can wait; more get `429`. If a client disconnects (or times out) before its turn is done, the turn is stopped, so a retry doesn't run the same edits twice. (A client that closes its sending side right after the request counts as disconnected, so keep the connection open until the answer arrives; all common HTTP clients do.)
+Each chat (`session_id`) runs on its own, as the terminal's tabs do: **different chats are answered at the same time**, and requests to the **same chat run one after another** (a second one waits until the first is done). Up to 20 can wait; more get `429`. Up to 12 chats stay open between turns (on the Claude subscription, a connection each); the least recently used are saved and closed, and opened again when they're used. `GET /v1/sessions` marks the chats being answered (`"running": true`), including a new chat whose first reply is still being written. The model, the provider and the thinking level are the server's, shared by every chat; switching the provider waits until no chat is being answered. If a client disconnects (or times out) before its turn is done, the turn is stopped, so a retry doesn't run the same edits twice. (A client that closes its sending side right after the request counts as disconnected, so keep the connection open until the answer arrives; all common HTTP clients do.)
 
 ## Permissions
 

@@ -177,7 +177,7 @@ def test_runs_events_and_status(sandbox, monkeypatch):
         assert "tool.started" in kinds and "tool.completed" in kinds and "delta" in kinds
         info = json.loads((await request(port, "GET", f"/v1/runs/{run_id}"))[2])
         assert info["status"] == "completed" and info["output"] == "Done." and info["session_id"] == "my-run"
-        assert nc.st.session["id"] == "my-run"
+        assert api.chats["my-run"].session["id"] == "my-run" and api.runs[run_id].tab is api.chats["my-run"]
 
     with_server(test)
 
@@ -238,7 +238,8 @@ def test_providers_are_listed_and_switched(sandbox, monkeypatch):
         status, _, body = await request(port, "POST", "/v1/runs", {"input": "hello again", "session_id": "other"})
         run = api.runs[json.loads(body)["run_id"]]
         await run.task
-        assert run.status == "completed" and nc.st.session["id"] == "other" and nc.st.model == "openrouter/auto-code"
+        assert run.status == "completed" and run.tab.session["id"] == "other" and run.tab.model == "openrouter/auto-code"
+        assert nc.st.model == "openrouter/auto-code"
         assert json.loads((nc.sessions_dir() / "other.json").read_text())["provider"] == "openrouter"
         monkeypatch.setattr(nc, "provider_status", lambda name: "Ollama isn't running" if name == "ollama" else None)
         status, _, body = await request(port, "POST", "/v1/provider", {"provider": "ollama"})
@@ -246,6 +247,181 @@ def test_providers_are_listed_and_switched(sandbox, monkeypatch):
         listed = json.loads((await request(port, "GET", "/v1/providers"))[2])
         ollama = next(p for p in listed["data"] if p["id"] == "ollama")
         assert not ollama["ready"] and ollama["problem"] == "Ollama isn't running"
+
+    with_server(test)
+
+
+def test_a_chat_keeps_its_history_when_the_page_switches_to_claude(sandbox, monkeypatch):
+    """Switching from an API provider onto the Claude subscription used to save the chat after the switch, when
+    its messages are written as [] (Claude keeps the conversation): everything said before was lost."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-test")
+    nc.st.config["provider"] = "openrouter"
+    nc.apply_config("openrouter")
+    nc.st.auto_approve = True
+
+    class FakeClient:
+        async def disconnect(self):
+            pass
+
+        async def set_model(self, model):
+            pass
+
+    async def fake_client(resume=None):
+        return FakeClient()
+    monkeypatch.setattr(nc, "make_client", fake_client)
+    monkeypatch.setattr(nc, "sdk", nc.sdk or object())
+
+    async def test(port, api):
+        nc.st.session["title"] = "a chat on OpenRouter"
+        nc.st.messages[:] = [{"role": "user", "content": "first question"},
+                             {"role": "assistant", "content": "first answer"}]
+        sid = nc.st.session["id"]
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "claude"})
+        assert status == 200, body
+        saved = json.loads((nc.sessions_dir() / f"{sid}.json").read_text())
+        said = json.dumps(saved)
+        assert "first question" in said and "first answer" in said
+        assert nc.st.session["id"] == sid and nc.st.session.get("turns")
+        nc.save_session()                               # saved again on Claude: the turns stay
+        assert "first answer" in (nc.sessions_dir() / f"{sid}.json").read_text()
+
+    with_server(test)
+
+
+def test_several_chats_are_answered_at_once(sandbox, monkeypatch):
+    """Each chat runs in its own tab: one chat's reply doesn't wait for another's. Turns of one chat still go one
+    at a time, and a provider switch saves every open chat first (converted when it's opened again)."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-test")
+    nc.st.config["provider"] = "openrouter"
+    nc.apply_config("openrouter")
+    nc.st.auto_approve = True
+    gate, started = asyncio.Event(), []
+
+    async def fake_send(text, display=None, images=None):
+        started.append((nc.st.session["id"], text, nc.st.current_tab()))
+        nc.st.session["title"] = nc.st.session.get("title") or text
+        nc.st.messages.append({"role": "user", "content": text})
+        await gate.wait()
+        nc.st.messages.append({"role": "assistant", "content": f"answer to {text}"})
+        nc.save_session()
+    monkeypatch.setattr(nc, "send", fake_send)
+
+    class FakeClient:
+        async def disconnect(self):
+            pass
+
+        async def set_model(self, model):
+            pass
+
+    async def fake_client(resume=None):
+        return FakeClient()
+    monkeypatch.setattr(nc, "make_client", fake_client)
+    monkeypatch.setattr(nc, "sdk", nc.sdk or object())
+
+    async def start(body):
+        status, _, text = await request(port_box[0], "POST", "/v1/runs", body)
+        assert status == 202, text
+        return api_box[0].runs[json.loads(text)["run_id"]]
+
+    port_box, api_box = [], []
+
+    async def test(port, api):
+        port_box.append(port)
+        api_box.append(api)
+        a = await start({"input": "question a", "session_id": "chat-a"})
+        b = await start({"input": "question b", "session_id": "chat-b"})
+        again = await start({"input": "more a", "session_id": "chat-a"})
+        for _ in range(100):
+            if len(started) >= 2:
+                break
+            await asyncio.sleep(0.01)
+        # both chats are being answered, each in its own tab; the second turn of chat a waits for the first
+        assert sorted(s[0] for s in started) == ["chat-a", "chat-b"] and started[0][2] is not started[1][2]
+        assert a.status == b.status == "running" and again.status == "queued"
+        assert a.tab in nc.st.tabs and b.tab in nc.st.tabs and nc.st.active_tab.session.get("title") is None
+        # nothing that needs every chat idle happens meanwhile
+        assert (await request(port, "POST", "/v1/provider", {"provider": "claude"}))[0] == 409
+        assert (await request(port, "POST", "/v1/sessions/delete", {"ids": ["chat-b"]}))[0] == 409
+        gate.set()
+        await asyncio.gather(a.task, b.task, again.task)
+        assert a.status == b.status == again.status == "completed" and again.tab is a.tab
+        assert [m["content"] for m in a.tab.messages] == ["question a", "answer to question a", "more a",
+                                                          "answer to more a"]
+        # a provider switch saves the open chats on the old provider and closes them
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "claude"})
+        assert status == 200, body
+        assert not api.chats and a.tab not in nc.st.tabs
+        saved = json.loads((nc.sessions_dir() / "chat-a.json").read_text())
+        assert "answer to more a" in json.dumps(saved)
+        # opened again on Claude: converted, with its history
+        gate.clear()
+        c = await start({"input": "on claude now", "session_id": "chat-a"})
+        for _ in range(100):
+            if c.tab is not None and c.status == "running" and len(started) == 4:
+                break
+            await asyncio.sleep(0.01)
+        assert "answer to more a" in json.dumps(c.tab.session.get("turns"))
+        gate.set()
+        await c.task
+        # deleting a chat closes its tab; only so many idle chats stay open
+        assert (await request(port, "POST", "/v1/sessions/delete", {"ids": ["chat-a"]}))[0] == 200
+        assert "chat-a" not in api.chats and c.tab not in nc.st.tabs
+        await start({"input": "x", "session_id": "chat-x"})
+        await start({"input": "y", "session_id": "chat-y"})
+        await asyncio.gather(*(r.task for r in api.runs.values()))
+        await api.close_idle_chats(keep=1)
+        assert list(api.chats) == ["chat-y"] and (nc.sessions_dir() / "chat-x.json").is_file()
+
+    with_server(test)
+
+
+def test_provider_settings_from_the_page(sandbox, monkeypatch):
+    """Settings on the page: a key saved (never sent back whole), a provider added, used and removed."""
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    async def test(port, api):
+        listed = json.loads((await request(port, "GET", "/v1/providers"))[2])
+        openai = next(p for p in listed["data"] if p["id"] == "openai")
+        assert listed["editable"] and openai["key"] is None and openai["takes_key"] and not openai["ready"]
+        # a key
+        status, _, body = await request(port, "POST", "/v1/providers/openai", {"api_key": "sk-abcdefghijklmnop"})
+        assert status == 200, body and "sk-abcdefghijklmnop" not in body
+        openai = next(p for p in json.loads(body)["data"] if p["id"] == "openai")
+        assert openai["ready"] and openai["key_source"] == "config" and openai["key"] == "sk-abc…mnop"
+        assert nc.load_config()["api_keys"]["openai"] == "sk-abcdefghijklmnop"
+        await request(port, "POST", "/v1/providers/openai", {"api_key": ""})       # removed
+        assert "api_keys" not in nc.load_config()
+        # a new provider
+        bad = await request(port, "POST", "/v1/providers", {"id": "my proxy", "base_url": "https://x/v1"})
+        assert bad[0] == 400 and "letters" in bad[2]
+        assert (await request(port, "POST", "/v1/providers", {"id": "openai", "base_url": "https://x/v1"}))[0] == 400
+        assert (await request(port, "POST", "/v1/providers", {"id": "proxy", "base_url": "ftp://x"}))[0] == 400
+        status, _, body = await request(port, "POST", "/v1/providers", {
+            "id": "proxy", "label": "My proxy", "base_url": "https://llm.example.com/v1/", "api_key": "secret-key-123456",
+            "models": "big-model, small-model"})
+        assert status == 200, body and "secret-key-123456" not in body
+        proxy = next(p for p in json.loads(body)["data"] if p["id"] == "proxy")
+        assert proxy["label"] == "My proxy" and proxy["user_added"] and proxy["ready"]
+        assert proxy["base_url"] == "https://llm.example.com/v1" and proxy["models_list"] == ["big-model", "small-model"]
+        assert nc.load_config()["providers"]["proxy"]["api_key"] == "secret-key-123456"
+        # it can be switched to, and is still there after the config is read again (a restart)
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "proxy"})
+        assert status == 200, body
+        assert nc.st.provider == "proxy" and nc.st.model == "big-model"
+        assert nc.API_PROVIDERS["proxy"].url() == "https://llm.example.com/v1/chat/completions"
+        nc.st.config = nc.load_config()
+        assert nc.apply_config() is None and nc.st.provider == "proxy"
+        nc.st.auto_approve = True                       # apply_config set the terminal's permission
+        assert (await request(port, "DELETE", "/v1/providers/proxy"))[0] == 400     # in use
+        assert (await request(port, "DELETE", "/v1/providers/openai"))[0] == 400    # built in
+        monkeypatch.setenv("OPENROUTER_API_KEY", "k-test")
+        assert (await request(port, "POST", "/v1/provider", {"provider": "openrouter"}))[0] == 200
+        status, _, body = await request(port, "DELETE", "/v1/providers/proxy")
+        assert status == 200 and "proxy" not in nc.PROVIDERS and "providers" not in nc.load_config()
+        # a read-only server changes nothing
+        nc.st.auto_approve = False
+        status, _, body = await request(port, "POST", "/v1/providers/openai", {"api_key": "sk-abcdefghijklmnop"})
+        assert status == 400 and "read-only" in body and "api_keys" not in nc.load_config()
 
     with_server(test)
 

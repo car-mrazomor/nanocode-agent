@@ -124,8 +124,9 @@ def test_listing_commands_dont_wait_for_a_running_reply(sandbox):
     import asyncio
 
     async def test(port, api):
-        async with api.lock:                       # a reply is running
-            status, _, body = await request(port, "POST", "/v1/runs", {"input": "/help", "command": True})
+        async with api.chat_locks.setdefault("busy", asyncio.Lock()):    # a reply is running in that chat
+            status, _, body = await request(port, "POST", "/v1/runs", {"input": "/help", "command": True,
+                                                                         "session_id": "busy"})
             run = api.runs[json.loads(body)["run_id"]]
             await asyncio.wait_for(run.task, 5)
             assert run.status == "completed" and "Commands" in run.text + "".join(
@@ -198,8 +199,9 @@ def test_mode_comes_with_the_message(sandbox, monkeypatch):
 
     async def test(port, api):
         status, _, body = await request(port, "POST", "/v1/runs", {"input": "plan it", "mode": "plan"})
-        await api.runs[json.loads(body)["run_id"]].task
-        assert modes.current_mode() == "plan"
+        run = api.runs[json.loads(body)["run_id"]]
+        await run.task
+        assert modes.current_mode(run.tab) == "plan"          # that chat's mode
         status, _, _ = await request(port, "POST", "/v1/runs", {"input": "x", "mode": "yolo"})
         assert status == 400
     with_server(test)

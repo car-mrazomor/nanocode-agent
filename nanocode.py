@@ -165,6 +165,10 @@ DEFAULT_MODELS = {"claude": "claude-opus-5-5", "openrouter": "openrouter/auto-co
 # error(status, message), models(), status(), setup(models, current)). They run in the same loop as OpenRouter.
 API_PROVIDERS = {}
 
+
+def sync_providers():
+    """Adds the providers the user made in the config (nanokit/providers.py replaces this). Nothing without it."""
+
 LEARN_PROMPT = (
     "Review our conversation so far and learn from it. Look for: mistakes you made and how they were fixed, "
     "things that took several attempts, corrections or preferences from me, and multi-step procedures likely "
@@ -6745,6 +6749,7 @@ def setup_wizard():
 
 def apply_config(provider=None):
     """Sets provider, model and keys from config (env vars win). Returns an error message or None."""
+    sync_providers()
     provider = provider or st.config.get("provider", "claude")
     if provider not in PROVIDERS:
         return f"unknown provider '{provider}' (choose: {', '.join(PROVIDERS)})"

@@ -33,18 +33,20 @@ A sidebar with every nanocode feature, and the chat next to it:
 | Environment | Where commands run: here, Docker, SSH, Apptainer |
 | Hooks, Plugins | What's set up; trust this project's plugins |
 | Theme | A window over the chat. **Themes**: 19 presets, nanocode's own themes, and the ones you save. **Customize**: every color (or a whole palette generated from one accent), font, density, frosted glass, and the background effect (pattern, color, intensity, size, speed). Themes import and export as JSON; all of it is kept in this browser |
-| Settings | Delete chats (pick several, or all), and what this server runs |
+| Settings | Delete chats (pick several, or all), what this server runs, and its providers: switch to one, save or remove an API key, change an address (Ollama, LM Studio, custom APIs), add your own OpenAI-compatible provider |
 | Help | Every command |
 
 In the message box:
 
 - **`/` opens the command menu**: the same commands as in the terminal (`/compact`, `/init`, `/recap`, `/undo`, `/rollback`, `/think`, your skills and custom commands…), with ↑ ↓ and Tab. Their output shows in the chat, colored as in the terminal. `# note` saves to memory.
-- **Model picker** and **thinking level**, at the bottom right. The picker also lists the **providers**: click one and the server switches to it, with its default model, and the chat goes on with it. A provider that isn't ready yet (no key, Ollama not running) is greyed out and says why. It needs a server that allows edits and commands (`nanocode serve --yes`), and it waits for a reply that is being written. Settings has the same picker.
+- **Model picker** and **thinking level**, at the bottom right. The picker also lists the **providers**: click one and the server switches to it, with its default model, and the chat goes on with it. A provider that isn't ready yet (no key, Ollama not running) is greyed out and says why. It needs a server that allows edits and commands (`nanocode serve --yes`), and it waits for a reply that is being written. Settings has the same picker, and a **Providers** list where keys are added (shown afterwards only as their first and last characters) and new providers are made; changes are saved to the config, so the terminal sees them too.
 - **Build / Plan**: in plan mode the model only reads and plans (`Shift+Tab` switches, as in the terminal).
-- **Files and images:** attach, paste or drop them. Images go to the model as images. Any other file is saved in the project's `.nanocode/uploads/`: a text file (code, CSV, logs…) is attached like `@file` in the terminal, and anything else (PDF, zip, spreadsheet) is there for the model to open with its tools. Up to 25 MB each.
+- **Files and images:** attach, paste or drop them. Images go to the model as images. Any other file is saved in the project's `.nanocode/uploads/`: a text file (code, CSV, logs…) is attached like `@file` in the terminal, and anything else (PDF, zip, spreadsheet) is there for the model to open with its tools. Up to 25 MB each. A **long paste** (over 1,500 characters or 25 lines) becomes a text file the same way, shown as a "Pasted text" chip with its line count, so the box and the chat stay short; click the chip to put the text back in the box.
 - **Pictures and files from the model:** ask for a chart, a PDF or a zip and it sends it (`send_file`). Pictures show in the chat (click for full size), other files have a Download button.
 - The reply streams with Markdown (code blocks have a copy button); each tool call is a line you can click open; **Stop** (or Esc) stops the turn.
 - **Bubbles** (Theme → Customize → Bubbles, the same in every theme): for your messages and for the replies, the background, border, name and time, corner rounding and padding; plus the width, the text size, the tokens and cost line, the copy button and a shadow. Start from Bubbles, Compact, Minimal (plain replies) or Flat (like the terminal), then change anything on its own. Tokens and cost after each reply, and a browser notification when a reply finishes in a background tab.
+
+**Several chats at once:** while a reply is being written you can start a new chat or open another one, and send there too. The first one goes on on the server: its chat blinks in the sidebar ("answering…"), opening it shows the reply where it is, and when it finishes you get a notice.
 
 Reloading the page (or opening it on another device) keeps everything: every chat shows its whole history, on every provider, and a reply that's still being written is picked up where it is.
 

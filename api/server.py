@@ -31,6 +31,7 @@ FILE_PARTS = ("input_file", "file")
 API_MAX_STORED = 100  # responses kept for previous_response_id
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 API_MAX_QUEUED = 20  # turns waiting for the one before them; more get 429
+API_OPEN_CHATS = 12  # chats kept open (their state, a Claude connection each); the least recently used close
 API_HEADER_TIMEOUT = 30  # seconds to send the request line and headers
 API_BODY_TIMEOUT = 120  # seconds to send the body (room for big images on a slow link)
 API_MAX_HEADERS = 100
@@ -59,6 +60,7 @@ class ApiRun:
         self.texts, self.tools = [""], []
         self.usage = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "cost": 0.0}
         self.error, self.task, self.created, self.started = None, None, int(time.time()), False
+        self.tab = None  # the nanocode tab (chat state) it runs in
 
     @property
     def text(self):
@@ -125,7 +127,11 @@ class ApiRun:
 class ApiServer:
     def __init__(self, key):
         self.key = key
-        self.lock = asyncio.Lock()
+        self.lock = asyncio.Lock()   # held while the provider changes: no turn starts meanwhile
+        # Each chat runs in a tab of its own (nanocode's per-chat state, as the terminal's tabs), so several chats
+        # can be answered at once. One turn at a time per chat: its lock.
+        self.chats = {}              # session id -> nanocode Tab, the most recently used last
+        self.chat_locks = {}         # session id -> asyncio.Lock ("" for commands not about a chat)
         self.runs = {}
         self.responses, self.conversations = self.load()
 
@@ -171,52 +177,131 @@ class ApiServer:
     async def execute(self, run, instructions):
         # Listing commands (/memory, /stats...) only print, so they don't wait for a reply that's running.
         lock_free = run.command and run.prompt.strip() in LOCK_FREE_COMMANDS
+        home = nc.st.active_tab                  # the server's own tab: commands that aren't about a chat
         try:
-            async with contextlib.nullcontext() if lock_free else self.lock:
-                run.status, run.started = "running", True
-                if not run.command or (run.session_id and not lock_free):
-                    await api_switch_session(run.session_id)
-                if run.mode and not lock_free:
-                    from nanokit import modes
-                    modes.set_mode(run.mode)
-                run.session_id = nc.st.session["id"]
-                run.emit("run.started", {"session_id": run.session_id, "model": nc.st.model})
-                text = run.prompt if not instructions else \
-                    f"Extra instructions from the app calling nanocode's API:\n{instructions}\n\n---\n\n{run.prompt}"
-                token = nc.EVENTS.set(run.emit)
+            async with self.lock:                # a provider switch under way finishes first
+                pass
+            if lock_free:
+                lock = contextlib.nullcontext()
+            elif run.command and not run.session_id:
+                lock = self.chat_locks.setdefault("", asyncio.Lock())
+            else:
+                run.session_id = run.session_id or nc.make_session_id()
+                lock = self.chat_locks.setdefault(run.session_id, asyncio.Lock())
+            async with lock:
+                if lock_free:
+                    tab = self.chats.get(run.session_id) or home
+                elif run.command and not run.session_id:
+                    tab = home
+                else:
+                    tab = await self.chat_tab(run.session_id)
+                run.tab = tab
+                tab_token = nc.CURRENT_TAB.set(tab)
                 try:
-                    nc.st.last_error = None
-                    nc.out(f"{nc.DIM}API {run.id} · session {run.session_id}{nc.RESET}")
-                    if run.command:
-                        tokens = nc.COMMAND_OUTPUT.set(True), nc.CONFIRMED.set(run.confirmed)
-                        try:
-                            await nc.run_input(run.prompt)
-                        finally:
-                            nc.COMMAND_OUTPUT.reset(tokens[0])
-                            nc.CONFIRMED.reset(tokens[1])
-                        run.session_id = nc.st.session["id"]
-                    else:
-                        images = [nc.save_image(data, mime) for mime, data in run.images]
-                        display = run.prompt + (f"\n[{len(images)} image{'s' * (len(images) > 1)}]" if images else "")
-                        await nc.send(nc.expand_mentions(text, images), display=display, images=images)
+                    await self.run_in_tab(run, instructions, tab, home, lock_free)
                 finally:
-                    nc.EVENTS.reset(token)
-                    if not lock_free:
-                        nc.stream_end()
+                    nc.CURRENT_TAB.reset(tab_token)
             run.finish("completed")
         except asyncio.CancelledError:
-            nc.stream_end()
+            if run.tab is not None:
+                with nc.for_tab(run.tab):
+                    nc.stream_end()
             run.finish("cancelled")
         except Exception as e:
             nc.log_error(e)
             run.finish("failed", str(e))
 
+    async def run_in_tab(self, run, instructions, tab, home, lock_free):
+        run.status, run.started = "running", True
+        if tab is not home and not lock_free:
+            await sync_model(home.model)          # the model is the server's, whichever chat it answers
+        if run.mode and not lock_free:
+            from nanokit import modes
+            modes.set_mode(run.mode)
+        run.session_id = nc.st.session["id"]
+        run.emit("run.started", {"session_id": run.session_id, "model": nc.st.model})
+        text = run.prompt if not instructions else \
+            f"Extra instructions from the app calling nanocode's API:\n{instructions}\n\n---\n\n{run.prompt}"
+        token = nc.EVENTS.set(run.emit)
+        if not lock_free:
+            nc.st.task, nc.st.task_started = run.task, time.time()   # this chat is busy (e.g. for /delete)
+        try:
+            nc.st.last_error = None
+            nc.out(f"{nc.DIM}API {run.id} · session {run.session_id}{nc.RESET}")
+            if run.command:
+                tokens = nc.COMMAND_OUTPUT.set(True), nc.CONFIRMED.set(run.confirmed)
+                try:
+                    await nc.run_input(run.prompt)
+                finally:
+                    nc.COMMAND_OUTPUT.reset(tokens[0])
+                    nc.CONFIRMED.reset(tokens[1])
+                run.session_id = nc.st.session["id"]
+                if tab is not home and tab.model != home.model:   # /model in a chat: the server's model now
+                    home.model = tab.model
+            else:
+                images = [nc.save_image(data, mime) for mime, data in run.images]
+                display = run.prompt + (f"\n[{len(images)} image{'s' * (len(images) > 1)}]" if images else "")
+                await nc.send(nc.expand_mentions(text, images), display=display, images=images)
+        finally:
+            nc.EVENTS.reset(token)
+            if not lock_free:
+                nc.st.task = None
+                nc.stream_end()
+
+    async def chat_tab(self, session_id):
+        """The tab a chat runs in: opened (a saved chat) or made (a new one) the first time it's used."""
+        tab = self.chats.pop(session_id, None)
+        if tab is None or tab not in nc.st.tabs:
+            tab = nc.Tab(model=nc.st.active_tab.model)
+            nc.st.tabs.append(tab)
+            try:
+                with nc.for_tab(tab):
+                    await api_open_chat(session_id)
+            except BaseException:
+                nc.st.tabs.remove(tab)
+                raise
+        self.chats[session_id] = tab
+        await self.close_idle_chats()
+        return tab
+
+    def chat_busy(self, session_id):
+        lock = self.chat_locks.get(session_id)
+        return (lock is not None and lock.locked()) or \
+            any(r.session_id == session_id and not r.done for r in self.runs.values())
+
+    async def close_chat(self, session_id, save=True):
+        """Closes a chat's tab (saved first; its Claude connection ends). It's opened again when it's used."""
+        tab = self.chats.pop(session_id, None)
+        self.chat_locks.pop(session_id, None)
+        if tab is None:
+            return
+        if tab in nc.st.tabs:
+            nc.st.tabs.remove(tab)
+        with nc.for_tab(tab):
+            if save:
+                nc.save_session()
+            if tab.client:
+                try:
+                    await tab.client.disconnect()
+                except Exception as e:
+                    nc.log_error(e)
+                tab.client = None
+
+    async def close_idle_chats(self, keep=API_OPEN_CHATS):
+        """Keeps at most `keep` chats open: the ones used least recently that aren't answering are closed."""
+        for session_id in list(self.chats):
+            if len(self.chats) <= keep:
+                break
+            if not self.chat_busy(session_id):
+                await self.close_chat(session_id)
+
     async def stop(self, run):
         if run.done:
             return
-        if run.started and nc.st.backend == "sdk" and nc.st.client:
+        tab = run.tab
+        if run.started and tab is not None and nc.st.backend == "sdk" and tab.client:
             try:
-                await nc.st.client.interrupt()
+                await tab.client.interrupt()
                 return
             except Exception as e:
                 nc.log_error(e)
@@ -308,9 +393,14 @@ class ApiServer:
                                                    "read_only": nc.tool_is_read_only(t)} for t in nc.active_tools()])
         if method == "GET" and path == "/v1/sessions":
             chats = await asyncio.to_thread(nc.list_sessions, 200)    # reads up to 200 files: not on the loop
-            return await write_json(writer, 200, {"object": "list", "data": [
-                {"id": c["id"], "title": c.get("title"), "created": c.get("created"), "updated": c.get("updated"),
-                 "model": c.get("model")} for c in chats]})
+            answering = {r.session_id: r for r in self.runs.values() if not r.done and not r.command and r.session_id}
+            listed = [{"id": c["id"], "title": c.get("title"), "created": c.get("created"), "updated": c.get("updated"),
+                       "model": c.get("model"), "running": c["id"] in answering} for c in chats]
+            saved = {c["id"] for c in listed}
+            new = [{"id": sid, "title": ((r.tab.session.get("title") if r.tab else None) or r.prompt[:60].strip()),
+                    "created": r.created, "updated": r.created, "model": nc.st.model, "running": True}
+                   for sid, r in answering.items() if sid not in saved]     # a new chat's first reply: no file yet
+            return await write_json(writer, 200, {"object": "list", "data": new + listed})
         if method == "GET" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
             return await write_json(writer, 200, await self.session_with_run(parts[2]))
         if method == "DELETE" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
@@ -330,7 +420,7 @@ class ApiServer:
         if method == "GET" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["export"]:
             return await write_json(writer, 200, api_export(parts[2], query.get("format", "md")))
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["fork"]:
-            async with self.lock:                    # not while a turn is writing that chat
+            async with self.chat_locks.setdefault(parts[2], asyncio.Lock()):   # not while a turn writes that chat
                 fork = api_fork(parts[2])
             return await write_json(writer, 200, fork)
         if method == "GET" and parts[:2] == ["v1", "files"] and len(parts) == 3:
@@ -356,8 +446,25 @@ class ApiServer:
                 if any(not r.done for r in self.runs.values()):
                     raise ApiError(409, "a reply is being written: wait for it, or stop it, before switching providers",
                                    "conflict")
+                for session_id in list(self.chats):   # saved on the old provider; converted when opened again
+                    await self.close_chat(session_id)
                 switched = await api_switch_provider(name, str(data.get("model") or "").strip() or None)
             return await write_json(writer, 200, switched)
+        if parts[:2] == ["v1", "providers"] and (
+                (method == "POST" and len(parts) in (2, 3)) or (method == "DELETE" and len(parts) == 3)):
+            if not nc.st.auto_approve:
+                raise ApiError(400, "provider settings change the server, and this API is read-only "
+                                    '(set "api": {"permissions": "auto"} to allow it)')
+            data = parse_json(body) if method == "POST" else {}
+            if not isinstance(data, dict):
+                raise ApiError(400, "send a JSON object")
+            if len(parts) == 3 and parts[2] == nc.st.provider and any(not r.done for r in self.runs.values()):
+                raise ApiError(409, "a reply is being written with this provider: wait for it, or stop it", "conflict")
+            if len(parts) == 2:                      # POST /v1/providers: add one
+                result = await api_edit_provider(data.get("id") or data.get("name"), data, create=True)
+            else:
+                result = await api_edit_provider(parts[2], data, remove=method == "DELETE")
+            return await write_json(writer, 200, result)
         if method == "POST" and path == "/v1/chat/completions":
             return await self.chat_completions(parse_json(body), headers, writer, reader)
         if method == "POST" and path == "/v1/responses":
@@ -419,8 +526,10 @@ class ApiServer:
         """Deletes saved chats; a chat whose reply is still being written can't be (stop it first)."""
         from nanokit import sessions
         running = {r.session_id for r in self.runs.values() if not r.done} & set(ids)
-        if running:
+        if running or any(self.chat_busy(i) for i in ids):
             raise ApiError(409, "a reply is being written in that chat: stop it first", "conflict")
+        for session_id in ids:
+            await self.close_chat(session_id, save=False)
         return await sessions.delete_chats(ids)
 
     async def session_with_run(self, session_id):
@@ -570,11 +679,8 @@ class ApiServer:
         await write_json(writer, 500 if status == "failed" else 200, final)
 
 
-async def api_switch_session(session_id):
-    """Makes the API conversation's nanocode session the current chat: a saved one, or a new one."""
-    if session_id and session_id == nc.st.session.get("id"):
-        return
-    nc.leave_current_chat()
+async def api_open_chat(session_id):
+    """Opens a chat in the current tab (a new one made for it): a saved one, or a new one with that id."""
     match = None
     if session_id and nc.sessions_dir().is_dir():
         path = nc.sessions_dir() / f"{session_id}.json"
@@ -583,14 +689,32 @@ async def api_switch_session(session_id):
         except (OSError, json.JSONDecodeError):
             match = None
     if match:
-        model = nc.st.model
         await nc.open_session(match)
-        if match.get("provider") not in (None, nc.st.provider):
-            nc.st.model = model     # a chat made with another provider goes on with this provider's model
     else:
         await nc.new_chat(announce=False)
         if session_id:
             nc.st.session["id"] = session_id  # the client named it: later requests continue it
+    return match
+
+
+async def api_switch_session(session_id):
+    """Makes a chat the current one in the current tab (the gateway: one chat at a time, in its own process)."""
+    if session_id and session_id == nc.st.session.get("id"):
+        return
+    nc.leave_current_chat()
+    model = nc.st.model
+    match = await api_open_chat(session_id)
+    if match and match.get("provider") not in (None, nc.st.provider):
+        nc.st.model = model         # a chat made with another provider goes on with this provider's model
+
+
+async def sync_model(model):
+    """The current tab answers with the server's model (a chat opened from disk brings its own)."""
+    if not model or nc.st.model == model:
+        return
+    nc.st.model = model
+    if nc.st.backend == "sdk" and nc.st.client:
+        await nc.st.client.set_model(model)
 
 
 def web_page(path):
@@ -710,16 +834,43 @@ def api_workspace():
 
 async def api_providers():
     """Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet."""
+    providers = provider_kit()
+    if providers:
+        providers.sync_user_providers()
     def statuses():
         return {name: nc.provider_status(name) for name in nc.PROVIDERS}
     problems = await asyncio.to_thread(statuses)     # asks Ollama whether it's running: not on the loop
     configured = nc.st.config.get("models", {})
     return {"object": "nanocode.providers", "provider": nc.st.provider, "model": nc.st.model,
-            "permissions": "auto" if nc.st.auto_approve else "read-only",
+            "permissions": "auto" if nc.st.auto_approve else "read-only", "editable": bool(providers),
             "data": [{"id": name, "label": label, "description": desc, "backend": backend,
                       "model": nc.st.model if name == nc.st.provider else configured.get(name) or nc.DEFAULT_MODELS.get(name),
-                      "ready": not problems[name], "problem": problems[name] or None}
-                     for name, (backend, label, desc) in nc.PROVIDERS.items()]}
+                      "ready": not problems[name], "problem": problems[name] or None,
+                      **(providers.describe_provider(name) if providers else {})}
+                     for name, (backend, label, desc) in list(nc.PROVIDERS.items())]}
+
+
+def provider_kit():
+    """nanokit/providers.py (keys, addresses, the providers you add), or None when it didn't load."""
+    import sys
+    return sys.modules.get("nanokit.providers")
+
+
+async def api_edit_provider(name, data, create=False, remove=False):
+    """Settings on the page: save a provider's key, address or models, add a provider, remove one you added.
+    The key is never sent back, only its first and last characters."""
+    providers = provider_kit()
+    if providers is None:
+        raise ApiError(400, "provider settings need nanokit/providers.py, which didn't load (nanocode doctor)")
+    try:
+        if remove:
+            providers.remove_provider(name)
+        else:
+            name = providers.update_provider(name, data, create=create) or name
+    except ValueError as e:
+        raise ApiError(400, str(e)) from None
+    listed = await api_providers()
+    return {**listed, "changed": name}
 
 
 async def api_set_model(model):
@@ -741,6 +892,15 @@ async def api_switch_provider(name, model=None):
     if problem:
         raise ApiError(400, f"can't switch to {label}: {problem}")
     old_backend, saved, auto = nc.st.backend, dict(nc.st.config), nc.st.auto_approve
+    # The chat is saved and read back while it's still on the old provider: saved after the switch, onto the Claude
+    # subscription, its messages would be written as [] (Claude keeps the conversation itself) and lost.
+    carry = None
+    if nc.st.session.get("title"):
+        nc.save_session()
+        try:
+            carry = json.loads((nc.sessions_dir() / f"{nc.st.session['id']}.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            carry = None
     os.environ.pop("MODEL", None)                    # a `-m` from the command line was meant for the old provider
     nc.st.config["provider"] = name
     error = await asyncio.to_thread(nc.apply_config, name)   # may ask Ollama for its models: not on the loop
@@ -759,14 +919,7 @@ async def api_switch_provider(name, model=None):
         nc.st.client = None
     if model:
         await api_set_model(model)
-    if old_backend == "sdk" or nc.st.backend == "sdk":
-        carry = None                                 # the chat has to be converted: open it again, as the terminal does
-        if nc.st.session.get("title"):
-            nc.save_session()
-            try:
-                carry = json.loads((nc.sessions_dir() / f"{nc.st.session['id']}.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                carry = None
+    if old_backend == "sdk" or nc.st.backend == "sdk":   # the chat has to be converted: open it again, as the terminal does
         if carry is not None:
             await nc.open_session(carry)
         else:
@@ -1132,6 +1285,8 @@ async def serve(module, host=None, port=None, yes=False):
     except asyncio.CancelledError:
         pass
     finally:
+        for session_id in list(api.chats):        # saved, and their Claude connections closed
+            await api.close_chat(session_id)
         await nc.stop_all_shells()
         if nc.st.rea:
             await nc.st.rea.close()
