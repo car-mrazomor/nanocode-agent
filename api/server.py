@@ -228,6 +228,7 @@ class ApiServer:
         token = nc.EVENTS.set(run.emit)
         if not lock_free:
             nc.st.task, nc.st.task_started = run.task, time.time()   # this chat is busy (e.g. for /delete)
+            tab.events = run.emit        # for tools Claude Code calls from its own connection (see nc.emit)
         try:
             nc.st.last_error = None
             nc.out(f"{nc.DIM}API {run.id} · session {run.session_id}{nc.RESET}")
@@ -249,6 +250,7 @@ class ApiServer:
             nc.EVENTS.reset(token)
             if not lock_free:
                 nc.st.task = None
+                tab.events = None
                 nc.stream_end()
 
     async def chat_tab(self, session_id):

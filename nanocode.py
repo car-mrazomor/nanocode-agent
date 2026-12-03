@@ -580,6 +580,7 @@ class Tab:
         self.attention = None  # "done" or "error": a turn ended while you were in another tab
         self.client_signature = None  # tools and prompt this tab's Claude client connected with
         self.connecting = None  # the Claude connection started at launch, while it's being made
+        self.events = None  # where the turn running in this tab sends its events (the API server's run), if anywhere
 
 
 class State:
@@ -789,6 +790,8 @@ CONFIRMED = contextvars.ContextVar("confirmed", default=False)
 def emit(kind, **data):
     record_turn(kind, data)
     sink = EVENTS.get()
+    if sink is None:   # a tool Claude Code calls runs in its connection's task, not the turn's: the tab knows the turn
+        sink = st.current_tab().events
     if sink is not None:
         sink(kind, data)
 

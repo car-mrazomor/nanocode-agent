@@ -450,6 +450,36 @@ def test_a_chats_context_rename_and_auto_compact(sandbox, monkeypatch):
     with_server(test)
 
 
+def test_tools_run_by_claude_stream_while_the_turn_runs(sandbox, monkeypatch):
+    """On the Claude subscription, nanocode's tools are called from Claude's connection: a task made when the chat
+    was opened, not the turn's. Their events still go to the turn that's running, as they happen."""
+    import contextvars
+    seen_mid_turn = []
+
+    async def fake_send(text, display=None, images=None):
+        nc.st.session["title"] = text
+        tab = nc.st.current_tab()
+        connection = contextvars.Context()          # Claude's connection: the chat's tab, no turn of its own
+        connection.run(nc.CURRENT_TAB.set, tab)
+        await connection.run(asyncio.ensure_future, nc.run_tool("glob", {"pattern": "*"}))
+        seen_mid_turn.extend(e["event"] for e in api_box[0].runs[run_box[0]].events)
+        nc.emit("delta", text="done")
+    monkeypatch.setattr(nc, "send", fake_send)
+    api_box, run_box = [], []
+
+    async def test(port, api):
+        api_box.append(api)
+        body = json.loads((await request(port, "POST", "/v1/runs", {"input": "look around", "session_id": "t"}))[2])
+        run_box.append(body["run_id"])
+        run = api.runs[body["run_id"]]
+        await run.task
+        assert run.status == "completed"
+        assert "tool.started" in seen_mid_turn and "tool.completed" in seen_mid_turn     # before the turn ended
+        assert [t["name"] for t in run.tools] == ["glob"] and run.tab.events is None     # nothing left behind
+
+    with_server(test)
+
+
 def test_provider_settings_from_the_page(sandbox, monkeypatch):
     """Settings on the page: a key saved (never sent back whole), a provider added, used and removed."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
