@@ -36,6 +36,10 @@ A sidebar with every nanocode feature, and the chat next to it:
 | Settings | Delete chats (pick several, or all), what this server runs, and its providers: switch to one, save or remove an API key, change an address (Ollama, LM Studio, custom APIs), add your own OpenAI-compatible provider |
 | Help | Every command |
 
+Above the chat: its title, how many messages, what it has cost, and a **context ring** (how full the chat's context window is; click it for the numbers, the **Auto compact** switch and a **Compact** button). The ⌄ next to it (or a click on the title) has **Rename**, **Copy chat** (as Markdown), **Fork**, **Recap**, **Export** Markdown or JSON, and **Delete chat**.
+
+The menu button at the top left closes the sidebar to a narrow **icon rail** (search, new chat, every tool, settings at the bottom) and opens it again; the page remembers which you left it in. Clicking **Chats** or **Tools** folds that section away. On a phone the sidebar slides over the chat instead.
+
 In the message box:
 
 - **`/` opens the command menu**: the same commands as in the terminal (`/compact`, `/init`, `/recap`, `/undo`, `/rollback`, `/think`, your skills and custom commands…), with ↑ ↓ and Tab. Their output shows in the chat, colored as in the terminal. `# note` saves to memory.

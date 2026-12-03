@@ -61,6 +61,7 @@ class ApiRun:
         self.usage = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0, "cost": 0.0}
         self.error, self.task, self.created, self.started = None, None, int(time.time()), False
         self.tab = None  # the nanocode tab (chat state) it runs in
+        self.asked_before = None  # how many messages the chat had from the user before this turn
 
     @property
     def text(self):
@@ -219,6 +220,8 @@ class ApiServer:
             from nanokit import modes
             modes.set_mode(run.mode)
         run.session_id = nc.st.session["id"]
+        if not run.command:   # a Claude chat's transcript is written as the turn runs: its history stops here
+            run.asked_before = await asyncio.to_thread(user_turns_saved, run.session_id)
         run.emit("run.started", {"session_id": run.session_id, "model": nc.st.model})
         text = run.prompt if not instructions else \
             f"Extra instructions from the app calling nanocode's API:\n{instructions}\n\n---\n\n{run.prompt}"
@@ -403,6 +406,25 @@ class ApiServer:
             return await write_json(writer, 200, {"object": "list", "data": new + listed})
         if method == "GET" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
             return await write_json(writer, 200, await self.session_with_run(parts[2]))
+        if method == "GET" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["context"]:
+            session_id = api_session_id(parts[2])
+            tab = self.chats.get(session_id)
+            return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
+        if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["rename"]:
+            return await write_json(writer, 200, await self.rename(api_session_id(parts[2]), parse_json(body).get("title")))
+        if method == "POST" and path == "/v1/context":
+            if not nc.st.auto_approve:
+                raise ApiError(400, "this changes the server's settings, and this API is read-only "
+                                    '(set "api": {"permissions": "auto"} to allow it)')
+            data = parse_json(body)
+            if not isinstance(data.get("auto_compact"), bool):
+                raise ApiError(400, 'send {"auto_compact": true} or {"auto_compact": false}')
+            if data["auto_compact"]:
+                nc.st.config.pop("auto_compact", None)
+            else:
+                nc.st.config["auto_compact"] = False
+            nc.save_config()
+            return await write_json(writer, 200, {"object": "nanocode.context_settings", "auto_compact": data["auto_compact"]})
         if method == "DELETE" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
             deleted = await self.delete_sessions([api_session_id(parts[2])])
             if not deleted:
@@ -522,6 +544,24 @@ class ApiServer:
                                            "Cache-Control": "private, max-age=86400"}, len(data)) + data)
         await writer.drain()
 
+    async def rename(self, session_id, title):
+        """A chat's new title: in its file, and in its tab if it's open (so the tab's next save keeps it)."""
+        title = " ".join(str(title or "").split())[:120]
+        if not title:
+            raise ApiError(400, "send the new title: {\"title\": \"...\"}")
+        data = read_session_file(session_id)
+        tab = self.chats.get(session_id)
+        if tab is not None and tab.session:
+            tab.session["title"] = title
+        data["title"] = title
+        path = nc.sessions_dir() / f"{session_id}.json"
+        tmp = path.with_suffix(f".{os.getpid()}.rename.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        tmp.replace(path)
+        return {"object": "nanocode.session", "id": session_id, "title": title}
+
     async def delete_sessions(self, ids):
         """Deletes saved chats; a chat whose reply is still being written can't be (stop it first)."""
         from nanokit import sessions
@@ -545,6 +585,16 @@ class ApiServer:
             data = {"object": "nanocode.session", "id": session_id, "title": None, "turns": []}
         if run is not None:
             data["run"] = {"id": run.id, "status": run.status, "prompt": run.prompt}
+            # What the turn has done so far comes with its events: cut the history where it began, or a Claude
+            # chat (whose transcript Claude writes while it runs) would show that message and its tools twice.
+            if run.asked_before is not None:
+                asked = 0
+                for i, turn in enumerate(data["turns"]):
+                    if turn.get("role") == "user":
+                        asked += 1
+                        if asked > run.asked_before:
+                            data["turns"] = data["turns"][:i]
+                            break
         return data
 
     # --- POST /v1/chat/completions ---
@@ -931,6 +981,41 @@ async def api_switch_provider(name, model=None):
     nc.st.ctx_budget = nc.st.ctx_tokens = 0
     return {"object": "nanocode.provider", "provider": nc.st.provider, "label": nc.provider_label(),
             "backend": nc.st.backend, "model": nc.st.model}
+
+
+def api_context(session_id, tab=None):
+    """How full a chat's context window is (estimated as nanocode does: about 4 characters a token), with what the
+    page's context popup shows: model, messages, cost, and when auto compact steps in."""
+    data = read_session_file(session_id)
+    if tab is not None and tab.messages:
+        messages = list(tab.messages)                # the chat as it is now, mid-turn included
+    else:
+        messages = data.get("messages") or nc.turns_to_messages(nc.saved_turns(data))
+    total = nc.st.num_ctx if nc.st.backend == "ollama" else int(nc.st.config.get("context_tokens", 150_000))
+    reserve = 2048 if nc.st.backend == "ollama" else 16_000
+    overhead = nc.estimate_tokens(nc.build_system_prompt()) + nc.estimate_tokens(nc.api_tools())
+    used = overhead + nc.estimate_tokens(messages)
+    budget = max(1024, total - reserve - overhead)
+    claude = nc.st.backend == "sdk"                  # Claude Code compacts its own context
+    usage = data.get("usage") or {}
+    asked = sum(m.get("role") == "user" for m in messages)
+    return {"object": "nanocode.context", "id": session_id, "used_tokens": used, "context_length": total,
+            "percent": round(min(100.0, 100 * used / total), 1), "model": data.get("model") or nc.st.model,
+            "provider": data.get("provider") or nc.st.provider,
+            "messages": sum(m.get("role") in ("user", "assistant") and bool(m.get("content")) for m in messages),
+            "cost": round(float(usage.get("cost") or 0), 4), "tokens_in": int(usage.get("input") or 0),
+            "tokens_out": int(usage.get("output") or 0),
+            "auto_compact": nc.st.config.get("auto_compact") is not False, "auto_compact_applies": not claude,
+            "auto_compact_at": None if claude else round(min(100.0, 100 * (overhead + 0.8 * budget) / total)),
+            "can_compact": asked >= 2, "can_change": bool(nc.st.auto_approve)}
+
+
+def user_turns_saved(session_id):
+    """How many messages from the user a chat has saved (0 for a new one)."""
+    try:
+        return sum(t.get("role") == "user" for t in nc.saved_turns(read_session_file(session_id)))
+    except ApiError:
+        return 0
 
 
 def read_session_file(session_id):

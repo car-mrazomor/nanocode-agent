@@ -375,6 +375,81 @@ def test_several_chats_are_answered_at_once(sandbox, monkeypatch):
     with_server(test)
 
 
+def test_a_running_chat_opened_again_shows_its_message_once(sandbox, monkeypatch):
+    """A Claude chat's transcript is written while the turn runs: the page, opening that chat mid-reply, gets the
+    history up to that turn (the turn itself comes with the run's events), not the message twice."""
+    gate = asyncio.Event()
+
+    async def fake_send(text, display=None, images=None):
+        nc.st.session["title"] = nc.st.session.get("title") or text
+        nc.st.messages.append({"role": "user", "content": text})
+        nc.st.messages.append({"role": "assistant", "content": "", "tool_calls": [
+            {"id": "t1", "type": "function", "function": {"name": "glob", "arguments": "{}"}}]})
+        nc.save_session()                               # what Claude Code's transcript has, mid-turn
+        await gate.wait()
+        nc.st.messages.append({"role": "tool", "tool_call_id": "t1", "content": "a.py"})
+        nc.st.messages.append({"role": "assistant", "content": f"answer to {text}"})
+        nc.save_session()
+    monkeypatch.setattr(nc, "send", fake_send)
+
+    async def test(port, api):
+        gate.set()
+        first = json.loads((await request(port, "POST", "/v1/runs", {"input": "first", "session_id": "c"}))[2])
+        await api.runs[first["run_id"]].task
+        gate.clear()
+        run = api.runs[json.loads((await request(port, "POST", "/v1/runs", {"input": "second", "session_id": "c"}))[2])["run_id"]]
+        for _ in range(100):
+            if run.asked_before is not None and "second" in (nc.sessions_dir() / "c.json").read_text():
+                break
+            await asyncio.sleep(0.01)
+        data = json.loads((await request(port, "GET", "/v1/sessions/c"))[2])
+        said = [t["text"] for t in data["turns"] if t["role"] == "user"]
+        assert said == ["first"] and data["run"]["prompt"] == "second" and run.asked_before == 1
+        assert [t["role"] for t in data["turns"]][-1] == "assistant"     # nothing of the running turn
+        gate.set()
+        await run.task
+        data = json.loads((await request(port, "GET", "/v1/sessions/c"))[2])
+        assert [t["text"] for t in data["turns"] if t["role"] == "user"] == ["first", "second"] and "run" not in data
+
+    with_server(test)
+
+
+def test_a_chats_context_rename_and_auto_compact(sandbox, monkeypatch):
+    """The page's chat top bar: how full the chat's context is, renaming it, and auto compact on or off."""
+    fake_openrouter(monkeypatch, [text_reply("Zebras are striped.")])
+
+    async def test(port, api):
+        run = api.runs[json.loads((await request(port, "POST", "/v1/runs", {"input": "tell me about zebras", "session_id": "z"}))[2])["run_id"]]
+        await run.task
+        status, _, body = await request(port, "GET", "/v1/sessions/z/context")
+        ctx = json.loads(body)
+        assert status == 200 and ctx["messages"] == 2 and ctx["context_length"] == 150_000
+        assert 0 < ctx["used_tokens"] < 150_000 and ctx["percent"] == round(100 * ctx["used_tokens"] / 150_000, 1)
+        assert ctx["cost"] > 0 and ctx["auto_compact"] and ctx["auto_compact_applies"] and 0 < ctx["auto_compact_at"] < 100
+        assert not ctx["can_compact"]                    # one message: nothing to summarize yet
+        assert (await request(port, "GET", "/v1/sessions/nope/context"))[0] == 404
+        # rename: the file, the list, and the open chat (whose next save keeps it)
+        status, _, body = await request(port, "POST", "/v1/sessions/z/rename", {"title": "  All about   zebras "})
+        assert status == 200 and json.loads(body)["title"] == "All about zebras"
+        assert json.loads((nc.sessions_dir() / "z.json").read_text())["title"] == "All about zebras"
+        assert api.chats["z"].session["title"] == "All about zebras"
+        listed = json.loads((await request(port, "GET", "/v1/sessions"))[2])["data"]
+        assert listed[0]["title"] == "All about zebras"
+        assert (await request(port, "POST", "/v1/sessions/z/rename", {"title": "  "}))[0] == 400
+        assert (await request(port, "POST", "/v1/sessions/nope/rename", {"title": "x"}))[0] == 404
+        # auto compact off and on again, saved in the config
+        assert (await request(port, "POST", "/v1/context", {"auto_compact": "no"}))[0] == 400
+        assert (await request(port, "POST", "/v1/context", {"auto_compact": False}))[0] == 200
+        assert nc.load_config()["auto_compact"] is False
+        assert json.loads((await request(port, "GET", "/v1/sessions/z/context"))[2])["auto_compact"] is False
+        assert (await request(port, "POST", "/v1/context", {"auto_compact": True}))[0] == 200
+        assert "auto_compact" not in nc.load_config()
+        nc.st.auto_approve = False
+        assert (await request(port, "POST", "/v1/context", {"auto_compact": False}))[0] == 400
+
+    with_server(test)
+
+
 def test_provider_settings_from_the_page(sandbox, monkeypatch):
     """Settings on the page: a key saved (never sent back whole), a provider added, used and removed."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)

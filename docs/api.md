@@ -56,6 +56,9 @@ print(reply.choices[0].message.content)
 | `GET` | `/v1/providers` | Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet. With each one's key as its first and last characters only (`key`, and `key_source`: `config` or `env`), its `base_url`, and what can be set on it (`takes_key`, `takes_base_url`, `user_added`). Keys are never sent whole |
 | `POST` | `/v1/providers/{name}` | Save a provider's settings: `{"api_key": "…"}` (`""` removes the saved key), `{"base_url": "…"}` (Ollama, LM Studio, custom ones), `{"models": ["a", "b"]}` and `{"label": "…"}` (ones you added). Saved to the config. Refused (`400`) on a read-only API |
 | `POST` | `/v1/providers` | Add an OpenAI-compatible provider: `{"id": "my-proxy", "label": "My proxy", "base_url": "https://…/v1", "api_key": "…", "models": ["big-model"]}` (`id` and `base_url` are needed) |
+| `GET` | `/v1/sessions/{id}/context` | How full a chat's context window is (an estimate: about 4 characters a token): `used_tokens`, `context_length`, `percent`, `model`, `messages`, `cost`, and auto compact (`auto_compact`, whether it applies here, and the `auto_compact_at` percent) |
+| `POST` | `/v1/sessions/{id}/rename` | A chat's new title: `{"title": "..."}` |
+| `POST` | `/v1/context` | Auto compact on or off for the server: `{"auto_compact": false}` (saved to the config; refused on a read-only API) |
 | `DELETE` | `/v1/providers/{name}` | Remove a provider you added (not the one in use; built-in ones can only lose their key) |
 | `POST` | `/v1/provider` | Switch the server to another provider, for every client: `{"provider": "ollama", "model": "qwen3"}` (the model is optional). What `/provider` does in the terminal. `409` while a reply is being written; refused (`400`) on a read-only API |
 | `GET` | `/` | The [web app](web-ui.md) (no key needed for the page; it asks for the key) |

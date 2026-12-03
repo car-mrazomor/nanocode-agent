@@ -111,12 +111,9 @@ body.bg-pattern-synapse {
   transition: width .25s ease, opacity .2s ease, padding .25s ease, margin .25s ease, visibility .25s;
 }
 body.side-closed #side { width: 0; opacity: 0; visibility: hidden; padding: 0; margin: 0; border-width: 0; }
+body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .side-head { flex: none; height: 40px; padding: 15px 12px 0 40px; display: flex; align-items: center; gap: 8px; position: relative; z-index: 3; }
-#sideToggle {
-  position: absolute; left: 0; top: 12px; width: 34px; height: 32px; padding: 0 10px; border: 0; background: none; border-radius: 4px;
-  color: var(--hamburger-color); opacity: .5; display: flex; align-items: center; justify-content: center; transition: opacity .15s;
-}
-#sideToggle:hover, #menu:hover { opacity: 1; background: none; border: 0; }
+#menu:hover { opacity: 1; background: none; border: 0; }
 .brand { display: flex; align-items: center; gap: 7px; margin-left: auto; min-height: 24px; cursor: pointer; user-select: none; }
 .brand span { font-size: 1rem; font-weight: 600; line-height: 1.35; color: var(--brand-color, var(--red)); white-space: nowrap; }
 .brand svg { width: 15px; height: 15px; color: var(--brand-color, var(--red)); transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
@@ -135,9 +132,14 @@ body.side-closed #side { width: 0; opacity: 0; visibility: hidden; padding: 0; m
 .nav .i { width: 15px; height: 15px; color: var(--red); stroke-width: 2; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
 .nav:hover .i { transform: rotate(90deg); }
 .nav .grow { flex: 1; min-width: 0; font-size: .6094rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.nav.sec { padding: 8px; font-size: .875rem; }
-.nav.sec .grow { font-size: .875rem; }
-.nav.sec .i { width: 16px; height: 16px; }
+/* Section headers (Chats, Tools) and tool rows: Odysseus's sizes (a 29px header with 10px text and a 13px icon;
+   tool rows 8px tall padding with 14px icons). */
+.nav.sec { height: 29px; padding: 8px; margin: 1px 0; font-size: 10px; }
+.nav.sec .grow { font-size: 10px; }
+.nav.sec .i { width: 13px; height: 13px; }
+.nav.sec .chev, .nav.sec .act { width: 13px; height: 13px; }
+#tools .nav { padding: 8px; }
+#tools .nav .i { width: 14px; height: 14px; }
 .nav .tail { color: var(--faint); font-size: .6875rem; }
 .nav .chev, .nav .act { width: 16px; height: 16px; opacity: .45; transition: transform .2s ease, opacity .15s; }
 .nav.open .chev { display: none; }
@@ -145,6 +147,79 @@ body.side-closed #side { width: 0; opacity: 0; visibility: hidden; padding: 0; m
 .nav.open:hover .act { display: block; opacity: .7; }
 .nav .act:hover { color: var(--red); opacity: 1; transform: none; }
 .group { display: flex; flex-direction: column; flex: none; }
+/* Opening a section: its rows spring in one after another; closing: they peel off from the bottom up (Odysseus's
+   "domino"). The classes are on for the length of the animation (toggleGroup). */
+.group.just-expanded > * { animation: section-domino-in .36s cubic-bezier(.22, 1.61, .36, 1) backwards; }
+.group.just-collapsing > * { animation: section-domino-out .22s ease-in forwards; }
+@keyframes section-domino-in {
+  0% { opacity: 0; transform: translateY(8px) translateX(-4px) scale(.92); }
+  60% { opacity: 1; }
+  100% { opacity: 1; transform: translateY(0) translateX(0) scale(1); }
+}
+@keyframes section-domino-out {
+  0% { opacity: 1; transform: translateY(0) translateX(0) scale(1); }
+  100% { opacity: 0; transform: translateY(6px) translateX(-3px) scale(.94); }
+}
+.group.just-expanded > :nth-child(1) { animation-delay: 0.04s; }
+.group.just-expanded > :nth-child(2) { animation-delay: 0.08s; }
+.group.just-expanded > :nth-child(3) { animation-delay: 0.12s; }
+.group.just-expanded > :nth-child(4) { animation-delay: 0.16s; }
+.group.just-expanded > :nth-child(5) { animation-delay: 0.20s; }
+.group.just-expanded > :nth-child(6) { animation-delay: 0.24s; }
+.group.just-expanded > :nth-child(7) { animation-delay: 0.28s; }
+.group.just-expanded > :nth-child(8) { animation-delay: 0.32s; }
+.group.just-expanded > :nth-child(9) { animation-delay: 0.36s; }
+.group.just-expanded > :nth-child(10) { animation-delay: 0.40s; }
+.group.just-expanded > :nth-child(11) { animation-delay: 0.44s; }
+.group.just-expanded > :nth-child(12) { animation-delay: 0.48s; }
+.group.just-expanded > :nth-child(13) { animation-delay: 0.52s; }
+.group.just-expanded > :nth-child(14) { animation-delay: 0.56s; }
+.group.just-expanded > :nth-child(15) { animation-delay: 0.60s; }
+.group.just-expanded > :nth-child(16) { animation-delay: 0.64s; }
+.group.just-expanded > :nth-child(17) { animation-delay: 0.68s; }
+.group.just-expanded > :nth-child(18) { animation-delay: 0.72s; }
+.group.just-expanded > :nth-child(19) { animation-delay: 0.76s; }
+.group.just-expanded > :nth-child(20) { animation-delay: 0.80s; }
+.group.just-expanded > :nth-child(21) { animation-delay: 0.84s; }
+.group.just-expanded > :nth-child(22) { animation-delay: 0.88s; }
+.group.just-expanded > :nth-child(23) { animation-delay: 0.92s; }
+.group.just-expanded > :nth-child(24) { animation-delay: 0.96s; }
+.group.just-expanded > :nth-child(25) { animation-delay: 1.00s; }
+.group.just-expanded > :nth-child(26) { animation-delay: 1.04s; }
+.group.just-expanded > :nth-child(27) { animation-delay: 1.08s; }
+.group.just-expanded > :nth-child(28) { animation-delay: 1.12s; }
+.group.just-expanded > :nth-child(29) { animation-delay: 1.16s; }
+.group.just-expanded > :nth-child(30) { animation-delay: 1.20s; }
+.group.just-collapsing > :nth-last-child(1) { animation-delay: 0.000s; }
+.group.just-collapsing > :nth-last-child(2) { animation-delay: 0.025s; }
+.group.just-collapsing > :nth-last-child(3) { animation-delay: 0.050s; }
+.group.just-collapsing > :nth-last-child(4) { animation-delay: 0.075s; }
+.group.just-collapsing > :nth-last-child(5) { animation-delay: 0.100s; }
+.group.just-collapsing > :nth-last-child(6) { animation-delay: 0.125s; }
+.group.just-collapsing > :nth-last-child(7) { animation-delay: 0.150s; }
+.group.just-collapsing > :nth-last-child(8) { animation-delay: 0.175s; }
+.group.just-collapsing > :nth-last-child(9) { animation-delay: 0.200s; }
+.group.just-collapsing > :nth-last-child(10) { animation-delay: 0.225s; }
+.group.just-collapsing > :nth-last-child(11) { animation-delay: 0.250s; }
+.group.just-collapsing > :nth-last-child(12) { animation-delay: 0.275s; }
+.group.just-collapsing > :nth-last-child(13) { animation-delay: 0.300s; }
+.group.just-collapsing > :nth-last-child(14) { animation-delay: 0.325s; }
+.group.just-collapsing > :nth-last-child(15) { animation-delay: 0.350s; }
+.group.just-collapsing > :nth-last-child(16) { animation-delay: 0.375s; }
+.group.just-collapsing > :nth-last-child(17) { animation-delay: 0.400s; }
+.group.just-collapsing > :nth-last-child(18) { animation-delay: 0.425s; }
+.group.just-collapsing > :nth-last-child(19) { animation-delay: 0.450s; }
+.group.just-collapsing > :nth-last-child(20) { animation-delay: 0.475s; }
+.group.just-collapsing > :nth-last-child(21) { animation-delay: 0.500s; }
+.group.just-collapsing > :nth-last-child(22) { animation-delay: 0.525s; }
+.group.just-collapsing > :nth-last-child(23) { animation-delay: 0.550s; }
+.group.just-collapsing > :nth-last-child(24) { animation-delay: 0.575s; }
+.group.just-collapsing > :nth-last-child(25) { animation-delay: 0.600s; }
+.group.just-collapsing > :nth-last-child(26) { animation-delay: 0.625s; }
+.group.just-collapsing > :nth-last-child(27) { animation-delay: 0.650s; }
+.group.just-collapsing > :nth-last-child(28) { animation-delay: 0.675s; }
+.group.just-collapsing > :nth-last-child(29) { animation-delay: 0.700s; }
+.group.just-collapsing > :nth-last-child(30) { animation-delay: 0.725s; }
 .day {
   font-size: 9px; letter-spacing: .03em; text-transform: uppercase; color: color-mix(in srgb, var(--fg) 45%, transparent);
   padding: 10px 8px 4px; margin: 0 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 7%, transparent); white-space: nowrap;
@@ -183,26 +258,118 @@ body.side-closed #side { width: 0; opacity: 0; visibility: hidden; padding: 0; m
 #logout { width: 28px; height: 32px; padding: 6px; border: 0; background: none; border-radius: 6px; opacity: .35; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; transition: opacity .12s, background .12s; }
 #logout:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
 #logout .i { width: 15px; height: 15px; }
+/* The sidebar's one toggle (as in Odysseus): fixed at the top left, over the sidebar's header or the icon rail. */
 #menu {
   position: fixed; top: 12px; left: 9px; z-index: 210; width: 30px; height: 30px; padding: 0; border: 0; background: none; border-radius: 4px;
-  color: var(--hamburger-color); opacity: .5; display: none; align-items: center; justify-content: center; transition: opacity .15s, transform .2s;
+  color: var(--hamburger-color); opacity: .5; display: flex; align-items: center; justify-content: center; transition: opacity .15s, transform .2s;
 }
 #menu .i { width: 18px; height: 18px; stroke-width: 2.5; }
 #backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .45); animation: fade-in .2s ease-out; }
-body.side-closed #menu { display: flex; }          /* desktop: once the sidebar is hidden; phones: always (below) */
+
+/* ── Icon rail: the mini sidebar while the sidebar is closed. It waits tucked under the chat (margin -48px) and
+   slides out as the sidebar narrows, so the left column eases from the sidebar's width to 48px in one motion. ── */
+#rail {
+  width: 48px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 48px 4px 8px; box-sizing: border-box;
+  background: var(--sidebar-bg, var(--panel)); border-right: 1px solid var(--border); position: relative; z-index: 1;
+  margin-right: -48px; opacity: 0; visibility: hidden; pointer-events: none; overflow: hidden auto; scrollbar-width: none;
+  transition: margin-right .25s ease, opacity .2s ease, visibility .25s;
+}
+#rail::-webkit-scrollbar { display: none; }
+body.side-closed #rail { margin-right: 0; opacity: 1; visibility: visible; pointer-events: auto; }
+.rail-btn {
+  position: relative; flex: none; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  color: var(--red); display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: .5; transition: opacity .08s, background .08s;
+}
+.rail-btn .i { width: 16px; height: 16px; stroke-width: 2; }
+.rail-btn:hover, .rail-btn:focus-visible { opacity: 1; background: color-mix(in srgb, var(--red) 12%, transparent); border: 0; }
+.rail-btn.active { opacity: 1; background: color-mix(in srgb, var(--red) 15%, transparent); }
+.rail-btn.new .i { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+.rail-btn.new:hover .i { transform: rotate(90deg); }
+.rail-sep { width: 20px; height: 1px; flex: none; background: var(--border); margin: 4px auto; }
+.rail-fill { flex: 1; }
 
 /* ── Main: the chat column ── */
 main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 0 16px; margin-top: 8px; position: relative; z-index: 1; }
 #top { flex: none; display: flex; align-items: center; justify-content: center; position: relative; padding: 5px 0 0; min-height: 25px; z-index: 2; }
-#titleBtn {
-  background: none; border: 0; height: auto; padding: 0 4px; border-radius: 4px; font-size: .75rem; line-height: 1.25; max-width: min(56vw, 520px);
-  color: color-mix(in srgb, var(--fg) 70%, transparent); display: inline-flex; align-items: center; gap: 2px; transition: color .15s; animation: fade-in .3s ease-out;
+/* The chat's top bar (Odysseus's): title · messages · cost · context ring · More. */
+#meta {
+  display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; max-width: calc(100% - 88px); overflow: hidden;
+  font-size: .75rem; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--fg) 70%, transparent); animation: fade-in .3s ease-out;
 }
-#titleBtn:hover { color: var(--fg); background: none; border: 0; }
-#titleBtn .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#msgCount { font-size: inherit; color: color-mix(in srgb, var(--fg) 35%, transparent); white-space: nowrap; user-select: none; }
-#msgCount:empty { display: none; }
-#titleBtn .i { width: 10px; height: 10px; opacity: .6; stroke-width: 2.5; }
+#meta:hover { color: color-mix(in srgb, var(--fg) 75%, transparent); }
+#meta > * { flex-shrink: 0; }
+#title { display: inline-block; min-width: 0; flex: 0 1 auto; max-width: min(56vw, 520px); overflow: hidden; text-overflow: ellipsis; line-height: 1.25; cursor: pointer; }
+#title[contenteditable="true"] { cursor: text; overflow: visible; text-overflow: clip; outline: 1px solid color-mix(in srgb, var(--red) 55%, transparent); border-radius: 3px; padding: 0 4px; color: var(--fg); }
+#msgCount, #cost { font-size: inherit; color: color-mix(in srgb, var(--fg) 35%, transparent); white-space: nowrap; user-select: none; }
+#msgCount { margin-left: 6px; }
+#cost { margin-left: 7px; margin-right: 5px; }
+#msgCount:empty, #cost:empty { display: none; }
+#ctxPill {
+  display: inline-flex; align-items: center; gap: 3px; height: auto; padding: 0; margin-left: 7px; border: 0; border-radius: 0; background: transparent;
+  color: color-mix(in srgb, var(--fg) 35%, transparent); font: inherit; font-size: .7rem; line-height: 1; cursor: pointer; --ctx-stroke: var(--faint);
+  transition: color .15s, opacity .15s;
+}
+#ctxPill[hidden] { display: none; }
+#ctxPill:hover, #ctxPill.open { color: color-mix(in srgb, var(--fg) 70%, transparent); --ctx-stroke: var(--ctx-color); background: transparent; border: 0; }
+#ctxPill.warn { color: var(--color-warning, #f59e0b); }
+#ctxPill.danger { color: var(--color-error, #ef4444); }
+#ctxPill svg { flex-shrink: 0; }
+#moreBtn {
+  background: none; border: 0; color: inherit; padding: 4px 5px; margin-left: -4px; border-radius: 4px; display: flex; align-items: center; height: auto;
+  transition: color .08s, background .08s;
+}
+#moreBtn .i { width: 13px; height: 13px; stroke-width: 2.5; color: var(--red); }
+#moreBtn:hover, #moreBtn.open { background: color-mix(in srgb, var(--red) 12%, transparent); border: 0; }
+.more-menu {
+  position: fixed; z-index: 300; min-width: 120px; padding: 4px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .4); color: var(--fg); animation: fade-in .12s ease-out;
+}
+.more-item {
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px; font-size: 11px; border-radius: 6px; color: var(--fg); white-space: nowrap; cursor: pointer;
+  transition: background .1s; user-select: none;
+}
+.more-item:hover, .more-item:focus-visible { background: color-mix(in srgb, var(--red) 10%, transparent); outline: none; }
+.more-item .ic { width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: .5; }
+.more-item .ic .i { width: 14px; height: 14px; }
+.more-item.danger { color: var(--color-error, var(--red)); }
+.more-item.danger .ic { opacity: .7; }
+.ctx-pop {
+  position: fixed; z-index: 300; width: 238px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--fg);
+  box-shadow: 0 12px 34px color-mix(in srgb, #000 26%, transparent); font-size: 10px; line-height: 1.35; animation: fade-in .12s ease-out;
+}
+.ctx-pop * { font-size: 10px; }
+.ctx-pop .ttl { font-weight: 650; margin-bottom: 8px; color: var(--red); }
+.ctx-pop .bar { height: 6px; overflow: hidden; border-radius: 999px; background: color-mix(in srgb, var(--fg) 10%, transparent); margin-bottom: 6px; }
+.ctx-pop .fill { height: 100%; border-radius: inherit; background: var(--ctx-color, var(--red)); transition: width .3s ease; }
+.ctx-pop .row { display: flex; justify-content: space-between; gap: 10px; margin-top: 4px; color: color-mix(in srgb, var(--fg) 70%, transparent); }
+.ctx-pop .row span:last-child { color: var(--fg); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 148px; }
+.ctx-pop .tog-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--border) 45%, transparent); }
+.ctx-pop .tog-copy { display: flex; flex-direction: column; gap: 1px; min-width: 0; color: color-mix(in srgb, var(--fg) 76%, transparent); }
+.ctx-pop .tog-copy > span:first-child { white-space: nowrap; color: var(--red); }
+.ctx-pop .tog-state { color: color-mix(in srgb, var(--fg) 45%, transparent); white-space: normal; }
+.ctx-pop .tog {
+  position: relative; flex: 0 0 auto; width: 32px; height: 18px; padding: 0; border: 1px solid color-mix(in srgb, var(--border) 75%, transparent); border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 8%, transparent); cursor: pointer; transition: background .15s, border-color .15s, opacity .15s;
+}
+.ctx-pop .tog::after { content: ""; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--fg) 62%, transparent); transition: transform .15s, background .15s; }
+.ctx-pop .tog.on { border-color: color-mix(in srgb, var(--red) 55%, transparent); background: color-mix(in srgb, var(--red) 18%, transparent); }
+.ctx-pop .tog.on::after { transform: translateX(14px); background: var(--fg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent); }
+.ctx-pop .tog:disabled { opacity: .6; cursor: default; }
+.ctx-pop .compact {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px; width: 100%; height: 26px; margin-top: 9px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--red) 40%, transparent); border-radius: 6px; background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red); cursor: pointer; font: inherit; font-size: 11px; font-weight: 600;
+}
+.ctx-pop .compact:hover { background: color-mix(in srgb, var(--red) 18%, transparent); }
+.ctx-pop .compact svg circle:last-child { stroke: var(--red); transition: stroke-dasharray .22s ease; }
+.ctx-pop .compact:hover svg circle:last-child { stroke-dasharray: 35 0; }
+@media (max-width: 768px) {
+  .more-menu { min-width: 200px; padding: 6px; border-radius: 10px; }
+  .more-item { padding: 12px 14px; font-size: 14px; gap: 12px; min-height: 44px; }
+  .more-item .ic, .more-item .ic .i { width: 18px; height: 18px; }
+  .more-item .ic { opacity: .7; }
+  #cost, #msgCount { display: none; }
+}
 #chat {
   flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 8px; overflow: hidden auto; overflow-x: hidden; overscroll-behavior-y: none;
   overflow-anchor: none; padding: 8px max(12px, calc((100% - var(--chat-max)) / 2 + 12px)) 16px max(0px, calc((100% - var(--chat-max)) / 2));
@@ -828,8 +995,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   body.menu #side { transform: none; box-shadow: 0 0 40px rgba(0, 0, 0, .5); }
   body.side-closed #side { width: min(82vw, 320px); opacity: 1; visibility: visible; padding: 0; margin: 0; border-width: 1px; transform: translateX(-100%); }
   body.menu.side-closed #side { transform: none; }
-  #menu { display: flex; }
-  #sideToggle { display: none; }
+  #rail { display: none; }
   #hero { top: 42%; }
   .welcome-name { font-size: 1.8rem; margin-bottom: 2px; }
   .welcome-sub { margin-bottom: 0; }
@@ -853,8 +1019,8 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   .session .more { opacity: .5; width: 24px; min-width: 24px; padding: 0 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .msg, .thread, .session, .msg-footer, .toast-icon, #hero, .welcome-name, .node-content, .node.running .node-dot, .thread::after, #stop .i, #scrollBtn.working::after { animation: none !important; }
-  .seg::before, #send .i, .node-chevron::before, #side, .nav .i, .brand svg, .swatch { transition-duration: .01ms !important; }
+  .msg, .thread, .session, .msg-footer, .toast-icon, #hero, .welcome-name, .node-content, .node.running .node-dot, .thread::after, #stop .i, #scrollBtn.working::after, .group > * { animation: none !important; }
+  .seg::before, #send .i, .node-chevron::before, #side, #rail, .nav .i, .brand svg, .swatch { transition-duration: .01ms !important; }
 }
 </style>
 <script>
@@ -1667,11 +1833,10 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 </svg>
 
 <div id="backdrop" hidden></div>
-<button class="ghost icon" id="menu" aria-label="Menu" title="Show sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
+<button class="ghost icon" id="menu" aria-label="Sidebar" title="Hide sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
 
 <aside id="side">
   <div class="side-head">
-    <button id="sideToggle" title="Hide sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
     <div class="brand" id="brand" title="New chat"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><span>nanocode</span></div>
   </div>
   <nav id="nav">
@@ -1688,8 +1853,9 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   </div>
 </aside>
 
+<nav id="rail" aria-label="Sidebar (closed)"></nav>
 <main id="main">
-  <div id="top"><button id="titleBtn" title="Chat actions"><span class="t" id="title">New chat</span><span id="msgCount"></span><svg class="i"><use href="#i-down"/></svg></button></div>
+  <div id="top"><div id="meta"><span id="title" title="Chat actions">New chat</span><span id="msgCount"></span><span id="cost" title="What this chat has cost"></span><button id="ctxPill" type="button" title="Chat context" hidden></button><button id="moreBtn" type="button" title="More"><svg class="i"><use href="#i-down"/></svg></button></div></div>
   <div id="chat" aria-live="polite"></div>
   <div id="panel" hidden></div>
   <div id="composer">
@@ -2357,13 +2523,14 @@ function dayLabel(ts) {
 function showChat() {
   state.panel = null;
   $("panel").hidden = true; chat.hidden = false;
-  for (const n of document.querySelectorAll(".nav[data-panel]")) n.classList.remove("active");
+  for (const n of document.querySelectorAll("[data-panel]")) n.classList.remove("active");
   scrollBtn();
 }
 // Showing another chat while a reply is being written leaves it running on the server (each chat is answered on
 // its own); the sidebar shows it's answering, and coming back to it picks the reply up where it is.
 function leaveView() {
   state.view++;
+  closeFloating();
   if (state.busy) { state.run = null; setBusy(false); status(""); hideTyping(); }
 }
 async function openSession(id, quiet) {
@@ -2392,6 +2559,7 @@ async function openSession(id, quiet) {
   setTitle(data.title || (data.run ? splitFiles(data.run.prompt).text.slice(0, 60) : ""));
   status("");
   loadSessions();
+  loadContext();
   if (data.run) {                    // a reply still being written: show it and follow it to the end
     userMsg(data.run.prompt);
     bottom();
@@ -2405,6 +2573,7 @@ function newChat() {
   showChat();
   leaveView();
   state.session = null;
+  loadContext();
   store.set("nanocode.session", null);
   setTitle("");
   hideTyping();
@@ -2447,7 +2616,7 @@ async function deleteChats(ids, all) {
     const gone = res.deleted || [];
     toast("Deleted " + gone.length + " chat" + (gone.length === 1 ? "" : "s"), "success");
     if (state.session && gone.includes(state.session)) {
-      state.session = null; store.set("nanocode.session", null); setTitle("");
+      state.session = null; store.set("nanocode.session", null); setTitle(""); loadContext();
       if (!state.panel) hero();
     }
     await loadSessions();
@@ -2675,7 +2844,7 @@ async function command(text, opts) {
   } catch (e) {
     failed = e.message;
   } finally {
-    if (own && shown()) { state.run = null; setBusy(false); status(""); settleTools(); }
+    if (own && shown()) { state.run = null; setBusy(false); status(""); settleTools(); loadContext(); }
   }
   if (failed && failed !== "unauthorized") {
     if (target) target.innerHTML = (output ? ansi(output) + "\n" : "") + '<span class="error">⏺ ' + esc(failed) + "</span>";
@@ -2721,6 +2890,22 @@ const PANELS = [
   { id: "help", label: "Help", icon: "help", cmd: "/help", desc: "Every command. In the box: / for commands, Shift+Tab switches Plan/Build, Esc stops." },
 ];
 function buildNav() {
+  const rail = $("rail");
+  const railBtn = (iconName, title, extra) => {
+    const b = document.createElement("button");
+    b.className = "rail-btn" + (extra ? " " + extra : ""); b.title = title; b.innerHTML = icon(iconName);
+    rail.appendChild(b);
+    return b;
+  };
+  rail.innerHTML = "";
+  railBtn("search", "Search (Ctrl+K)").onclick = () => openPanel("search");
+  railBtn("plus", "New chat (Ctrl+Shift+O)", "new").onclick = newChat;
+  rail.insertAdjacentHTML("beforeend", '<div class="rail-sep"></div>');
+  const bottomOnes = PANELS.filter((p) => p.id === "settings");
+  for (const p of PANELS.filter((x) => !bottomOnes.includes(x)).concat([null], bottomOnes)) {
+    if (!p) { rail.insertAdjacentHTML("beforeend", '<div class="rail-fill"></div>'); continue; }
+    railBtn(p.icon, p.label).dataset.panel = p.id;
+  }
   const tools = $("tools");
   tools.innerHTML = "";
   for (const p of PANELS) {
@@ -2731,7 +2916,7 @@ function buildNav() {
     b.title = p.desc || p.label;
     tools.appendChild(b);
   }
-  for (const b of document.querySelectorAll(".nav[data-panel]")) {
+  for (const b of document.querySelectorAll("[data-panel]")) {
     b.onclick = () => { openPanel(b.dataset.panel); document.body.classList.remove("menu"); };
   }
 }
@@ -2745,7 +2930,7 @@ function openPanel(id, arg) {
   closeTheme();
   const panel = $("panel");
   panel.hidden = false;
-  for (const n of document.querySelectorAll(".nav[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
+  for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
   for (const n of document.querySelectorAll(".session")) n.classList.remove("active");
   panel.innerHTML = "<h2>" + icon(p.icon) + "<span></span></h2>" + '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
   panel.querySelector("h2 span").textContent = p.label;
@@ -3001,14 +3186,14 @@ let themeTabNow = "browse", peek = false;
 function openTheme() {
   const w = $("themeWrap");
   if (w.hidden) { w.hidden = false; const s = $("themeWin").style; s.left = s.top = ""; s.translate = ""; }
-  for (const n of document.querySelectorAll(".nav[data-panel]")) n.classList.toggle("active", n.dataset.panel === "theme");
+  for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === "theme");
   renderTheme();
 }
 function closeTheme() {
   const w = $("themeWrap");
   if (w.hidden) return;
   w.hidden = true;
-  for (const n of document.querySelectorAll(".nav[data-panel]")) if (n.dataset.panel === "theme") n.classList.remove("active");
+  for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel === "theme") n.classList.remove("active");
 }
 function setThemeTab(name) { themeTabNow = name; renderTheme(); }
 function renderTheme() {
@@ -3434,6 +3619,7 @@ async function followRun(runId, text) {
       status("");
       settleTools();
       bottom();
+      loadContext();
       if (document.hidden) notify("nanocode", "The reply is ready");
     } else if (ended) {                          // finished in a chat you're not looking at
       const name = (state.sessions.find((c) => c.id === sid) || {}).title || title || splitFiles(text).text.slice(0, 40);
@@ -3509,30 +3695,206 @@ $("newBtn").onclick = newChat;
 $("brand").onclick = newChat;
 $("planOff").onclick = () => setMode("build");
 $("scrollBtn").onclick = bottom;
-chat.addEventListener("scroll", scrollBtn, { passive: true });
+chat.addEventListener("scroll", () => { pinned = stick(); scrollBtn(); }, { passive: true });
+// Pictures load after the chat is drawn and make it taller: at the end of the chat, it stays at the end.
+let pinned = true;
+chat.addEventListener("load", (e) => { if (pinned && e.target.tagName === "IMG") bottom(); }, true);
+// Phones: the sidebar slides over the chat. Wider: the sidebar or, closed, the icon rail (remembered).
+function sideClosed(closed) {
+  document.body.classList.toggle("side-closed", closed);
+  $("menu").title = closed ? "Show sidebar" : "Hide sidebar";
+  $("menu").setAttribute("aria-expanded", String(!closed));
+  store.set("nanocode.sidebar", closed ? "mini" : null);
+}
 const toggleMenu = () => {
   if (matchMedia("(max-width: 768px)").matches) { document.body.classList.toggle("menu"); $("backdrop").hidden = !document.body.classList.contains("menu"); }
-  else document.body.classList.toggle("side-closed");
+  else sideClosed(!document.body.classList.contains("side-closed"));
 };
-$("menu").onclick = () => { if (matchMedia("(max-width: 768px)").matches) toggleMenu(); else { document.body.classList.remove("side-closed"); $("input").focus(); } };
-$("sideToggle").onclick = toggleMenu;
+$("menu").onclick = toggleMenu;
+if (store.get("nanocode.sidebar") === "mini") {      // closed last time: no animation on the way in
+  document.body.classList.add("no-anim");
+  sideClosed(true);
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("no-anim")));
+}
 $("backdrop").onclick = () => toggleMenu();
 $("logout").onclick = () => { store.set("nanocode.key", null); askKey(""); };
+// Opens or closes a sidebar section with the domino animation. Closing waits for the rows to finish leaving before
+// hiding them; a click in the middle of one starts the other cleanly (gen).
+function toggleGroup(button, group) {
+  const open = !button.classList.contains("open"), gen = (group._gen = (group._gen || 0) + 1);
+  button.classList.toggle("open", open);
+  group.classList.remove("just-expanded", "just-collapsing");
+  void group.offsetHeight;                                    // restart the keyframes
+  if (open) group.hidden = false;
+  group.classList.add(open ? "just-expanded" : "just-collapsing");
+  const done = () => {
+    if (group._gen !== gen) return;
+    group.classList.remove("just-expanded", "just-collapsing");
+    if (!open) group.hidden = true;
+  };
+  const name = open ? "section-domino-in" : "section-domino-out";
+  const moving = group.getAnimations({ subtree: true }).filter((a) => a.animationName === name);
+  if (!moving.length) return done();                          // reduced motion: nothing to wait for
+  Promise.allSettled(moving.map((a) => a.finished)).then(done);
+  setTimeout(done, 2000);                                     // in case one never ends
+}
 $("chatsToggle").onclick = (e) => {
   if (e.target.closest(".act")) return openPanel("settings");
-  $("chatsToggle").classList.toggle("open"); $("sessions").hidden = !$("chatsToggle").classList.contains("open");
+  toggleGroup($("chatsToggle"), $("sessions"));
 };
-$("toolsToggle").onclick = () => { $("toolsToggle").classList.toggle("open"); $("tools").hidden = !$("toolsToggle").classList.contains("open"); };
-$("titleBtn").onclick = () => {
-  const r = $("titleBtn").getBoundingClientRect();
-  popMenu([{ label: "New chat", run: newChat }, { label: "Fork", desc: "a copy to try another direction", run: () => forkChat(state.session) },
-           { label: "Export Markdown", run: () => exportChat(state.session, "md") },
-           { label: "Export JSON", desc: "the whole chat", run: () => exportChat(state.session, "json") },
-           { label: "Compact", desc: "summarize to free up context", run: () => command("/compact") },
-           { label: "Recap", desc: "what happened, and what's next", run: () => command("/recap") },
-           { label: "Delete", desc: "can't be undone", danger: true, run: () => state.session ? deleteChats([state.session]) : toast("Nothing to delete yet", "warning") }],
-          r.left, r.bottom + 4);
-};
+$("toolsToggle").onclick = () => toggleGroup($("toolsToggle"), $("tools"));
+// --- The chat's top bar: More (rename, copy, fork, recap, export, delete) and the context ring ---
+let floating = null;                              // the More menu or the context popup, whichever is open
+function closeFloating() {
+  if (!floating) return;
+  floating.el.remove();
+  floating.anchor.classList.remove("open");
+  floating = null;
+}
+function placeBelow(el, anchor, width) {
+  const r = anchor.getBoundingClientRect();
+  document.body.appendChild(el);
+  el.style.top = Math.round(r.bottom + 8) + "px";
+  el.style.left = Math.round(r.left + r.width / 2 - (width || el.offsetWidth) / 2) + "px";
+  const p = el.getBoundingClientRect();
+  if (p.left < 8) el.style.left = "8px";
+  if (p.right > innerWidth - 8) el.style.left = Math.max(8, innerWidth - p.width - 8) + "px";
+  if (p.bottom > innerHeight - 8) el.style.top = Math.max(8, r.top - p.height - 8) + "px";
+}
+function openFloating(el, anchor, width) {
+  const same = floating && floating.anchor === anchor;
+  closeFloating();
+  if (same) return false;                         // a second click closes it
+  floating = { el, anchor };
+  anchor.classList.add("open");
+  placeBelow(el, anchor, width);
+  return true;
+}
+document.addEventListener("pointerdown", (e) => {
+  if (floating && !floating.el.contains(e.target) && !floating.anchor.contains(e.target) && !e.target.closest("#title")) closeFloating();
+}, true);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && floating) { e.stopPropagation(); closeFloating(); } }, true);
+function needChat(what) {
+  if (state.session) return true;
+  toast("Nothing to " + what + " yet: send a message first", "warning");
+  return false;
+}
+function moreMenu() {
+  const menu = document.createElement("div");
+  menu.className = "more-menu"; menu.setAttribute("role", "menu");
+  const items = [
+    ["pencil", "Rename", () => needChat("rename") && renameChat()],
+    ["copy", "Copy chat", () => needChat("copy") && copyChat()],
+    ["fork", "Fork", () => forkChat(state.session)],
+    ["info", "Recap", () => needChat("recap") && command("/recap")],
+    ["download", "Export Markdown", () => exportChat(state.session, "md")],
+    ["file", "Export JSON", () => exportChat(state.session, "json")],
+    ["trash", "Delete chat", () => state.session ? deleteChats([state.session]) : toast("Nothing to delete yet", "warning"), true],
+  ];
+  for (const [ic, label, run, danger] of items) {
+    const it = document.createElement("div");
+    it.className = "more-item" + (danger ? " danger" : ""); it.tabIndex = 0; it.setAttribute("role", "menuitem");
+    it.innerHTML = '<span class="ic">' + icon(ic) + "</span><span></span>";
+    it.lastChild.textContent = label;
+    it.onclick = () => { closeFloating(); run(); };
+    it.onkeydown = (e) => { if (e.key === "Enter") it.onclick(); };
+    menu.appendChild(it);
+  }
+  openFloating(menu, $("moreBtn"));
+}
+$("moreBtn").onclick = (e) => { e.stopPropagation(); moreMenu(); };
+$("title").onclick = (e) => { if ($("title").isContentEditable) return; e.stopPropagation(); moreMenu(); };
+// Rename in place: the title becomes editable; Enter saves, Esc puts it back.
+function renameChat() {
+  const t = $("title"), before = state.title;
+  t.contentEditable = "true"; t.focus();
+  const range = document.createRange(); range.selectNodeContents(t);
+  const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true;
+    t.contentEditable = "false";
+    const next = t.textContent.replace(/\s+/g, " ").trim();
+    if (!save || !next || next === before) { setTitle(before); return; }
+    try {
+      const res = await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/rename", { title: next });
+      setTitle(res.title); toast("Renamed", "success"); loadSessions();
+    } catch (err) { setTitle(before); toast(err.message, "error"); }
+  };
+  t.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); finish(true); }
+    else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+  };
+  t.onblur = () => finish(true);
+}
+async function copyChat() {
+  try {
+    const data = await api("GET", "/v1/sessions/" + encodeURIComponent(state.session) + "/export?format=md");
+    await navigator.clipboard.writeText(data.content);
+    toast("Copied the chat (Markdown)", "success");
+  } catch (e) { toast(e.message || "Can't copy here", "error"); }
+}
+// The context ring: how full this chat's context window is. Its popup has the numbers, auto compact and Compact.
+const ctxColor = (pct) => pct >= 85 ? "var(--color-error, #e06c75)" : pct >= 70 ? "var(--color-warning, #ff9900)" : "var(--color-success, #98c379)";
+function ringMarkup(pct) {
+  const r = 6, stroke = 1.5, circ = 2 * Math.PI * r, fill = circ * Math.max(0, Math.min(100, pct)) / 100;
+  return '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="' + r + '" fill="none" stroke="var(--border)" stroke-width="' + stroke + '" opacity=".3"/>' +
+    '<circle cx="7" cy="7" r="' + r + '" fill="none" stroke="var(--ctx-stroke)" stroke-width="' + stroke + '" stroke-dasharray="' + fill + " " + (circ - fill) +
+    '" stroke-dashoffset="' + circ * 0.25 + '" stroke-linecap="round" transform="rotate(-90 7 7)"/></svg><span>' + pct.toFixed(pct >= 10 ? 0 : 1) + "%</span>";
+}
+async function loadContext() {
+  const pill = $("ctxPill"), id = state.session;
+  if (!id) { pill.hidden = true; $("cost").textContent = ""; state.ctx = null; return; }
+  let d;
+  try { d = await api("GET", "/v1/sessions/" + encodeURIComponent(id) + "/context"); }
+  catch (e) { if (state.session === id) { pill.hidden = true; $("cost").textContent = ""; state.ctx = null; } return; }
+  if (state.session !== id) return;               // another chat was opened meanwhile
+  state.ctx = d;
+  pill.hidden = false;
+  pill.className = d.percent >= 85 ? "danger" : d.percent >= 70 ? "warn" : "";
+  pill.style.setProperty("--ctx-color", ctxColor(d.percent));
+  pill.innerHTML = ringMarkup(d.percent);
+  $("cost").textContent = d.cost ? "$" + (d.cost < 0.01 ? d.cost.toFixed(4) : d.cost.toFixed(2)) : "";
+  if (floating && floating.anchor === pill) { closeFloating(); contextPopup(); }   // open: show the new numbers
+}
+function contextPopup() {
+  const d = state.ctx;
+  if (!d) return;
+  const pop = document.createElement("div");
+  pop.className = "ctx-pop";
+  pop.style.setProperty("--ctx-color", ctxColor(d.percent));
+  const rows = [["Used", d.used_tokens.toLocaleString() + " / " + d.context_length.toLocaleString()], ["Usage", d.percent + "%"],
+                ["Model", short(d.model || "")], ["Messages", d.messages.toLocaleString()],
+                ["Cost", d.cost ? "$" + d.cost.toFixed(4) : "—"]];
+  pop.innerHTML = '<div class="ttl">Chat Context</div><div class="bar"><div class="fill"></div></div>' +
+    rows.map(([a, b]) => '<div class="row"><span>' + esc(a) + "</span><span>" + esc(b) + "</span></div>").join("") +
+    '<div class="tog-row"><div class="tog-copy"><span>Auto compact</span><span class="tog-state"></span></div><button type="button" class="tog"></button></div>' +
+    (d.can_compact ? '<button type="button" class="compact"><svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>' +
+      '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="20 35" stroke-linecap="round" transform="rotate(-90 7 7)"/></svg><span>Compact</span></button>' : "");
+  pop.querySelector(".fill").style.width = Math.min(100, d.percent) + "%";
+  const tog = pop.querySelector(".tog"), stateEl = pop.querySelector(".tog-state");
+  tog.classList.toggle("on", d.auto_compact);
+  stateEl.textContent = !d.auto_compact_applies ? "Claude compacts its own context" :
+    d.auto_compact ? "On · summarizes at about " + d.auto_compact_at + "%" : "Off · the oldest messages are trimmed";
+  tog.disabled = !d.auto_compact_applies || !d.can_change;
+  tog.title = !d.can_change ? "This server is read-only" : "";
+  tog.onclick = async () => {
+    tog.disabled = true;
+    try {
+      await api("POST", "/v1/context", { auto_compact: !d.auto_compact });
+      toast("Auto compact " + (d.auto_compact ? "off" : "on"), "success");
+      await loadContext();
+    } catch (e) { toast(e.message, "error"); tog.disabled = false; }
+  };
+  const compactBtn = pop.querySelector(".compact");
+  if (compactBtn) compactBtn.onclick = () => {
+    closeFloating();
+    if (state.busy) { toast("Wait for the reply to finish (or stop it)", "warning"); return; }
+    command("/compact", { done: () => loadContext() });
+  };
+  openFloating(pop, $("ctxPill"), 238);
+}
+$("ctxPill").onclick = (e) => { e.stopPropagation(); contextPopup(); };
 $("modelBtn").onclick = (e) => { e.stopPropagation(); modelMenu(); };
 $("think").onclick = (e) => { e.stopPropagation(); thinkMenu(); };
 for (const b of $("mode").children) b.onclick = () => { if (b.dataset.mode !== state.mode) setMode(b.dataset.mode); };
@@ -3574,7 +3936,7 @@ chat.addEventListener("click", (e) => {
     navigator.clipboard.writeText(code ? code.textContent : "").then(() => { done(); toast("Copied", "success"); }, () => toast("Can't copy here", "error"));
   }
 });
-document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target) && !e.target.closest("#modelBtn") && !e.target.closest("#think") && !e.target.closest("#titleBtn") && !e.target.closest("#providerBtn")) closePop(); });
+document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target) && !e.target.closest("#modelBtn") && !e.target.closest("#think") && !e.target.closest("#moreBtn") && !e.target.closest("#title") && !e.target.closest("#providerBtn")) closePop(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closePop(); closeTheme(); document.body.classList.remove("menu"); $("backdrop").hidden = true; }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
