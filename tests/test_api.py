@@ -2,6 +2,7 @@ import asyncio
 import base64
 import json
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -190,6 +191,61 @@ def test_read_only_permissions_deny_edits(sandbox, monkeypatch):
         status, _, body = await request(port, "POST", "/v1/chat/completions",
                                         {"messages": [{"role": "user", "content": "write x.txt"}]})
         assert status == 200 and not Path("x.txt").exists()
+
+    with_server(test)
+
+
+def test_providers_are_listed_and_switched(sandbox, monkeypatch):
+    """The page's provider switch: what /provider does in the terminal, over the API."""
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k-test")
+    fake_openrouter(monkeypatch, [text_reply("hello again")])
+
+    async def test(port, api):
+        status, _, body = await request(port, "GET", "/v1/providers")
+        listed = json.loads(body)
+        router = next(p for p in listed["data"] if p["id"] == "openrouter")
+        assert status == 200 and [p["id"] for p in listed["data"]] == list(nc.PROVIDERS)
+        assert listed["provider"] == nc.st.provider == "claude" and listed["permissions"] == "auto"
+        assert router["ready"] and router["problem"] is None and router["model"] == "openrouter/auto-code"
+        assert all(p["ready"] == (p["problem"] is None) for p in listed["data"])
+        # what can't be done says why, and changes nothing
+        assert (await request(port, "POST", "/v1/provider", {"provider": "nope"}))[0] == 400
+        nc.st.auto_approve = False                      # "api": {"permissions": "read-only"}
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "openrouter"})
+        assert status == 400 and "read-only" in body
+        nc.st.auto_approve = True
+        api.runs["run_busy"] = types.SimpleNamespace(done=False)       # a reply is being written
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "openrouter"})
+        assert status == 409 and "wait for it" in body
+        del api.runs["run_busy"]
+        assert nc.st.provider == "claude"
+        # the switch
+        nc.st.config["permissions"] = "ask"             # the terminal's setting: the server keeps its own
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "OpenRouter"})
+        assert status == 200, body
+        switched = json.loads(body)
+        assert switched["provider"] == nc.st.provider == "openrouter" and switched["label"] == "OpenRouter"
+        assert switched["model"] == nc.st.model == "openrouter/auto-code" and switched["backend"] == "api"
+        assert nc.st.auto_approve and nc.load_config()["provider"] == "openrouter"
+        workspace = json.loads((await request(port, "GET", "/v1/workspace"))[2])
+        assert workspace["provider"] == "openrouter" and workspace["model"] == "openrouter/auto-code"
+        assert (await request(port, "POST", "/v1/provider", {"provider": "openrouter"}))[0] == 200   # already on it
+        # a chat made with another provider of the same kind goes on with this provider's model
+        nc.ensure_project_dir()
+        nc.sessions_dir().mkdir(parents=True, exist_ok=True)
+        chat = {"id": "other", "title": "older", "backend": "api", "provider": "openai", "model": "gpt-4o", "messages": []}
+        (nc.sessions_dir() / "other.json").write_text(json.dumps(chat))
+        status, _, body = await request(port, "POST", "/v1/runs", {"input": "hello again", "session_id": "other"})
+        run = api.runs[json.loads(body)["run_id"]]
+        await run.task
+        assert run.status == "completed" and nc.st.session["id"] == "other" and nc.st.model == "openrouter/auto-code"
+        assert json.loads((nc.sessions_dir() / "other.json").read_text())["provider"] == "openrouter"
+        monkeypatch.setattr(nc, "provider_status", lambda name: "Ollama isn't running" if name == "ollama" else None)
+        status, _, body = await request(port, "POST", "/v1/provider", {"provider": "ollama"})
+        assert status == 400 and "Ollama isn't running" in body and nc.st.provider == "openrouter"
+        listed = json.loads((await request(port, "GET", "/v1/providers"))[2])
+        ollama = next(p for p in listed["data"] if p["id"] == "ollama")
+        assert not ollama["ready"] and ollama["problem"] == "Ollama isn't running"
 
     with_server(test)
 

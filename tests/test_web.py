@@ -34,6 +34,12 @@ def test_page_uses_the_theme_colors():
         assert nc.THEMES["opencode"][name] in page
 
 
+def test_page_switches_providers_and_sets_its_bubbles():
+    page = web.PAGE.read_text(encoding="utf-8")
+    assert "/v1/providers" in page and "/v1/provider" in page      # the provider switch, from the model picker
+    assert "nanocode.bubbles" in page and "b-user-bar" in page      # the bubble settings, kept in this browser
+
+
 def test_sessions_endpoints_show_a_chat(sandbox, monkeypatch):
     Path("a.txt").write_text("hello\n")
     fake_openrouter(monkeypatch, [[tool_call_chunk("c1", "read", {"path": "a.txt"})], text_reply("It says hello.")])

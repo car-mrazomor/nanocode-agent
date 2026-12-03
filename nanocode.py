@@ -3897,7 +3897,7 @@ def save_session():
     try:
         ensure_project_dir()
         sessions_dir().mkdir(parents=True, exist_ok=True)
-        data = {**st.session, "backend": st.backend, "model": st.model, "updated": time.time(),
+        data = {**st.session, "backend": st.backend, "model": st.model, "provider": st.provider, "updated": time.time(),
                 "version": __version__, "messages": st.messages if st.backend != "sdk" else [],
                 "usage": st.usage, "activity": st.activity[-500:], "changed": st.changed,
                 "screen": st.output[-200_000:]}

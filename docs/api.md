@@ -53,6 +53,8 @@ print(reply.choices[0].message.content)
 | `GET` | `/v1/files/{id}` | A file the model sent you (`send_file`) |
 | `GET` | `/v1/search?q=words` | This folder's chats that mention the words, best first, with the matching part |
 | `GET` | `/v1/workspace` | The model and the models to pick from, thinking level, mode, themes, and the commands a client may run |
+| `GET` | `/v1/providers` | Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet |
+| `POST` | `/v1/provider` | Switch the server to another provider, for every client: `{"provider": "ollama", "model": "qwen3"}` (the model is optional). What `/provider` does in the terminal. `409` while a reply is being written; refused (`400`) on a read-only API |
 | `GET` | `/` | The [web app](web-ui.md) (no key needed for the page; it asks for the key) |
 | `GET` | `/health`, `/v1/health` | Liveness check (no key needed) |
 
@@ -88,7 +90,7 @@ curl .../v1/runs/run_…                                                        
 Events: `run.started`, `delta` (reply text), `tool.started`, `tool.completed`, `usage`, then `run.completed`, `run.failed` or `run.cancelled`.
 
 - `"mode": "plan"` (or `"build"`) sets the mode before the turn: in plan mode the model only reads and plans.
-- `"command": true` runs `input` as a slash command, as if typed in the terminal: `{"input": "/stats", "command": true}`. What it prints comes as `output` events (with the terminal's colors as ANSI codes); a command that starts a turn (`/compact`, a skill) also streams it as usual. `/undo`, `/redo` and `/rollback <n>` need `"confirmed": true`, meaning you asked the person first. Commands that need a terminal or change the server (`/tab`, `/editor`, `/provider`, `/update`, `/auto`…) are refused with `400`; `GET /v1/workspace` lists the ones you can run. With a read-only API, only commands that change nothing are allowed.
+- `"command": true` runs `input` as a slash command, as if typed in the terminal: `{"input": "/stats", "command": true}`. What it prints comes as `output` events (with the terminal's colors as ANSI codes); a command that starts a turn (`/compact`, a skill) also streams it as usual. `/undo`, `/redo` and `/rollback <n>` need `"confirmed": true`, meaning you asked the person first. Commands that need a terminal or change the server (`/tab`, `/editor`, `/provider`, `/update`, `/auto`…) are refused with `400` (the provider is switched with `POST /v1/provider`); `GET /v1/workspace` lists the ones you can run. With a read-only API, only commands that change nothing are allowed.
 
 ## Files from the model
 

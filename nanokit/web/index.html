@@ -45,6 +45,9 @@
   --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --bg-effect-color: ""; --bg-effect-intensity: 1; --bg-effect-size: 1; --bg-effect-speed: 1;
   --chat-max: 50rem;
+  /* The bubbles (Theme → Customize → Bubbles; the same in every theme) */
+  --b-user-radius: 18px; --b-user-pad: 10px; --b-user-padx: 12px; --b-ai-radius: 18px; --b-ai-pad: 10px; --b-ai-padx: 12px;
+  --b-max: 85%; --b-size: 1;
 }
 :root.density-compact { font-size: 87.5%; }
 :root.density-spacious { font-size: 112.5%; }
@@ -227,14 +230,18 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 
 /* ── Messages ── */
 .msg { position: relative; display: flex; flex-direction: column; margin: 8px; padding: 10px 12px; line-height: 1.4; overflow-wrap: break-word; overflow: hidden; animation: msg-enter .3s ease-out both; }
-.msg.user, .msg.ai { width: 85%; max-width: 85%; min-width: 80px; border: 1px solid var(--bubble-border, var(--border)); }
+.msg.user, .msg.ai {
+  width: var(--b-max); max-width: var(--b-max); min-width: 80px; border: 1px solid var(--bubble-border, var(--border));
+  transition: background-color .2s, border-color .2s, box-shadow .2s;
+}
 .msg.user {
   align-items: flex-end; align-self: flex-end; width: fit-content; margin-left: auto; margin-right: 8px;
-  background: var(--user-bubble-bg, color-mix(in srgb, var(--fg) 8%, var(--bg))); border-radius: 18px 18px 0;
+  padding: var(--b-user-pad) var(--b-user-padx);
+  background: var(--user-bubble-bg, color-mix(in srgb, var(--fg) 8%, var(--bg))); border-radius: var(--b-user-radius) var(--b-user-radius) 0;
 }
 .msg.ai {
   align-items: flex-start; align-self: flex-start; margin-right: auto; margin-left: 8px; background: var(--ai-bubble-bg, var(--panel));
-  border-radius: 18px 18px 18px 0; transition: min-height .25s ease-out;
+  padding: var(--b-ai-pad) var(--b-ai-padx); border-radius: var(--b-ai-radius) var(--b-ai-radius) var(--b-ai-radius) 0;
 }
 .msg.pulse { animation: msg-enter .3s ease-out both, stream-complete-pulse .7s ease-out; }
 .role { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
@@ -247,7 +254,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .role-logo svg { width: 12px; height: 12px; }
 .role-name { overflow: hidden; text-overflow: ellipsis; }
 .role-timestamp { font-size: .7rem; color: var(--color-muted-alt); font-weight: 400; margin-left: 6px; flex: none; }
-.msg .body { width: 100%; max-width: 100%; min-width: 0; margin: 0; line-height: 1.5; font-size: .95em; overflow-wrap: anywhere; overflow: hidden; }
+.msg .body { width: 100%; max-width: 100%; min-width: 0; margin: 0; line-height: 1.5; font-size: calc(.95em * var(--b-size)); overflow-wrap: anywhere; overflow: hidden; }
 .msg .body > * { margin-top: 8px; margin-bottom: 8px; }
 .msg .body > :first-child { margin-top: 0; }
 .msg .body > :last-child { margin-bottom: 0; }
@@ -299,6 +306,19 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .tok-n { color: var(--hl-number); } .tok-f { color: var(--hl-function); } .tok-b { color: var(--hl-builtin); }
 .tok-p { color: var(--hl-params); } .tok-v { color: var(--hl-variable); } .tok-t { color: var(--hl-keyword); }
 /* Footer: time and tokens under a reply, the copy button */
+/* Set on the root element by the Bubbles settings (Theme → Customize) */
+html.b-user-bar .msg.user { border: 0; box-shadow: inset 3px 0 0 var(--red); }
+html.b-user-nobg .msg.user, html.b-ai-nobg .msg.ai, html.b-ai-nobg .msg.typing { background: transparent; }
+html.b-user-noborder .msg.user, html.b-ai-noborder .msg.ai, html.b-ai-noborder .msg.typing { border-color: transparent; }
+html.b-user-noname .msg.user > .role, html.b-ai-noname .msg.ai > .role { display: none; }
+html.b-user-notime .msg.user .role-timestamp, html.b-ai-notime .msg.ai .role-timestamp { display: none; }
+html.b-nofooter .msg-footer .metrics, html.b-nofooter .msg-footer .divider { display: none; }
+html.b-nocopy .msg-footer .msg-actions { display: none; }
+html.b-nofooter.b-nocopy .msg-footer { display: none; }
+html.b-shadow .msg.user, html.b-shadow .msg.ai { box-shadow: 0 6px 20px rgba(0, 0, 0, .22); }
+html.b-shadow.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(--red), 0 6px 20px rgba(0, 0, 0, .22); }
+html.b-shadow.b-user-nobg .msg.user, html.b-shadow.b-ai-nobg .msg.ai { box-shadow: none; }
+html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(--red); }
 .msg-footer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; font-size: .75rem; color: var(--color-muted-alt); position: relative; flex: none; max-width: 100%; animation: msg-footer-enter 180ms ease-out both; }
 .msg.user .msg-footer { justify-content: flex-end; }
 .metrics { transition: color .15s; }
@@ -311,7 +331,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .footer-copy-btn.copied { color: var(--color-success); opacity: 1; }
 .footer-copy-btn.copied .i { animation: code-copy-pulse .3s ease; }
 /* Thinking, while the model works: a small whirlpool and animated dots */
-.msg.typing { width: auto; max-width: 85%; min-width: 0; padding: 8px 14px; border-radius: 18px; background: var(--ai-bubble-bg, var(--panel)); border: 1px solid var(--bubble-border, var(--border)); }
+.msg.typing { width: auto; max-width: var(--b-max); min-width: 0; padding: calc(var(--b-ai-pad) * .8) 14px; border-radius: var(--b-ai-radius); background: var(--ai-bubble-bg, var(--panel)); border: 1px solid var(--bubble-border, var(--border)); }
 .msg.typing .body { display: flex; align-items: center; gap: 8px; width: auto; flex: none; color: color-mix(in srgb, var(--fg) 70%, transparent); font-size: .9em; }
 .msg.typing .body > * { margin: 0; }
 .typing-text { white-space: nowrap; }
@@ -331,7 +351,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .sending { color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: .85em; }
 
 /* ── Tool calls: a timeline between the bubbles ── */
-.thread { position: relative; margin: 2px 0 2px 28px; padding: 4px 0 4px 22px; max-width: calc(85% - 20px); animation: msg-enter .25s ease-out both; }
+.thread { position: relative; margin: 2px 0 2px 28px; padding: 4px 0 4px 22px; max-width: calc(var(--b-max) - 20px); animation: msg-enter .25s ease-out both; }
 .thread::before { content: ""; position: absolute; left: 5px; top: 14px; bottom: 14px; width: 2px; background: color-mix(in srgb, var(--red) 18%, transparent); border-radius: 1px; }
 .thread.has-top::before { top: -6.5px; }
 .thread.has-bottom::before { bottom: -5px; }
@@ -379,7 +399,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .node-out { margin: 0 0 8px; padding: 10px 14px; background: var(--hl-bg); color: var(--hl-fg); opacity: .85; font-size: .78em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 320px; font-family: inherit; }
 /* What commands and the terminal print: no bubble, a bar on the left */
 .msg.term, .msg.screen, .msg.error, .msg.meta {
-  display: block; width: 85%; max-width: 85%; margin: 4px auto 4px 8px; padding: 6px 12px; background: none; border: 0; border-left: 2px solid var(--border);
+  display: block; width: var(--b-max); max-width: var(--b-max); margin: 4px auto 4px 8px; padding: 6px 12px; background: none; border: 0; border-left: 2px solid var(--border);
   border-radius: 0 8px 8px 0; font-size: .85em; line-height: 1.5; animation: none; overflow-wrap: anywhere;
 }
 .msg.term, .msg.screen { white-space: pre-wrap; }
@@ -496,6 +516,7 @@ main.welcome #composer { margin-bottom: 30vh; }
   font-size: 13px; text-align: left; opacity: .7; transition: background-color .14s, color .14s, opacity .14s, transform .14s; animation: overflow-item-in .08s ease-out backwards;
 }
 .pop .item:hover, .pop .item:focus-visible { background: color-mix(in srgb, var(--fg) 8%, transparent); opacity: 1; border: 0; outline: none; }
+.pop .item.off, .pop .item.off:hover { opacity: .45; cursor: help; background: none; }
 .pop .item.danger .n { color: var(--color-error); }
 .pop .item.danger:hover { background: color-mix(in srgb, var(--color-error) 12%, transparent); }
 .pop .item .on { width: 12px; flex: none; color: var(--red); text-align: center; font-size: 10px; line-height: 1; }
@@ -650,6 +671,26 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
 .io-row .btn { flex: 1; }
 .import-area { width: 100%; margin-top: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--fg); font-family: var(--font-family); font-size: 12px; padding: 8px 10px; resize: vertical; min-height: 64px; }
 .win-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0 0; flex: none; }
+.card h2 .note { margin-left: auto; font-size: 11px; font-weight: 400; color: color-mix(in srgb, var(--fg) 45%, transparent); }
+.b-top { display: flex; align-items: flex-end; gap: 8px; }
+.b-top select { flex: 1; }
+.b-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 10px; }
+.b-col > .b-title { font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); margin-bottom: 2px; }
+.check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--fg); cursor: pointer; user-select: none; min-height: 26px; }
+.check input {
+  appearance: none; -webkit-appearance: none; width: 15px; height: 15px; margin: 0; padding: 0; flex: none; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--fg) 35%, transparent); border-radius: 4px; background: var(--bg); display: grid; place-content: center;
+  transition: background .15s, border-color .15s;
+}
+.check input::before { content: ""; width: 7px; height: 7px; border-radius: 1.5px; background: #fff; transform: scale(0); transition: transform .18s cubic-bezier(.34, 1.56, .64, 1); }
+.check input:checked { background: var(--toggle-active); border-color: var(--toggle-active); }
+.check input:checked::before { transform: scale(1); }
+.check:hover input { border-color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.rrow { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 0 8px; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); margin-top: 6px; }
+.rrow output { font-family: var(--font-family); font-size: 11px; color: var(--fg); }
+.rrow .range { grid-column: 1 / -1; }
+.b-bottom { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--fg) 7%, transparent); }
+.b-toggles { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 2px 18px; }
 .autosave { font-size: 11px; color: color-mix(in srgb, var(--fg) 50%, transparent); transition: opacity .2s; opacity: 0; }
 .autosave.show { opacity: 1; }
 .theme-win.peek, .theme-win.peek .card { background-color: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: none; }
@@ -749,12 +790,12 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   #input { max-height: min(34vh, 150px); font-size: 16px; }
   #modelName { max-width: 96px; }
   .icon.think .t { display: none; }
-  .msg.user, .msg.ai { max-width: 92%; }
-  .msg.ai { width: 92%; }
-  .thread { margin-left: 16px; padding-left: 18px; max-width: calc(92% - 16px); }
+  .msg.user, .msg.ai { max-width: min(92%, var(--b-max)); }
+  .msg.ai { width: min(92%, var(--b-max)); }
+  .thread { margin-left: 16px; padding-left: 18px; max-width: min(92%, calc(var(--b-max) - 16px)); }
   .node-dot { left: -16px; }
   #panel { padding-left: 12px; padding-right: 12px; }
-  .color-grid { grid-template-columns: 1fr; }
+  .color-grid, .b-cols, .b-bottom { grid-template-columns: 1fr; }
   .theme-win { top: 12px; left: 8px; translate: none; max-height: calc(100vh - 24px); width: calc(100vw - 16px); }
 }
 @media (max-height: 650px) {
@@ -1406,6 +1447,58 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     try { localStorage.setItem(LS_SERVER, JSON.stringify(out)); } catch (e) {}   // so the next load can paint before the server answers
   }
 
+  // ── Bubbles: the shape of the messages ── Kept apart from the themes (it's a way of reading, not a color), so it's
+  // the same in every theme, and set before the first paint like they are.
+  const LS_BUBBLES = 'nanocode.bubbles';
+  const BUBBLES = {                                   // the look the reference chat has
+    user: { bg: true, border: true, bar: false, name: true, time: true, radius: 18, pad: 10 },
+    ai: { bg: true, border: true, name: true, time: true, radius: 18, pad: 10 },
+    max: 85, size: 100, footer: true, copy: true, shadow: false,
+  };
+  // Starting points; every setting can then be changed on its own.
+  const BUBBLE_STYLES = [
+    ['bubbles', 'Bubbles', {}],
+    ['compact', 'Compact', { user: { pad: 6, radius: 12 }, ai: { pad: 6, radius: 12 }, size: 92, max: 100 }],
+    ['minimal', 'Minimal (plain replies)', { ai: { bg: false, border: false, radius: 0, pad: 4 }, max: 100 }],
+    ['flat', 'Flat (like the terminal)', { user: { border: false, bar: true, radius: 6, pad: 8 }, ai: { bg: false, border: false, radius: 0, pad: 4 }, max: 100 }],
+  ];
+  const num = (v) => typeof v === 'number' && isFinite(v);
+  const off = (v) => v === false || v === 0;       // false or 0 turns a default-on setting off
+  const on = (v) => v === true || v === 1;         // true or 1 turns a default-off setting on
+  // The default bubbles with a patch on top (a style's changes, or what the browser kept): every value checked.
+  function bubbleSettings(patch) {
+    const p = patch && typeof patch === 'object' ? patch : {};
+    const side = (d, s) => (s && typeof s === 'object' ? s : d);
+    const one = (d, s) => {
+      s = side(d, s);
+      return { bg: !off(s.bg), border: !off(s.border), bar: on(s.bar), name: !off(s.name), time: !off(s.time),
+        radius: num(s.radius) ? Math.max(0, Math.min(24, s.radius)) : d.radius, pad: num(s.pad) ? Math.max(0, Math.min(20, s.pad)) : d.pad };
+    };
+    return { user: one(BUBBLES.user, p.user), ai: one(BUBBLES.ai, p.ai),
+      max: num(p.max) ? Math.max(40, Math.min(100, p.max)) : BUBBLES.max,
+      size: num(p.size) ? Math.max(75, Math.min(140, p.size)) : BUBBLES.size,
+      footer: !off(p.footer), copy: !off(p.copy), shadow: on(p.shadow) };
+  }
+  const bubbleStyle = (id) => { const s = BUBBLE_STYLES.find((x) => x[0] === id); return bubbleSettings(s ? s[2] : null); };
+  function loadBubbles() { return bubbleSettings(loadJSON(LS_BUBBLES, null)); }
+  function saveBubbles(b) { try { localStorage.setItem(LS_BUBBLES, JSON.stringify(b)); } catch (e) {} }
+  // The page reads the settings off the root element: classes for what's shown, variables for the sizes.
+  function applyBubbles(b) {
+    const html = root.document.documentElement, s = html.style, on = (name, yes) => html.classList.toggle(name, !!yes);
+    for (const side of ['user', 'ai']) {
+      const o = b[side];
+      on('b-' + side + '-nobg', !o.bg); on('b-' + side + '-noborder', !o.border);
+      on('b-' + side + '-noname', !o.name); on('b-' + side + '-notime', !o.time);
+      s.setProperty('--b-' + side + '-radius', o.radius + 'px');
+      s.setProperty('--b-' + side + '-pad', o.pad + 'px');
+      s.setProperty('--b-' + side + '-padx', Math.round(o.pad * 1.2) + 'px');
+    }
+    on('b-user-bar', b.user.bar);
+    on('b-nofooter', !b.footer); on('b-nocopy', !b.copy); on('b-shadow', b.shadow);
+    s.setProperty('--b-max', b.max + '%');
+    s.setProperty('--b-size', String(b.size / 100));
+  }
+
   // What the browser remembered, in the form apply() takes.
   function fromSaved(s) {
     return { name: s.name, colors: s.colors, font: s.font, density: s.density, bgPattern: s.bgPattern,
@@ -1450,6 +1543,8 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
       delete all[name];
       try { localStorage.setItem(LS_CUSTOM, JSON.stringify(all)); } catch (e) {}
     },
+    // Bubbles
+    BUBBLES, BUBBLE_STYLES, LS_BUBBLES, bubbleSettings, bubbleStyle, loadBubbles, saveBubbles, applyBubbles,
   };
 
   // Before anything is painted: the theme this browser last used (with its colors, so no lookup is needed), else the default.
@@ -1461,6 +1556,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     if (s && s.colors && typeof s.colors === 'object') { apply(fromSaved(s)); return s.name; }
     const name = s ? s.name : DEFAULT_THEME;
     apply(resolve(themeSource(name) ? name : DEFAULT_THEME));   // a terminal theme the server hasn't listed yet: the default until it does
+    applyBubbles(loadBubbles());
     return name;
   }
   api.early = early;
@@ -1621,7 +1717,8 @@ const store = {
 };
 const Theme = window.ncTheme;
 const state = { key: null, session: null, title: "", run: null, busy: false, sessions: [], ws: null, mode: "build",
-                images: [], panel: null, slash: [], slashSel: 0, live: null };
+                images: [], panel: null, slash: [], slashSel: 0, live: null, bubbles: Theme.loadBubbles(),
+                providers: null, providersAt: 0, popKind: "" };
 const icon = (name) => '<svg class="i"><use href="#i-' + name + '"/></svg>';
 const mark = () => '<svg class="mark" aria-hidden="true"><use href="#mark"/></svg>';
 const main = $("main"), chat = $("chat");
@@ -2218,20 +2315,24 @@ async function deleteChats(ids, all) {
 }
 
 // --- Small menus (chat actions, model, thinking) ---
-// opts.anchor: open the menu just above that element, its right edges lined up (the model picker). opts.wide: a wider menu.
+// opts.anchor: open the menu by that element (above it, right edges lined up; opts.below: under it, left edges).
+// opts.wide: a wider menu. opts.soft: draw it again without the opening animation. opts.kind: which menu it is.
 function popMenu(items, x, y, opts) {
   opts = opts || {};
   const pop = $("menuPop");
   pop.innerHTML = "";
-  pop.className = "pop" + (opts.anchor ? " up" : "") + (opts.wide ? " wide" : "");
+  pop.className = "pop" + (opts.anchor && !opts.below ? " up" : "") + (opts.wide ? " wide" : "");
   pop.style.left = pop.style.top = "";
+  pop.style.animation = opts.soft ? "none" : "";
+  state.popKind = opts.kind || "";
   let n = 0;
   for (const it of items) {
     if (it.head) { const h = document.createElement("div"); h.className = "head"; h.textContent = it.head; h.title = it.head; pop.appendChild(h); continue; }
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "item" + (it.danger ? " danger" : "");
-    b.style.animationDelay = Math.min(n++ * 18, 200) + "ms";
+    b.className = "item" + (it.danger ? " danger" : "") + (it.off ? " off" : "");
+    if (opts.soft) b.style.animation = "none"; else b.style.animationDelay = Math.min(n++ * 18, 200) + "ms";
+    if (it.off) b.title = it.why || "";
     b.innerHTML = '<span class="on">' + (it.on ? "●" : "") + '</span><span class="n"></span><span class="d"></span>';
     b.querySelector(".n").textContent = it.label;
     b.querySelector(".d").textContent = it.desc || "";
@@ -2242,8 +2343,13 @@ function popMenu(items, x, y, opts) {
   const w = pop.offsetWidth, h = pop.offsetHeight;
   if (opts.anchor) {
     const r = opts.anchor.getBoundingClientRect();
-    pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
-    pop.style.top = Math.max(8, r.top - h - 8) + "px";
+    if (opts.below) {
+      pop.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+      pop.style.top = Math.min(r.bottom + 6, innerHeight - h - 8) + "px";
+    } else {
+      pop.style.left = Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) + "px";
+      pop.style.top = Math.max(8, r.top - h - 8) + "px";
+    }
   } else {
     pop.style.left = Math.max(8, Math.min(x, innerWidth - w - 8)) + "px";
     pop.style.top = Math.max(8, Math.min(y, innerHeight - h - 8)) + "px";
@@ -2260,13 +2366,63 @@ function chatMenu(s, x, y) {
   ], x, y);
 }
 function aboveRect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top]; }
-function modelMenu() {
-  const ws = state.ws;
-  if (!ws) return;
-  const items = [{ head: ws.provider_label }].concat(ws.models.map((m) => ({ label: m.id, desc: m.description,
-    on: m.id === ws.model, run: () => command("/model " + m.id, { quiet: true, done: () => toast("Model: " + m.id, "success") }) })));
+// The provider (what runs the model) and its models. Which providers can be used is asked of the server when the
+// picker opens; a provider that can't be used yet says why.
+async function loadProviders() {
+  try { state.providers = (await api("GET", "/v1/providers")).data; } catch (e) { state.providers = null; }
+  state.providersAt = Date.now();
+  return state.providers;
+}
+function pickerItems() {
+  const ws = state.ws, items = [], readOnly = ws.permissions !== "auto";
+  const providerRow = (p) => {
+    const current = p.id === ws.provider;
+    const why = readOnly ? "this server is read-only (nanocode serve --yes allows it)" : p.problem;
+    return { label: p.label, on: current, off: !current && !!why, why,
+      desc: current ? short(ws.model) : (why ? "can't be used: " + (why.length > 60 ? why.slice(0, 59) + "…" : why) : short(p.model || "")),
+      run: current ? () => {} : () => (why ? toast("Can't switch to " + p.label + ": " + why, "warning") : switchProvider(p)) };
+  };
+  // The models of the provider in use come first; then the providers that can be switched to, then the others.
+  items.push({ head: "Models" + (ws.models.length ? "" : " (none found)") });
+  for (const m of ws.models) items.push({ label: m.id, desc: m.description, on: m.id === ws.model,
+    run: () => command("/model " + m.id, { quiet: true, done: () => toast("Model: " + m.id, "success") }) });
   if (!ws.models.some((m) => m.id === ws.model)) items.splice(1, 0, { label: ws.model, desc: "current", on: true, run: () => {} });
-  popMenu(items, 0, 0, { anchor: $("modelWrap"), wide: true });
+  const all = state.providers || [];
+  if (all.length) {
+    items.push({ head: "Provider" });
+    for (const p of all) if (p.id === ws.provider || !p.problem) items.push(providerRow(p));
+    const rest = all.filter((p) => p.id !== ws.provider && p.problem);
+    if (rest.length && !readOnly) {
+      items.push({ head: "Not ready yet" });
+      for (const p of rest) items.push(providerRow(p));
+    }
+  } else {
+    items.splice(0, 0, { head: ws.provider_label || "Provider" });
+  }
+  return items;
+}
+function modelMenu(anchor, opts) {
+  if (!state.ws) return;
+  opts = Object.assign({ anchor: anchor || $("modelWrap"), wide: true, kind: "picker" }, opts || {});
+  popMenu(pickerItems(), 0, 0, opts);
+  if (!state.providers || Date.now() - state.providersAt > 30000)       // Ollama may have been started since
+    loadProviders().then(() => { if (!$("menuPop").hidden && state.popKind === "picker") popMenu(pickerItems(), 0, 0, Object.assign({ soft: true }, opts)); });
+}
+// What /provider does in the terminal: the server runs on another provider from now on. The chat goes on with it.
+async function switchProvider(p) {
+  if (state.busy) { toast("Wait for the reply to finish (or stop it)", "warning"); return; }
+  status("switching to " + p.label, true);
+  try {
+    await api("POST", "/v1/provider", { provider: p.id });
+  } catch (e) {
+    status("");
+    return toast(e.message, "error");
+  }
+  status("");
+  toast("Switched to " + p.label, "success");
+  await loadWorkspace();
+  state.providers = null;
+  modelMenu();                                   // its models, to pick one
 }
 function thinkMenu() {
   const ws = state.ws;
@@ -2495,7 +2651,8 @@ async function settingsPanel(out) {
     [["Folder", ws.folder], ["Version", ws.version], ["Provider", ws.provider_label], ["Model", ws.model],
      ["Edits and commands", ws.permissions === "auto" ? "allowed" : "off (read-only; nanocode serve --yes allows them)"]]
       .map(([k, v]) => "<span>" + esc(k) + "</span><b>" + esc(v || "") + "</b>").join("") +
-    '</div></div></div><div class="section"><h3>This browser</h3><div class="actions"><button id="forget">Forget the API key</button></div></div>';
+    '</div></div><div class="actions"><button id="providerBtn">' + icon("cpu") + ' Provider or model…</button></div></div>' +
+    '<div class="section"><h3>This browser</h3><div class="actions"><button id="forget">Forget the API key</button></div></div>';
   const picks = out.querySelector("#picks"), sel = new Set();
   const update = () => {
     const b = out.querySelector("#delSel");
@@ -2522,6 +2679,7 @@ async function settingsPanel(out) {
   out.querySelector("#delSel").onclick = async () => { if (await deleteChats([...sel])) settingsPanel(out); };
   out.querySelector("#delAll").onclick = async () => { if (await deleteChats([], true)) settingsPanel(out); };
   out.querySelector("#forget").onclick = () => { store.set("nanocode.key", null); askKey(""); };
+  out.querySelector("#providerBtn").onclick = (e) => { e.stopPropagation(); modelMenu(out.querySelector("#providerBtn"), { below: true }); };
   update();
 }
 
@@ -2648,6 +2806,58 @@ function renderCustomize() {
   }
   colors.appendChild(extra);
   more.onclick = () => { extra.hidden = !extra.hidden; more.classList.toggle("open", !extra.hidden); };
+  // Bubbles: what a message is made of, and how big. The same in every theme, so it's kept apart from them.
+  const b = state.bubbles;
+  const isStyle = (id) => JSON.stringify(Theme.bubbleStyle(id)) === JSON.stringify(Theme.bubbleSettings(b));
+  const change = () => {                                  // applies at once; the list says "Custom" once a style has been changed
+    Theme.applyBubbles(b); Theme.saveBubbles(b);
+    const list = $("bStyle");
+    if (list && list.value && !isStyle(list.value)) list.value = "";
+  };
+  const bub = card("Bubbles", "chat");
+  bub.querySelector("h2").insertAdjacentHTML("beforeend", '<span class="note">every theme</span>');
+  bub.innerHTML += '<div class="b-top"><div class="field grow"><label>Start from</label><select id="bStyle"></select></div>' +
+    '<button type="button" class="btn small" id="bReset" title="Back to the default bubbles">Reset</button></div>' +
+    '<div class="b-cols"><div class="b-col" id="bUser"></div><div class="b-col" id="bAi"></div></div>' +
+    '<div class="b-bottom"><div id="bWide"></div><div id="bSize"></div><div class="b-toggles" id="bToggles"></div></div>';
+  const title = (text) => { const el = document.createElement("div"); el.className = "b-title"; el.textContent = text; return el; };
+  const check = (label, key, obj) => {
+    const row = document.createElement("label"), input = document.createElement("input");
+    row.className = "check"; input.type = "checkbox"; input.checked = !!obj[key];
+    input.onchange = () => { obj[key] = input.checked; change(); };
+    row.append(input, label);
+    return row;
+  };
+  const range = (label, obj, key, min, max, unit) => {
+    const row = document.createElement("div"), input = document.createElement("input"), out = document.createElement("output");
+    row.className = "rrow"; input.type = "range"; input.className = "range";
+    input.min = min; input.max = max; input.step = 5; input.value = obj[key];
+    input.setAttribute("aria-label", label);
+    const show = () => { out.textContent = obj[key] + unit; };
+    show();
+    input.oninput = () => { obj[key] = Number(input.value); show(); change(); };
+    row.append(label, out, input);
+    return row;
+  };
+  $("bUser").append(title("Your messages"), check("Background", "bg", b.user), check("Border", "border", b.user), check("Accent bar", "bar", b.user),
+    check("Name", "name", b.user), check("Time", "time", b.user), range("Corner rounding", b.user, "radius", 0, 24, "px"), range("Padding", b.user, "pad", 0, 20, "px"));
+  $("bAi").append(title("Replies"), check("Background", "bg", b.ai), check("Border", "border", b.ai), check("Name", "name", b.ai), check("Time", "time", b.ai),
+    range("Corner rounding", b.ai, "radius", 0, 24, "px"), range("Padding", b.ai, "pad", 0, 20, "px"));
+  $("bWide").append(range("Width", b, "max", 40, 100, "%"));
+  $("bSize").append(range("Text size", b, "size", 75, 140, "%"));
+  $("bToggles").append(check("Tokens and cost under replies", "footer", b), check("Copy button", "copy", b), check("Shadow", "shadow", b));
+  const styleNow = Theme.BUBBLE_STYLES.find(([id]) => isStyle(id));
+  $("bStyle").innerHTML = '<option value="">Custom</option>' + Theme.BUBBLE_STYLES.map(([id, name]) => '<option value="' + id + '">' + name + "</option>").join("");
+  $("bStyle").value = styleNow ? styleNow[0] : "";
+  $("bStyle").onchange = () => {
+    if (!$("bStyle").value) return;                             // "Custom" is only the name of your own combination
+    const next = Theme.bubbleStyle($("bStyle").value);          // a starting point: everything can be changed after it
+    Object.assign(b.user, next.user); Object.assign(b.ai, next.ai);
+    Object.assign(b, { max: next.max, size: next.size, footer: next.footer, copy: next.copy, shadow: next.shadow });
+    change();
+    renderCustomize();
+  };
+  $("bReset").onclick = () => { state.bubbles = Theme.bubbleSettings(null); Theme.applyBubbles(state.bubbles); Theme.saveBubbles(state.bubbles); renderCustomize(); };
   // Color harmony: a whole palette from one accent
   const harmony = card("Color Harmony", "spark");
   harmony.innerHTML += '<div class="fd-row"><div class="field grow"><label>Accent color</label><div class="accent-input"><span id="hHex"></span><input type="color" id="hAccent" title="Accent color"></div></div>' +
@@ -3033,7 +3243,7 @@ chat.addEventListener("click", (e) => {
     navigator.clipboard.writeText(code ? code.textContent : "").then(() => { done(); toast("Copied", "success"); }, () => toast("Can't copy here", "error"));
   }
 });
-document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target) && !e.target.closest("#modelBtn") && !e.target.closest("#think") && !e.target.closest("#titleBtn")) closePop(); });
+document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target) && !e.target.closest("#modelBtn") && !e.target.closest("#think") && !e.target.closest("#titleBtn") && !e.target.closest("#providerBtn")) closePop(); });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { closePop(); closeTheme(); document.body.classList.remove("menu"); $("backdrop").hidden = true; }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
@@ -3050,6 +3260,7 @@ const saved = fromHash || store.get("nanocode.key");
   const s = Theme.saved();
   state.live = s && s.colors ? Theme.fromSaved(s) : Theme.resolve(s ? (Theme.themeSource(s.name) ? s.name : Theme.DEFAULT_THEME) : Theme.DEFAULT_THEME);
   Theme.apply(state.live);
+  Theme.applyBubbles(state.bubbles);
   favicon();
 })();
 if (saved) connect(saved); else askKey("");

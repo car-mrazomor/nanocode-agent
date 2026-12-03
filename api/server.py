@@ -339,6 +339,25 @@ class ApiServer:
             return await write_json(writer, 200, await api_search(query.get("q", "")))
         if method == "GET" and path == "/v1/workspace":
             return await write_json(writer, 200, api_workspace())
+        if method == "GET" and path == "/v1/providers":
+            return await write_json(writer, 200, await api_providers())
+        if method == "POST" and path == "/v1/provider":
+            data = parse_json(body)
+            name = str(data.get("provider") or "").strip().lower()
+            if name not in nc.PROVIDERS:
+                raise ApiError(400, f"unknown provider '{name}' (choose: {', '.join(nc.PROVIDERS)})")
+            if not nc.st.auto_approve:
+                raise ApiError(400, "switching the provider changes the server, and this API is read-only "
+                                    '(set "api": {"permissions": "auto"} to allow it)')
+            if any(not r.done for r in self.runs.values()):
+                raise ApiError(409, "a reply is being written: wait for it, or stop it, before switching providers",
+                               "conflict")
+            async with self.lock:                    # no turn runs meanwhile (one may have started since the check)
+                if any(not r.done for r in self.runs.values()):
+                    raise ApiError(409, "a reply is being written: wait for it, or stop it, before switching providers",
+                                   "conflict")
+                switched = await api_switch_provider(name, str(data.get("model") or "").strip() or None)
+            return await write_json(writer, 200, switched)
         if method == "POST" and path == "/v1/chat/completions":
             return await self.chat_completions(parse_json(body), headers, writer, reader)
         if method == "POST" and path == "/v1/responses":
@@ -564,7 +583,10 @@ async def api_switch_session(session_id):
         except (OSError, json.JSONDecodeError):
             match = None
     if match:
+        model = nc.st.model
         await nc.open_session(match)
+        if match.get("provider") not in (None, nc.st.provider):
+            nc.st.model = model     # a chat made with another provider goes on with this provider's model
     else:
         await nc.new_chat(announce=False)
         if session_id:
@@ -605,7 +627,8 @@ def api_session_id(value):
 # --- What the web page (and other apps) can do besides chatting ---
 
 # Slash commands an API client may run. The rest need a terminal (/tab, /editor, /terminal-setup...), change the
-# server itself (/provider, /update, /auto), or the page does them its own way (new chat, search, fork, export).
+# server itself (/update, /auto; the provider has its own endpoint: POST /v1/provider), or the page does them its own
+# way (new chat, search, fork, export).
 API_COMMANDS = {"/help", "/model", "/think", "/plan", "/build", "/undo", "/redo", "/rollback", "/compact", "/init",
                 "/learn", "/recap", "/memory", "/skills", "/stats", "/cost", "/cron", "/permissions", "/agents",
                 "/commands", "/hooks", "/plugins", "/mcp", "/env", "/keybinds"}
@@ -683,6 +706,78 @@ def api_workspace():
             "think": nc.think_level(), "think_levels": list(nc.THINK_LEVELS), "mode": modes.current_mode(),
             "permissions": "auto" if nc.st.auto_approve else "read-only", "theme": theme, "themes": nc.THEMES,
             "commands": api_commands()}
+
+
+async def api_providers():
+    """Every provider nanocode can run on: which one is in use, each one's model, and why another can't be used yet."""
+    def statuses():
+        return {name: nc.provider_status(name) for name in nc.PROVIDERS}
+    problems = await asyncio.to_thread(statuses)     # asks Ollama whether it's running: not on the loop
+    configured = nc.st.config.get("models", {})
+    return {"object": "nanocode.providers", "provider": nc.st.provider, "model": nc.st.model,
+            "permissions": "auto" if nc.st.auto_approve else "read-only",
+            "data": [{"id": name, "label": label, "description": desc, "backend": backend,
+                      "model": nc.st.model if name == nc.st.provider else configured.get(name) or nc.DEFAULT_MODELS.get(name),
+                      "ready": not problems[name], "problem": problems[name] or None}
+                     for name, (backend, label, desc) in nc.PROVIDERS.items()]}
+
+
+async def api_set_model(model):
+    """What /model <name> does: this model from now on, saved as the provider's default."""
+    nc.st.model = model
+    await nc.settle_connection()
+    if nc.st.backend == "sdk" and nc.st.client:
+        await nc.st.client.set_model(model)
+    nc.st.config.setdefault("models", {})[nc.st.provider] = model
+    nc.save_config()
+
+
+async def api_switch_provider(name, model=None):
+    """What /provider <name> does in the terminal, for the page: the server runs on another provider from now on,
+    for every client. The chat in use goes on with it: as each turn opens its chat, it's converted if the new
+    provider needs that (to or from the Claude subscription)."""
+    label = nc.PROVIDERS[name][1]
+    problem = await asyncio.to_thread(nc.provider_status, name)
+    if problem:
+        raise ApiError(400, f"can't switch to {label}: {problem}")
+    old_backend, saved, auto = nc.st.backend, dict(nc.st.config), nc.st.auto_approve
+    os.environ.pop("MODEL", None)                    # a `-m` from the command line was meant for the old provider
+    nc.st.config["provider"] = name
+    error = await asyncio.to_thread(nc.apply_config, name)   # may ask Ollama for its models: not on the loop
+    nc.st.auto_approve = auto                        # the server's own permission (serve --yes, or "api"): not the terminal's
+    if error:
+        nc.st.config.clear()
+        nc.st.config.update(saved)
+        await asyncio.to_thread(nc.apply_config)
+        nc.st.auto_approve = auto
+        raise ApiError(400, f"can't switch to {label}: {error}")
+    if old_backend == "sdk" and nc.st.client:
+        try:
+            await nc.st.client.disconnect()
+        except Exception as e:
+            nc.log_error(e)
+        nc.st.client = None
+    if model:
+        await api_set_model(model)
+    if old_backend == "sdk" or nc.st.backend == "sdk":
+        carry = None                                 # the chat has to be converted: open it again, as the terminal does
+        if nc.st.session.get("title"):
+            nc.save_session()
+            try:
+                carry = json.loads((nc.sessions_dir() / f"{nc.st.session['id']}.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                carry = None
+        if carry is not None:
+            await nc.open_session(carry)
+        else:
+            nc.st.messages.clear()
+            nc.new_session()
+            if nc.st.backend == "sdk":
+                nc.st.client = await nc.make_client()
+    nc.save_config()
+    nc.st.ctx_budget = nc.st.ctx_tokens = 0
+    return {"object": "nanocode.provider", "provider": nc.st.provider, "label": nc.provider_label(),
+            "backend": nc.st.backend, "model": nc.st.model}
 
 
 def read_session_file(session_id):
@@ -896,7 +991,7 @@ def api_capabilities():
                          "run_submission": True, "run_status": True, "run_events_sse": True, "run_stop": True,
                          "skills": True, "tools": True, "images": True, "concurrent_runs": 1,
                          "sessions": True, "web_ui": True, "commands": True, "search": True, "fork": True,
-                         "export": True, "workspace": True, "delete": True, "files_out": True},
+                         "export": True, "workspace": True, "delete": True, "files_out": True, "provider": True},
             "session_header": "X-Nanocode-Session-Id",
             "endpoints": {"chat_completions": "POST /v1/chat/completions", "responses": "POST /v1/responses",
                           "response": "GET|DELETE /v1/responses/{id}", "runs": "POST /v1/runs",
@@ -908,7 +1003,8 @@ def api_capabilities():
                           "fork": "POST /v1/sessions/{id}/fork", "search": "GET /v1/search?q=",
                           "delete": "DELETE /v1/sessions/{id}", "delete_many": "POST /v1/sessions/delete",
                           "file": "GET /v1/files/{id}",
-                          "workspace": "GET /v1/workspace", "web": "GET /"}}
+                          "workspace": "GET /v1/workspace", "web": "GET /",
+                          "providers": "GET /v1/providers", "provider": "POST /v1/provider"}}
 
 
 def parse_json(body):
