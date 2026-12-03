@@ -304,7 +304,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .copy.copied .i { animation: code-copy-pulse .3s ease; }
 .tok-k { color: var(--hl-keyword); } .tok-s { color: var(--hl-string); } .tok-c { color: var(--hl-comment); font-style: italic; }
 .tok-n { color: var(--hl-number); } .tok-f { color: var(--hl-function); } .tok-b { color: var(--hl-builtin); }
-.tok-p { color: var(--hl-params); } .tok-v { color: var(--hl-variable); } .tok-t { color: var(--hl-keyword); }
+.tok-p { color: var(--hl-params); } .tok-v { color: var(--hl-variable); } .tok-t { color: var(--hl-function); } .tok-a { color: var(--hl-variable); }
 /* Footer: time and tokens under a reply, the copy button */
 /* Set on the root element by the Bubbles settings (Theme → Customize) */
 html.b-user-bar .msg.user { border: 0; box-shadow: inset 3px 0 0 var(--red); }
@@ -389,7 +389,21 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 .node[open] .node-chevron::before { transform: rotate(90deg); }
 .node-content { display: none; padding: 4px 0 2px; overflow-x: auto; animation: detail-reveal .2s ease-out; }
 .node[open] > .node-content { display: block; }
-.node-args { margin: 4px 0; padding: 8px 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--border); border-radius: 6px; color: var(--fg); font-size: .78em; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; line-height: 1.4; overflow-x: auto; }
+/* What a tool was called with: short values as "name  value", and the text it works on as a block (a command, a file's code, a change) */
+.args { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; max-height: 340px; overflow: auto; }
+.arg-rows { padding: 4px 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--border); border-radius: 6px; font-size: .78em; }
+.arg-row { display: flex; align-items: baseline; gap: 12px; padding: 3px 0; }
+.arg-k { flex: none; min-width: 7ch; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.arg-v { flex: 1; min-width: 0; color: var(--fg); overflow-wrap: anywhere; }
+.arg-block { padding: 8px 12px; background: color-mix(in srgb, var(--fg) 5%, transparent); border: 1px solid var(--border); border-radius: 6px; font-size: .78em; }
+.arg-h { margin-bottom: 4px; font-weight: 600; color: var(--red); text-transform: uppercase; letter-spacing: .3px; }
+.arg-code { margin: 0; padding: 0; font: inherit; line-height: 1.5; color: var(--hl-fg); white-space: pre-wrap; overflow-wrap: anywhere; background: none; border: 0; border-radius: 0; opacity: 1; }
+.arg-diff { margin: 0; font: inherit; line-height: 1.5; color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--code-bg, var(--hl-bg)); border-radius: 4px; padding: 4px 0; }
+.arg-diff span { display: block; padding: 0 10px; min-height: 1.5em; }
+.arg-diff .dl { background: color-mix(in srgb, var(--color-error) 14%, transparent); color: color-mix(in srgb, var(--color-error) 65%, var(--fg)); }
+.arg-diff .al { background: color-mix(in srgb, var(--color-success) 13%, transparent); color: color-mix(in srgb, var(--color-success) 65%, var(--fg)); }
+.arg-diff .dl::before { content: "− "; } .arg-diff .al::before { content: "+ "; } .arg-diff .cl::before { content: "  "; }
+.arg-diff .dots { color: var(--faint); text-align: center; }
 .node-output { margin: 8px 0 12px; border: 1px solid color-mix(in srgb, var(--red) 20%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--red) 5%, transparent); overflow: hidden; transition: border-color .2s; }
 .node.error > .node-content .node-output { border-color: color-mix(in srgb, var(--color-error) 35%, transparent); background: color-mix(in srgb, var(--color-error) 5%, transparent); }
 .node-output > summary { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: .78em; font-weight: 500; color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); cursor: pointer; list-style: none; user-select: none; transition: background .2s; }
@@ -1771,16 +1785,18 @@ const LANG = {
   sh: ["if|then|else|elif|fi|for|while|do|done|case|esac|function|in|echo|exit|return|local|export|source|alias|set|unset|shift|read|cd|sudo", "#[^\\n]*"],
   json: ["true|false|null", ""],
   css: ["import|media|keyframes|important|from|to|root|hover|focus|active", "\\/\\*[\\s\\S]*?\\*\\/"],
-  html: ["html|head|body|div|span|p|a|script|style|link|meta|title|h1|h2|h3|ul|li|table|form|input|button|img|svg|section|article|nav|header|footer", "\\/\\*[\\s\\S]*?\\*\\/|<!--[^]*?-->"],
+  html: ["", "\\/\\*[\\s\\S]*?\\*\\/|<!--[^]*?-->"],
   go: ["package|import|func|return|if|else|for|range|switch|case|default|go|defer|chan|select|type|struct|interface|map|const|var|nil|true|false|break|continue", "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/"],
   rs: ["fn|let|mut|const|static|pub|struct|enum|impl|trait|use|mod|match|if|else|for|while|loop|return|in|as|move|ref|self|Self|crate|true|false|None|Some|Ok|Err", "\\/\\/[^\\n]*|\\/\\*[\\s\\S]*?\\*\\/"],
 };
 const LANG_ALIAS = { javascript: "js", typescript: "js", ts: "js", tsx: "js", jsx: "js", node: "js", mjs: "js", cjs: "js", python: "py", python3: "py",
   bash: "sh", zsh: "sh", shell: "sh", console: "sh", sh: "sh", scss: "css", less: "css", xml: "html", svg: "html", rust: "rs", golang: "go" };
+const langId = (lang) => LANG_ALIAS[String(lang || "").toLowerCase()] || (LANG[String(lang || "").toLowerCase()] ? String(lang).toLowerCase() : "plain");
 const HL_RE = {};
 for (const [name, [words, comment]] of Object.entries(LANG)) {
   const parts = [];
   if (comment) parts.push("(?<c>" + comment + ")");
+  if (name === "html") parts.push("(?<t><\\/?[A-Za-z][\\w-]*)", "(?<a>\\b[A-Za-z_:-]+(?=\\s*=))");   // tags and attributes, only where they are
   parts.push('(?<s>"(?:\\\\.|[^"\\\\\\n])*"|\'(?:\\\\.|[^\'\\\\\\n])*\'|`(?:\\\\.|[^`\\\\])*`)');
   parts.push("(?<n>\\b0x[\\da-fA-F]+\\b|\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b)");
   if (words) parts.push("(?<k>\\b(?:" + words + ")\\b)");
@@ -1789,7 +1805,7 @@ for (const [name, [words, comment]] of Object.entries(LANG)) {
 }
 HL_RE.plain = /(?<s>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<n>\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(?<f>\b[A-Za-z_]\w*(?=\s*\())/g;
 function highlight(code, lang) {
-  const re = HL_RE[LANG_ALIAS[String(lang || "").toLowerCase()] || "plain"] || HL_RE.plain;
+  const re = HL_RE[langId(lang)] || HL_RE.plain;
   let out = "", last = 0, m;
   re.lastIndex = 0;
   while ((m = re.exec(code))) {
@@ -1965,6 +1981,91 @@ function userMsg(raw, images) {
 }
 const TOOL_ICONS = { read: "file", write: "file", edit: "pencil", bash: "term", glob: "search", grep: "search", web_search: "globe",
                      web_fetch: "link", send_file: "paperclip", task: "bot", lsp: "cpu", browser: "globe" };
+// What a tool was called with, the way a person reads it: a command as a command, a file as its code (real line
+// breaks, colors), an edit as the change it makes, short values as "name  value". Not the JSON it travels in.
+const ARG_LABELS = { command: "Command", content: "Content", task: "Task", text: "Text", body: "Message", instructions: "Instructions", fact: "Remember",
+  prompt: "Prompt", caption: "Caption", query: "Search for", js: "JavaScript", path: "File", pattern: "Pattern", url: "URL", urls: "URLs", include: "Only in",
+  ignore_case: "Ignore case", timeout: "Timeout", offset: "From line", limit: "Limit", to: "To", subject: "Subject", cc: "Cc", description: "Description",
+  scope: "Scope", all: "Every occurrence", engine: "Engine", folder: "Folder", name: "Name", ref: "Element", direction: "Direction", pages: "Pages",
+  schedule: "Schedule", id: "Id", new: "New" };
+const ARG_BLOCKS = new Set(["command", "content", "task", "text", "body", "instructions", "fact", "prompt", "caption", "js"]);   // the text a tool works on
+const argLabel = (k) => ARG_LABELS[k] || k.replace(/_/g, " ");
+const langOf = (path) => { const ext = String(path || "").split(".").pop().toLowerCase(); return LANG_ALIAS[ext] || (LANG[ext] ? ext : null); };   // a file's language
+function argBlock(title, text, lang) {
+  const el = document.createElement("div");
+  el.className = "arg-block";
+  el.innerHTML = '<div class="arg-h"></div><pre class="arg-code"></pre>';
+  el.querySelector(".arg-h").textContent = title;
+  el.querySelector("pre").innerHTML = lang ? highlight(text, lang) : esc(text);
+  return el;
+}
+function argRow(key, value) {
+  const el = document.createElement("div");
+  el.className = "arg-row";
+  el.innerHTML = '<span class="arg-k"></span><span class="arg-v"></span>';
+  el.querySelector(".arg-k").textContent = argLabel(key);
+  el.querySelector(".arg-v").textContent = value;
+  return el;
+}
+// An edit, line by line: what goes (−), what comes (+), what stays; a couple of unchanged lines around each change.
+function diffLines(oldText, newText) {
+  const a = String(oldText == null ? "" : oldText).split("\n"), b = String(newText == null ? "" : newText).split("\n"), n = a.length, m = b.length;
+  if (n * m > 250000) return a.map((line) => ["-", line]).concat(b.map((line) => ["+", line]));     // too long to compare line by line
+  const w = m + 1, dp = new Uint16Array((n + 1) * w);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    dp[i * w + j] = a[i] === b[j] ? dp[(i + 1) * w + j + 1] + 1 : Math.max(dp[(i + 1) * w + j], dp[i * w + j + 1]);
+  const all = [];
+  for (let i = 0, j = 0; i < n || j < m;) {
+    if (i < n && j < m && a[i] === b[j]) { all.push([" ", a[i]]); i++; j++; }
+    else if (i < n && (j === m || dp[(i + 1) * w + j] >= dp[i * w + j + 1])) { all.push(["-", a[i]]); i++; }
+    else { all.push(["+", b[j]]); j++; }
+  }
+  const kept = [];
+  let skipping = false;                           // unchanged lines far from any change are folded into one "…"
+  for (let k = 0; k < all.length; k++) {
+    const nextToAChange = [1, 2, -1, -2].some((d) => all[k + d] && all[k + d][0] !== " ");
+    if (all[k][0] !== " " || nextToAChange) {
+      if (skipping) kept.push(["…", ""]);
+      skipping = false;
+      kept.push(all[k]);
+    } else skipping = true;
+  }
+  return kept.length ? kept : all;                // no difference at all: the text as it is
+}
+function argDiff(oldText, newText) {
+  const el = argBlock("Change", "", null), pre = el.querySelector("pre");
+  pre.className = "arg-diff";
+  for (const [kind, line] of diffLines(oldText, newText)) {
+    const s = document.createElement("span");
+    s.className = kind === "-" ? "dl" : kind === "+" ? "al" : kind === "…" ? "dots" : "cl";
+    s.textContent = line;
+    pre.appendChild(s);
+  }
+  return el;
+}
+function argsView(args) {
+  const box = document.createElement("div");
+  box.className = "args";
+  if (!args || typeof args !== "object") { box.appendChild(argBlock("Input", args == null ? "" : String(args), null)); return box; }
+  const rows = [], blocks = [];
+  for (const [k, v] of Object.entries(args)) {
+    if (k === "old") { blocks.push(argDiff(v, args.new)); continue; }        // "old" and "new" together: the change
+    if (k === "new") continue;
+    if (typeof v === "string") {
+      const lang = k === "command" ? "sh" : k === "content" ? langOf(args.path) : k === "js" ? "js" : null;
+      if (ARG_BLOCKS.has(k) || v.includes("\n") || v.length > 100) blocks.push(argBlock(argLabel(k), v, lang));
+      else rows.push(argRow(k, v));
+    } else if (Array.isArray(v) && v.every((x) => typeof x !== "object" || x === null)) {
+      blocks.push(argBlock(argLabel(k), v.join("\n"), null));                 // a list: one to a line
+    } else if (v && typeof v === "object") {
+      blocks.push(argBlock(argLabel(k), JSON.stringify(v, null, 1), "json")); // anything structured: as JSON, colored
+    } else rows.push(argRow(k, v === null ? "null" : typeof v === "boolean" ? (v ? "yes" : "no") : String(v)));
+  }
+  if ("new" in args && !("old" in args)) blocks.push(argBlock("New", String(args.new == null ? "" : args.new), langOf(args.path)));
+  if (rows.length) { const group = document.createElement("div"); group.className = "arg-rows"; for (const r of rows) group.appendChild(r); box.appendChild(group); }   // the short values, together
+  for (const b of blocks) box.appendChild(b);
+  return box;
+}
 function toolEl(name, args) {
   if (name === "send_file") {               // a file for the user: shown as the picture or a download card
     const d = add("sent", '<span class="sending">📎 sending ' + esc(String((args && args.path) || "").split("/").pop()) + "…</span>");
@@ -1987,11 +2088,11 @@ function toolEl(name, args) {
   d.innerHTML = '<summary class="node-head"><span class="node-dot"></span><span class="node-icon"><span class="ring"></span>' + icon("check") +
     '</span><span class="node-tool-icon">' + icon(TOOL_ICONS[name] || "tools") + '</span><span class="node-tool"></span>' +
     '<span class="node-preview"></span><span class="node-status">running</span><span class="node-elapsed"></span><span class="node-chevron"></span></summary>' +
-    '<div class="node-content"><pre class="node-args"></pre></div>';
+    '<div class="node-content"></div>';
   d.querySelector(".node-tool").textContent = name;
   d.querySelector(".node-preview").textContent = String(preview).split("\n")[0].slice(0, 140);
   d.querySelector(".node-preview").title = String(preview).slice(0, 400);
-  d.querySelector(".node-args").textContent = typeof args === "object" ? JSON.stringify(args || {}, null, 1) : String(args || "");
+  d.querySelector(".node-content").appendChild(argsView(args));
   const t0 = Date.now(), tick = () => { const s = Math.floor((Date.now() - t0) / 1000); d.querySelector(".node-elapsed").textContent = s < 60 ? "0:" + String(s).padStart(2, "0") : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   tick(); d._timer = setInterval(tick, 1000);
   thread.appendChild(d);
