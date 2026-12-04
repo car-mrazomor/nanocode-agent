@@ -480,6 +480,70 @@ def test_tools_run_by_claude_stream_while_the_turn_runs(sandbox, monkeypatch):
     with_server(test)
 
 
+def test_a_claude_connection_made_during_a_turn_streams_the_next_turns_tools(sandbox, monkeypatch):
+    """Claude's connection is sometimes made during a turn (memory changed, a reconnect, a chat's first turn after
+    it was closed). Its background task must not keep that turn as where events go: the next turn's tools would
+    stream to a turn that's over, and show only when the chat is opened again."""
+    import dataclasses
+
+    class FakeClient:
+        def __init__(self, options=None):
+            self.calls = asyncio.Queue()
+
+        async def connect(self):                      # like the SDK: a reader task, made in this context
+            self.reader = asyncio.ensure_future(self.read())
+
+        async def read(self):
+            while True:
+                name, args, done = await self.calls.get()
+                done.set_result(await nc.run_tool(name, args))
+
+        async def disconnect(self):
+            self.reader.cancel()
+
+    @dataclasses.dataclass
+    class Options:
+        mcp_servers: dict = None
+        model: str = None
+        allowed_tools: list = None
+        disallowed_tools: list = None
+        system_prompt: str = None
+        include_partial_messages: bool = False
+        resume: str = None
+        cwd: str = None
+        setting_sources: list = None
+        strict_mcp_config: bool = False
+        can_use_tool: object = None
+    fake_sdk = types.SimpleNamespace(ClaudeSDKClient=FakeClient, ClaudeAgentOptions=Options, SdkMcpTool=lambda **kw: kw,
+                                     create_sdk_mcp_server=lambda **kw: kw, PermissionResultDeny=lambda **kw: kw)
+    monkeypatch.setattr(nc, "sdk", fake_sdk)
+    seen = []
+
+    async def fake_send(text, display=None, images=None):
+        nc.st.session["title"] = "t"
+        if text == "first":
+            nc.st.client = await nc.make_client()     # connected during this turn (e.g. memory changed)
+            return
+        done = asyncio.get_running_loop().create_future()
+        await nc.st.client.calls.put(("glob", {"pattern": "*"}, done))
+        await done
+        seen.extend(e["event"] for e in boxes[0].runs[boxes[1]].events)
+    monkeypatch.setattr(nc, "send", fake_send)
+    boxes = []
+
+    async def test(port, api):
+        boxes.append(api)
+        for text in ("first", "second"):
+            body = json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "c"}))[2])
+            boxes[1:] = [body["run_id"]]
+            await api.runs[body["run_id"]].task
+        assert "tool.started" in seen and "tool.completed" in seen        # the second turn got its tool, live
+        first = next(r for r in api.runs.values() if r.prompt == "first")
+        assert not any(e["event"].startswith("tool.") for e in first.events)
+
+    with_server(test)
+
+
 def test_provider_settings_from_the_page(sandbox, monkeypatch):
     """Settings on the page: a key saved (never sent back whole), a provider added, used and removed."""
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)

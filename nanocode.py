@@ -3220,8 +3220,16 @@ async def make_client(resume=None):
 
     options.can_use_tool = deny_others
     client = sdk.ClaudeSDKClient(options=options)
+    # The SDK's reader task (which runs our tools) is made in connect()'s context and keeps it. Connected during a
+    # turn (memory changed, a reconnect), it would keep that turn's event sink, confirmations and quiet mode, and
+    # later turns' tools would stream to a turn that's over. So it connects with none of them: its events go to the
+    # turn running in its tab (Tab.events, see emit).
+    clean = contextvars.copy_context()
+    clean.run(EVENTS.set, None)
+    for var in (COMMAND_OUTPUT, CONFIRMED, QUIET):
+        clean.run(var.set, False)
     try:
-        await client.connect()
+        await asyncio.create_task(client.connect(), context=clean)
     except Exception as e:
         if resume and "no conversation found" in str(e).lower():
             # Claude Code no longer has that conversation (cleaned up, or another machine): start a new one,
