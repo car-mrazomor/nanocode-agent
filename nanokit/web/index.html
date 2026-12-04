@@ -622,10 +622,6 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
   .note-card .nt-title { font-size: 15px; } .note-card .nt-body { font-size: 14px; }
 }
 /* ── Notebooks: Python on Jupyter, in the app's own look ── */
-.np-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: color-mix(in srgb, var(--fg) 7%, transparent); margin-right: auto; }
-.np-tabs button { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: none; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent); }
-.np-tabs button.on { background: var(--panel); color: var(--red); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
-.np-tabs button:hover { border: 0; color: var(--fg); }
 .nb-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
   background: color-mix(in srgb, var(--fg) 3%, transparent); transition: background .15s, border-color .15s; }
 .nb-item:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); border-color: color-mix(in srgb, var(--red) 40%, var(--border)); }
@@ -2142,6 +2138,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M3 7h4M3 12h4M3 17h4M12.5 8h4M12.5 12h4"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
@@ -2181,8 +2178,8 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <nav id="nav">
     <button class="nav top" id="newBtn" title="New chat (Ctrl+Shift+O)"><svg class="i"><use href="#i-plus"/></svg><span class="grow">New Chat</span></button>
     <button class="nav top" data-panel="search" title="Search (Ctrl+K)"><svg class="i"><use href="#i-search"/></svg><span class="grow">Search</span></button>
-    <button class="nav sec open" id="chatsToggle" title="Chats"><svg class="i"><use href="#i-chat"/></svg><span class="grow">Chats</span><svg class="i act" title="Manage chats"><use href="#i-sliders"/></svg><svg class="i chev"><use href="#i-chev"/></svg></button>
-    <div class="group" id="sessions"></div>
+    <button class="nav sec" id="chatsToggle" title="Chats"><svg class="i"><use href="#i-chat"/></svg><span class="grow">Chats</span><svg class="i act" title="Manage chats"><use href="#i-sliders"/></svg><svg class="i chev"><use href="#i-chev"/></svg></button>
+    <div class="group" id="sessions" hidden></div>
     <button class="nav sec open" id="toolsToggle" title="Tools"><svg class="i"><use href="#i-tools"/></svg><span class="grow">Tools</span><svg class="i chev"><use href="#i-chev"/></svg></button>
     <div class="group" id="tools"></div>
   </nav>
@@ -2240,8 +2237,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   </div>
 </main>
 <aside id="notesPane" hidden aria-label="Notes">
-  <div class="np-head"><span class="np-tabs" role="tablist"><button id="npTabNotes" class="on" role="tab">Notes</button><button id="npTabBooks" role="tab">Notebooks</button></span>
-    <h4 hidden><svg class="i"><use href="#i-note"/></svg><span id="npTitle">Notes</span></h4>
+  <div class="np-head"><h4><svg class="i"><use href="#i-note" id="npIcon"/></svg><span id="npTitle">Notes</span></h4>
     <button class="np-btn" id="npArchive" title="The archive"><svg class="i"><use href="#i-archive"/></svg>Archive</button>
     <button class="np-btn" id="npView" title="Cards or a list"><svg class="i"><use href="#i-list"/></svg><span>List</span></button>
     <button class="np-btn" id="npClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
@@ -3531,6 +3527,7 @@ async function command(text, opts) {
 // --- Tool panels (the sidebar's Tools) ---
 const PANELS = [
   { id: "notes", label: "Notes", icon: "note", desc: "Your notes: lists, todos and reminders. The model can read and change them too." },
+  { id: "notebooks", label: "Notebooks", icon: "notebook", desc: "The project's Python notebooks, run on Jupyter. The model can read, change and run them too." },
   { id: "memory", label: "Memory", icon: "brain", cmd: "/memory", desc: "What nanocode remembers about you and this project.",
     forms: [{ placeholder: "Remember something… (e.g. use pnpm, not npm)", run: (v) => "# " + v, button: "Remember" }] },
   { id: "skills", label: "Skills", icon: "spark", cmd: "/skills", desc: "Instructions the model loads when a task needs them. Run one with /<name> in the chat.",
@@ -3596,7 +3593,8 @@ function buildNav() {
 }
 function openPanel(id, arg) {
   if (id === "theme") return openTheme();
-  if (id === "notes") return toggleNotes();
+  if (id === "notes") return toggleNotes(undefined, "notes");
+  if (id === "notebooks") return toggleNotes(undefined, "books");
   if (id === "search") return openSearch(arg);
   const p = PANELS.find((x) => x.id === id);
   if (!p) return;
@@ -3649,22 +3647,26 @@ const NOTE_COLORS = { "": "var(--border)", red: "#f0b5ba", orange: "#e8ccb2", ye
 const notes = { list: [], archive: false, view: store.get("nanocode.notes.view") || "grid", query: "", select: null, editing: null,
                 timer: null, loaded: false };
 const TASK_LINE = /^(\s*)[-*+] \[( |x|X)\] ?(.*)$/;
-const books = { list: [], loaded: false, tab: store.get("nanocode.notes.tab") || "notes", open: null, sel: 0, editing: null,
+const books = { list: [], loaded: false, tab: "notes", open: null, sel: 0, editing: null,
                 timer: null, saving: null, known: "", chain: Promise.resolve(), queued: new Set(), runningId: null };
 async function loadNotes() {
   try { notes.list = (await api("GET", "/v1/notes")).data; notes.loaded = true; } catch (e) { return; }
   checkReminders();
   if (!$("notesPane").hidden) renderNotes();
 }
-function toggleNotes(open) {
+// The pane beside the chat shows your notes or the notebooks (each has its own button): the other one's button
+// switches it over, its own closes it.
+function toggleNotes(open, what) {
   const pane = $("notesPane");
-  open = open === undefined ? pane.hidden : open;
+  what = what || (open && !pane.hidden ? books.tab : "notes");
+  open = open === undefined ? pane.hidden || books.tab !== what : open;
   pane.hidden = !open;
-  for (const n of document.querySelectorAll('[data-panel="notes"]')) { n.classList.toggle("active", open); if (open) n.classList.remove("fired"); }
+  for (const n of document.querySelectorAll('[data-panel="notes"], [data-panel="notebooks"]'))
+    n.classList.toggle("active", open && n.dataset.panel === (what === "books" ? "notebooks" : "notes"));
   if (!open) { closeNote(); return; }
   if (matchMedia("(max-width: 768px)").matches) document.body.classList.remove("menu");
-  firedSeen();
-  setNotesTab(books.tab);
+  if (what === "notes") { for (const n of document.querySelectorAll('[data-panel="notes"]')) n.classList.remove("fired"); firedSeen(); }
+  setNotesTab(what);
   loadNotes();
 }
 function dueLabel(iso) {
@@ -5099,16 +5101,17 @@ $("chatsToggle").onclick = (e) => {
   toggleGroup($("chatsToggle"), $("sessions"));
 };
 $("toolsToggle").onclick = () => toggleGroup($("toolsToggle"), $("tools"));
-// --- Gallery: click a picture in the chat; ← → go through all of them ---
 // --- Notebooks: Python notebooks of the project (.nanocode/notebooks/*.ipynb, standard Jupyter files) run on a real
-// Jupyter kernel on this machine. Listed in the Notes pane; one opens in the main area in place of the chat. The
+// Jupyter kernel on this machine. Listed beside the chat (the Notebooks button); one opens in place of the chat. The
 // model reads, changes and runs them with its notebook tool; an open one shows what it did.
 const nbPath = (name) => "/v1/notebooks/" + encodeURIComponent(name);
 const nbNewId = () => Math.random().toString(16).slice(2, 10);
 function setNotesTab(tab) {
-  books.tab = tab; store.set("nanocode.notes.tab", tab);
-  $("npTabNotes").classList.toggle("on", tab === "notes"); $("npTabBooks").classList.toggle("on", tab === "books");
-  $("npTabNotes").setAttribute("aria-selected", tab === "notes"); $("npTabBooks").setAttribute("aria-selected", tab === "books");
+  if (tab !== books.tab) closeNote();
+  books.tab = tab;
+  $("npIcon").setAttribute("href", tab === "books" ? "#i-notebook" : "#i-note");
+  $("notesPane").setAttribute("aria-label", tab === "books" ? "Notebooks" : "Notes");
+  if (tab === "books") $("npTitle").textContent = "Notebooks";
   for (const id of ["npArchive", "npView"]) $(id).hidden = tab !== "notes";
   $("notesPane").querySelector(".np-search").hidden = tab !== "notes";
   if (tab === "books") { notes.select = null; $("npBulk").hidden = true; $("notesPane").classList.remove("archive", "list"); renderBooks(); loadBooks(); }
@@ -5141,7 +5144,7 @@ function renderBooks() {
   for (const n of books.list) {
     const el = document.createElement("div");
     el.className = "nb-item";
-    el.innerHTML = icon("chart") + '<div class="n"><b></b><span></span></div><span class="kdot ' + esc(n.kernel || "off") + '" title="Kernel: ' + esc(n.kernel || "off") + '"></span>';
+    el.innerHTML = icon("notebook") + '<div class="n"><b></b><span></span></div><span class="kdot ' + esc(n.kernel || "off") + '" title="Kernel: ' + esc(n.kernel || "off") + '"></span>';
     el.querySelector("b").textContent = n.name;
     el.querySelector(".n span").textContent = n.cells + " cell" + (n.cells === 1 ? "" : "s") + " · " + ago(n.updated * 1000);
     el.onclick = () => openBook(n.name);
@@ -5507,8 +5510,6 @@ async function bookTouched() {
   if (now.mtime !== b.mtime) { Object.assign(b, now); books.known = bookSources(now.cells); renderBook(); }
   else bookKernel(now.kernel);
 }
-$("npTabNotes").onclick = () => setNotesTab("notes");
-$("npTabBooks").onclick = () => setNotesTab("books");
 $("nbBack").onclick = () => closeBook();
 $("nbRunAll").onclick = () => runCells(books.open ? books.open.cells.filter((c) => c.cell_type === "code").map((c) => c.id) : []);
 $("nbStop").onclick = () => bookAction("interrupt");
@@ -5581,6 +5582,7 @@ document.addEventListener("keydown", (e) => {              // with no cell being
   const el = $("nbCells").querySelectorAll(".nb-cell")[books.sel];
   if (el) el.scrollIntoView({ block: "nearest" });
 });
+// --- Gallery: click a picture in the chat; ← → go through all of them ---
 const gal = { items: [], i: 0 };
 function chatPictures() {
   return [...chat.querySelectorAll(".msg.user .imgs img, .msg.sent img, .msg.ai .body img")].filter((img) => img.src);

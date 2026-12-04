@@ -286,8 +286,14 @@ async def pip(python, package):
 
 async def setup(python_path=None):
     """What notebooks need, installed once: jupyter_client where nanocode runs, ipykernel in the chosen Python."""
-    python, _ = python_for(python_path)
-    python = Path(str(python_path)) if python_path else python
+    python, _ = python_for()
+    if python_path not in (None, "", "nanocode", str(python)):
+        known = {str(p) for p, _ in _venv_pythons(root())} | {sys.executable}
+        if str(python_path) not in known:            # only a Python nanocode found itself: never any program a client names
+            raise NotebookError("set up one of the Pythons listed (GET /v1/notebooks/pythons)")
+        python = Path(str(python_path))
+    elif python_path == "nanocode":
+        python = Path(sys.executable)
     notes = []
     if not has_jupyter_client():
         ok, said = await pip(sys.executable, "jupyter_client")

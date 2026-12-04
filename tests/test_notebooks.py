@@ -233,3 +233,25 @@ def test_a_notebook_runs_in_the_project_folder(sandbox):
         finally:
             await nb.shutdown_all()
     asyncio.run(test())
+
+
+def test_setup_installs_into_a_listed_python_only(sandbox, monkeypatch):
+    installed = []
+
+    async def fake_pip(python, package):
+        installed.append((str(python), package))
+        return True, "ok"
+    monkeypatch.setattr(nb, "pip", fake_pip)
+    monkeypatch.setattr(nb, "has_jupyter_client", lambda: False)
+    monkeypatch.setattr(nb, "probe", lambda python, timeout=20: ((str(python), "ipykernel") in installed, "3.12.1"))   # there once installed
+    venv = nc.project_dir().parent / ".venv" / "bin"
+    venv.mkdir(parents=True)
+    (venv / "python").write_text("#!/bin/sh\n")
+
+    out = asyncio.run(nb.setup())                                  # no Python named: the notebooks' own (the project's venv)
+    assert out["python"] == str(venv / "python") and installed == [(sys.executable, "jupyter_client"), (str(venv / "python"), "ipykernel")]
+    installed.clear()
+    asyncio.run(nb.setup("nanocode"))
+    assert installed[-1] == (sys.executable, "ipykernel")
+    with pytest.raises(nb.NotebookError):
+        asyncio.run(nb.setup("/bin/sh"))
