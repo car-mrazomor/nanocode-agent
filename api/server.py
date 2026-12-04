@@ -32,6 +32,7 @@ FILE_PARTS = ("input_file", "file")
 API_MAX_STORED = 100  # responses kept for previous_response_id
 SESSION_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 API_MAX_QUEUED = 20  # turns waiting for the one before them; more get 429
+SSE_PING = 15  # seconds of quiet on an event stream before a keep-alive comment
 API_OPEN_CHATS = 12  # chats kept open (their state, a Claude connection each); the least recently used close
 API_HEADER_TIMEOUT = 30  # seconds to send the request line and headers
 API_BODY_TIMEOUT = 120  # seconds to send the body (room for big images on a slow link)
@@ -535,9 +536,11 @@ class ApiServer:
             if method == "GET" and len(parts) == 3:
                 return await write_json(writer, 200, run.info())
             if method == "GET" and parts[3:] == ["events"]:
+                # ?after=N skips the events a client already has (it reconnects after a dropped connection).
+                after = query.get("after", "0")
+                after = int(after) if after.isdigit() else 0
                 await start_sse(writer)
-                async for event in run.follow():
-                    await write_sse(writer, event, event["event"])
+                await stream_run(writer, run, after)
                 return
             if method == "POST" and parts[3:] == ["stop"]:
                 await self.stop(run)
@@ -1381,6 +1384,38 @@ async def write_json(writer, status, obj, extra=None):
 async def start_sse(writer, extra=None):
     writer.write(http_head(200, "text/event-stream", {"Cache-Control": "no-cache", **(extra or {})}))
     await writer.drain()
+
+
+async def stream_run(writer, run, after=0, ping=None):
+    """A run's events as server-sent events, from number `after` on. While nothing happens (a long tool call), a
+    comment line every SSE_PING seconds keeps proxies and phones from closing an idle connection, and lets the
+    client tell a quiet stream from a dead one."""
+    ping = SSE_PING if ping is None else ping
+    events = run.follow()
+    seen, step = 0, None
+    try:
+        while True:
+            step = asyncio.ensure_future(anext(events))
+            while True:
+                done, _ = await asyncio.wait({step}, timeout=ping)
+                if done:
+                    break
+                writer.write(b": ping\n\n")
+                await writer.drain()
+            try:
+                event = step.result()
+            except StopAsyncIteration:
+                return
+            seen += 1
+            if seen > after:
+                await write_sse(writer, event, event["event"])
+    finally:                                     # the client went away (or the run ended): stop following it
+        if step is not None and not step.done():
+            step.cancel()
+            with contextlib.suppress(BaseException):
+                await step
+        with contextlib.suppress(RuntimeError, StopAsyncIteration):
+            await events.aclose()
 
 
 async def write_sse(writer, data, event=None):

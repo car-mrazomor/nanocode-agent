@@ -54,6 +54,8 @@ In the message box:
 
 **Your messages:** each has **Edit** (change it and send it again, with the same attachments; the replies after it are replaced) and **Delete** (the message and its reply). On the Claude subscription the chat then goes on in a new Claude conversation, which gets the chat as it is now. Files you attached, a long paste too, open again with a click (📎), and every picture in the chat, yours or the model's, opens in a **gallery** (← → to go through them, Esc to close). A text file the model sends has **Open** besides Download.
 
+**When the connection drops** (Wi-Fi, a laptop that slept, a phone changing networks) the reply goes on on the server, and the page reconnects and picks it up where it was, without repeating anything. While nanocode can't be reached, a banner says so and the page catches up when it's back; a message that couldn't be sent goes back to the box with its attachments. If the server was restarted in the middle of a reply, the page says the reply was interrupted and shows the chat as it was saved.
+
 Reloading the page (or opening it on another device) keeps everything: every chat shows its whole history, on every provider, and a reply that's still being written is picked up where it is.
 
 `/undo`, `/redo` and `/rollback` ask you first in the page. Commands that need a terminal (tabs, the editor, `/terminal-setup`) or change the server itself (`/update`, `/auto`) aren't offered; the provider is switched from the model picker.

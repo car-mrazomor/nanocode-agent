@@ -862,3 +862,36 @@ def test_editing_a_claude_chat_goes_on_in_a_new_conversation(sandbox, monkeypatc
         assert saved["sdk_session_id"] is None and "reply one" in saved["handoff"] and "second" not in saved["handoff"]
         assert disconnected and api.chats["c"].client is None
     with_server(test)
+
+
+def test_an_event_stream_resumes_and_keeps_an_idle_connection_alive(sandbox, monkeypatch):
+    """A page whose connection dropped asks again with ?after=N and gets only what it missed; while a turn is quiet
+    (a long tool call) the stream sends keep-alive comments."""
+    gate = asyncio.Event()
+
+    async def fake_send(text, display=None, images=None):
+        nc.st.session["title"] = text
+        nc.emit("delta", text="one ")
+        await gate.wait()
+        nc.emit("delta", text="two")
+    monkeypatch.setattr(nc, "send", fake_send)
+    monkeypatch.setattr(server, "SSE_PING", 0.05)
+
+    async def test(port, api):
+        run = api.runs[json.loads((await request(port, "POST", "/v1/runs", {"input": "go", "session_id": "r"}))[2])["run_id"]]
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(f"GET /v1/runs/{run.id}/events HTTP/1.1\r\nAuthorization: Bearer {KEY}\r\n\r\n".encode())
+        await writer.drain()
+        got = b""
+        while got.count(b": ping") < 2:                 # quiet: keep-alives come
+            got += await asyncio.wait_for(reader.read(4096), 2)
+        assert b"event: delta" in got and b"one " in got
+        writer.close()                                   # the connection drops mid-turn; the turn goes on
+        gate.set()
+        await run.task
+        everything = sse_events((await request(port, "GET", f"/v1/runs/{run.id}/events"))[2])
+        missed = sse_events((await request(port, "GET", f"/v1/runs/{run.id}/events?after=2"))[2])
+        assert [n for n, _ in everything][:3] == ["run.started", "delta", "delta"]
+        assert [n for n, _ in missed] == [n for n, _ in everything][2:] and missed[0][1]["text"] == "two"
+        assert run.status == "completed" and run.text == "one two"
+    with_server(test)

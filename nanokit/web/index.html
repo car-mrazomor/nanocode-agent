@@ -450,6 +450,14 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .edit-box .row .send { background: color-mix(in srgb, var(--red) 15%, transparent); border-color: color-mix(in srgb, var(--red) 50%, transparent); color: var(--red); }
 /* A file sent with a message, opened again */
 .viewer { margin: 0; max-height: none; white-space: pre-wrap; tab-size: 4; }
+/* The connection banner: the server can't be reached, or a reply's stream is reconnecting */
+#conn {
+  position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1075; display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-radius: 999px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 55%, var(--border));
+  color: var(--fg); font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); animation: fade-in .2s ease-out;
+}
+#conn[hidden] { display: none; }
+#conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning, #f59e0b); animation: pulse 1.2s ease-in-out infinite; }
 /* ── Gallery: every picture in the chat, full size (Odysseus's lightbox) ── */
 #gallery {
   position: fixed; inset: 0; z-index: 1068; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center;
@@ -1936,6 +1944,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <div id="menuPop" class="pop" hidden></div>
 <div id="toasts"></div>
 
+<div id="conn" hidden role="status"><i></i><span></span></div>
 <div id="gallery" hidden role="dialog" aria-label="Picture">
   <div class="bar"><span class="name" id="galName"></span><span class="count" id="galCount"></span>
     <button class="gbtn" id="galDownload" title="Download"><svg class="i"><use href="#i-download"/></svg></button>
@@ -2005,8 +2014,16 @@ const main = $("main"), chat = $("chat");
 
 // --- API ---
 async function api(method, path, body) {
-  const res = await fetch(path, { method, headers: { "Authorization": "Bearer " + state.key,
-    "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  let res;
+  try {
+    res = await fetch(path, { method, headers: { "Authorization": "Bearer " + state.key,
+      "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (e) {                                   // no answer at all: the server is down, or the network is
+    offline(true);
+    throw new Error("can't reach nanocode (is it still running?)");
+  }
+  if (res.status >= 502 && res.status <= 504) { offline(true); throw new Error("can't reach nanocode (" + res.status + ")"); }
+  offline(false);
   if (res.status === 401) { askKey("That key didn't work."); throw new Error("unauthorized"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data.error && data.error.message) || res.statusText);
@@ -2014,22 +2031,79 @@ async function api(method, path, body) {
 }
 
 // Server-sent events over fetch (EventSource can't send the Authorization header).
+// A run's events. The connection can drop (Wi-Fi, a laptop that slept, a phone changing networks) while the turn
+// goes on on the server: then it connects again and asks only for what it missed (?after=). The server sends a
+// keep-alive every 15 s, so a stream quiet for much longer is dead and is replaced. A run the server no longer
+// has (it was restarted) throws an error with .gone.
+const RUN_END = /^run\.(completed|failed|cancelled)$/, STREAM_DEAD_MS = 45000;
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 async function events(path, onEvent) {
-  const res = await fetch(path, { headers: { "Authorization": "Bearer " + state.key } });
-  if (!res.ok || !res.body) throw new Error("can't follow the run (" + res.status + ")");
-  const reader = res.body.getReader(), decoder = new TextDecoder();
-  let buffer = "";
+  let seen = 0, tries = 0, ended = false;
   for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let cut;
-    while ((cut = buffer.indexOf("\n\n")) >= 0) {
-      const block = buffer.slice(0, cut); buffer = buffer.slice(cut + 2);
-      const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
-      if (data) { try { onEvent(JSON.parse(data)); } catch (e) { console.error(e); } }
+    const ctrl = new AbortController();
+    let watchdog = null;
+    const alive = () => { clearTimeout(watchdog); watchdog = setTimeout(() => ctrl.abort(), STREAM_DEAD_MS); };
+    try {
+      const res = await fetch(path + (seen ? (path.includes("?") ? "&" : "?") + "after=" + seen : ""),
+                              { headers: { "Authorization": "Bearer " + state.key }, signal: ctrl.signal });
+      if (res.status === 401) { askKey("That key didn't work."); throw Object.assign(new Error("unauthorized"), { final: true }); }
+      if (res.status === 404) throw Object.assign(new Error("the server doesn't have this reply any more (it was restarted)"), { gone: true, final: true });
+      if (!res.ok || !res.body) throw new Error("can't follow the reply (" + res.status + ")");
+      if (tries) { offline(false); status("thinking…", true); }
+      tries = 0;
+      alive();
+      const reader = res.body.getReader(), decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        alive();                                  // events and keep-alives both count
+        buffer += decoder.decode(value, { stream: true });
+        let cut;
+        while ((cut = buffer.indexOf("\n\n")) >= 0) {
+          const block = buffer.slice(0, cut); buffer = buffer.slice(cut + 2);
+          const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+          if (!data) continue;                    // ": ping"
+          seen++;
+          let ev;
+          try { ev = JSON.parse(data); } catch (e) { console.error(e); continue; }
+          if (RUN_END.test(ev.event || "")) ended = true;
+          try { onEvent(ev); } catch (e) { console.error(e); }
+        }
+      }
+    } catch (e) {
+      if (e.final) throw e;
+    } finally {
+      clearTimeout(watchdog);
     }
+    if (ended) return;                            // the end came: done (even if the connection closed after it)
+    tries++;
+    if (tries > 40) throw new Error("lost the connection to nanocode");
+    offline(true, "reconnecting");
+    status("reconnecting…", true);
+    await sleep(Math.min(1000 * 2 ** (tries - 1), 10000));
   }
+}
+
+// --- Connection: a banner while the server can't be reached; when it's back, the page catches up ---
+let downSince = 0, healthTimer = null;
+function offline(down, what) {
+  const bar = $("conn");
+  if (down) {
+    if (!downSince) downSince = Date.now();
+    bar.hidden = false;
+    bar.querySelector("span").textContent = what === "reconnecting" ? "Connection lost · reconnecting…" : "Can't reach nanocode · retrying…";
+    if (!healthTimer) healthTimer = setInterval(checkHealth, 3000);
+    return;
+  }
+  if (!downSince) return;
+  downSince = 0;
+  bar.hidden = true;
+  clearInterval(healthTimer); healthTimer = null;
+  loadWorkspace(); loadSessions(); loadContext();  // whatever changed meanwhile
+}
+async function checkHealth() {
+  try { if ((await fetch("/health", { cache: "no-store" })).ok) offline(false); } catch (e) {}
 }
 
 // --- Markdown (small, safe: everything is escaped first) ---
@@ -3800,7 +3874,7 @@ async function submit() {
   const attached = state.images.splice(0);
   chips();
   const imgs = attached.filter((a) => a.image), files = attached.filter((a) => !a.image);
-  userMsg(text + files.map((f) => '\n<file path="' + f.name + '"></file>').join(""), imgs.map((a) => a.data),
+  const bubble = userMsg(text + files.map((f) => '\n<file path="' + f.name + '"></file>').join(""), imgs.map((a) => a.data),
           { local: Object.fromEntries(files.map((f) => [f.name, f.data])) }); bottom();
   const body = attached.length
     ? { input: [{ role: "user", content: [{ type: "input_text", text: text }]
@@ -3816,7 +3890,11 @@ async function submit() {
     runId = (await api("POST", "/v1/runs", body)).run_id;
   } catch (e) {
     setBusy(false); status("");
-    if (e.message !== "unauthorized") add("error", esc("⏺ " + e.message));
+    bubble.remove();                              // not sent: the text and attachments go back to the box
+    if (!$("input").value.trim()) { $("input").value = text; resize(); }
+    state.images.unshift(...attached); chips(); sendMode();
+    if (e.message !== "unauthorized") toast("Not sent: " + e.message, "error");
+    if (!chat.querySelector(".msg")) hero();
     return;
   }
   await followRun(runId, text);
@@ -3827,7 +3905,7 @@ async function submit() {
 async function followRun(runId, text) {
   setBusy(true);
   status("thinking…", true);
-  let reply = null, source = "", sid = state.session, title = state.title, ended = null;
+  let reply = null, source = "", sid = state.session, title = state.title, ended = null, reopen = null;
   const runTools = {}, view = state.view, shown = () => state.view === view;
   if (sid) { state.running[sid] = runId; }
   try {
@@ -3869,7 +3947,10 @@ async function followRun(runId, text) {
       if (follow) bottom();
     });
   } catch (e) {
-    if (e.message !== "unauthorized" && shown()) add("error", esc("⏺ " + e.message));
+    if (e.gone && shown()) {
+      toast("That reply was interrupted: the server restarted. The chat is shown as it was saved.", "warning");
+      reopen = sid;
+    } else if (e.message !== "unauthorized" && shown()) add("error", esc("⏺ " + e.message));
   } finally {
     if (sid && state.running[sid] === runId) delete state.running[sid];
     if (shown()) {
@@ -3888,6 +3969,7 @@ async function followRun(runId, text) {
       notify("nanocode", "The reply is ready: " + name);
     }
     loadSessions();
+    if (reopen && shown()) openSession(reopen, true);
   }
 }
 function notify(title, body) {
@@ -4250,6 +4332,22 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPanel("search"); }
 });
 buildNav();
+// A bug in the page shouldn't fail silently: it's shown (once in a while) and logged in the browser console.
+let lastPageError = 0;
+function pageError(e) {
+  const msg = (e && (e.message || e.reason && e.reason.message || e.reason)) || "unknown error";
+  if (/unauthorized|AbortError|ResizeObserver/.test(String(msg)) || Date.now() - lastPageError < 8000) return;
+  lastPageError = Date.now();
+  toast("Something went wrong in the page: " + String(msg).slice(0, 140), "error");
+}
+addEventListener("error", (e) => pageError(e.error || e));
+addEventListener("unhandledrejection", (e) => pageError(e));
+// Back to the tab after a while (or after the laptop slept): the chat list and the open chat's numbers catch up.
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (state.key && hiddenAt && Date.now() - hiddenAt > 60000) { checkHealth(); loadSessions(); loadContext(); }
+});
 
 // `nanocode web` opens this page with the key in the address's #fragment (never sent to the server).
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("key");

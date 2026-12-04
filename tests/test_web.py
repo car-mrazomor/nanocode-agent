@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import nanocode as nc  # noqa: E402
 from api import server  # noqa: E402
@@ -469,3 +471,21 @@ def test_send_file_refuses_what_isnt_a_file(sandbox):
     nc.st.serving = True
     text, err = asyncio.run(nc.run_tool("send_file", {"path": "nope.txt"}))
     assert err and "isn't a file" in text
+
+
+def test_the_pages_javascript_parses(tmp_path):
+    """A syntax error anywhere in the page's scripts breaks the whole page: every inline script must parse."""
+    import re
+    import shutil
+    import subprocess
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node isn't installed")
+    page = (Path(__file__).resolve().parent.parent / "nanokit" / "web" / "index.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>", page, re.S)
+    assert len(scripts) >= 2
+    for n, code in enumerate(scripts):
+        path = tmp_path / f"script{n}.js"
+        path.write_text(code, encoding="utf-8")
+        done = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
+        assert done.returncode == 0, f"script {n} doesn't parse:\n{done.stderr[-2000:]}"
