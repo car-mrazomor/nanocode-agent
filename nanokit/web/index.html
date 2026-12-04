@@ -116,8 +116,6 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 #menu:hover { opacity: 1; background: none; border: 0; }
 .brand { display: flex; align-items: center; gap: 7px; margin-left: auto; min-height: 24px; cursor: pointer; user-select: none; }
 .brand span { font-size: 1rem; font-weight: 600; line-height: 1.35; color: var(--brand-color, var(--red)); white-space: nowrap; }
-.brand svg { width: 15px; height: 15px; color: var(--brand-color, var(--red)); transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
-.brand:hover svg { transform: rotate(90deg); }
 #nav {
   flex: 1; min-height: 0; overflow: hidden auto; overflow-x: hidden; padding: 10px 8px 8px; display: flex; flex-direction: column;
   transition: transform .3s cubic-bezier(.25, 1, .5, 1); scrollbar-width: thin;
@@ -139,7 +137,8 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .nav.sec .i { width: 13px; height: 13px; }
 .nav.sec .chev, .nav.sec .act { width: 13px; height: 13px; }
 #tools .nav { padding: 8px; }
-#tools .nav .i { width: 14px; height: 14px; }
+#tools .nav .i { width: 14px; height: 14px; color: var(--fg); opacity: .5; transition: opacity .15s; }
+#tools .nav:hover .i, #tools .nav.active .i { opacity: .85; transform: none; }
 .nav .tail { color: var(--faint); font-size: .6875rem; }
 .nav .chev, .nav .act { width: 16px; height: 16px; opacity: .45; transition: transform .2s ease, opacity .15s; }
 .nav.open .chev { display: none; }
@@ -227,12 +226,14 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 }
 .session {
   position: relative; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; margin: 1px 0;
-  cursor: pointer; transition: background .08s; font-size: .8125rem; line-height: 1.3; min-height: 24px; animation: msg-enter .25s ease-out both;
+  cursor: pointer; transition: background .08s; font-size: .8125rem; line-height: 1.3; min-height: 24px;
 }
 .session:hover { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .session.active { background: color-mix(in srgb, var(--red) 10%, transparent); }
 .session:focus-visible { outline: none; background: color-mix(in srgb, var(--red) 12%, transparent); }
-.session .logo { width: 12px; height: 12px; flex: none; opacity: .45; color: var(--fg); }
+.session .logo { width: 13px; height: 13px; flex: none; opacity: .45; color: var(--fg); display: inline-flex; }
+.session .logo .robot { width: 13px; height: 13px; }
+.session.active .logo { opacity: .85; color: var(--red); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--red) 55%, transparent)); }
 .session.running .logo { opacity: 1; color: var(--red); animation: chat-running 1.1s ease-in-out infinite; }
 @keyframes chat-running { 50% { opacity: .3; } }
 .session .t { flex: 0 1 auto; min-width: 0; font-size: .6094rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -255,9 +256,9 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .avatar svg { width: 12px; height: 12px; }
 #where { flex: 1; min-width: 0; font-size: .6094rem; font-weight: 500; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #readonly { color: var(--color-warning); opacity: 1; }
-#logout { width: 28px; height: 32px; padding: 6px; border: 0; background: none; border-radius: 6px; opacity: .35; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; transition: opacity .12s, background .12s; }
-#logout:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
-#logout .i { width: 15px; height: 15px; }
+#logout, .foot-btn { width: 28px; height: 32px; padding: 6px; border: 0; background: none; border-radius: 6px; opacity: .35; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; transition: opacity .12s, background .12s; }
+#logout:hover, .foot-btn:hover, .foot-btn.active { opacity: 1; background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
+#logout .i, .foot-btn .i { width: 15px; height: 15px; }
 /* The sidebar's one toggle (as in Odysseus): fixed at the top left, over the sidebar's header or the icon rail. */
 #menu {
   position: fixed; top: 12px; left: 9px; z-index: 210; width: 30px; height: 30px; padding: 0; border: 0; background: none; border-radius: 4px;
@@ -391,7 +392,6 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
   animation: welcome-name-reveal .55s cubic-bezier(.34, 1.32, .55, 1) both;
 }
-.welcome-name .mark { width: 1.8rem; height: 1.8rem; margin-right: .4rem; color: var(--brand-color, var(--red)); }
 .welcome-sub { font-size: .85rem; color: color-mix(in srgb, var(--fg) 60%, transparent); opacity: .6; line-height: 1.5; max-width: 300px; transition: opacity .25s ease, max-height .25s ease, margin .25s ease; }
 .welcome-note { font-size: .75rem; color: color-mix(in srgb, var(--fg) 50%, transparent); opacity: .6; margin-top: 14px; max-width: 440px; line-height: 1.5; }
 .welcome-ro { font-size: .75rem; color: var(--color-warning); margin-top: 10px; max-width: 520px; line-height: 1.5; }
@@ -450,6 +450,277 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .edit-box .row .send { background: color-mix(in srgb, var(--red) 15%, transparent); border-color: color-mix(in srgb, var(--red) 50%, transparent); color: var(--red); }
 /* A file sent with a message, opened again */
 .viewer { margin: 0; max-height: none; white-space: pre-wrap; tab-size: 4; }
+/* ── Notes: your notes, docked to the right of the chat (Odysseus's Notes) ── */
+#notesPane {
+  width: min(420px, 40vw); flex: none; display: flex; flex-direction: column; min-height: 0; position: relative; z-index: 2;
+  background: var(--panel); border-left: 1px solid var(--border); box-shadow: -4px 0 14px rgba(0, 0, 0, .18);
+  font-family: var(--ui-font, inherit); letter-spacing: -.015em; animation: notes-in .22s cubic-bezier(.22, .61, .36, 1) both;
+}
+#notesPane[hidden] { display: none; }
+@keyframes notes-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
+#notesPane.archive { background: color-mix(in srgb, #b48a4a 6%, var(--bg)); }
+#notesPane.archive .np-head { background: color-mix(in srgb, #b48a4a 12%, transparent); border-bottom-color: color-mix(in srgb, #b48a4a 35%, var(--border)); }
+.np-head { display: flex; align-items: center; gap: 4px; margin: 10px 10px 0; padding: 0 0 6px; border-bottom: 1px solid var(--border); min-height: 30px; flex: none; }
+.np-head h4 { margin: 0; flex: 1; font-size: 14px; font-weight: 600; color: var(--red); display: flex; align-items: center; gap: 6px; }
+.np-head h4 .i { width: 14px; height: 14px; }
+.np-btn { height: 26px; padding: 0 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); opacity: .75; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; }
+.np-btn:hover, .np-btn.on { opacity: 1; background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
+.np-btn.on { color: var(--red); }
+.np-btn .i { width: 14px; height: 14px; }
+.np-search { display: flex; gap: 6px; padding: 8px 10px 0; flex: none; }
+.np-search input { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 6px; font-size: 12px; }
+.np-search button { height: 30px; padding: 0 10px; font-size: 11px; border-radius: 6px; }
+.np-bulk { display: flex; align-items: center; gap: 6px; padding: 8px 10px 0; font-size: 11px; flex: none; }
+.np-bulk[hidden] { display: none; }
+.np-bulk label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.np-bulk .grow { flex: 1; }
+.np-bulk button { height: 26px; padding: 0 8px; font-size: 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.np-bulk button .i { width: 12px; height: 12px; }
+.np-bulk .danger:not(:disabled):hover { color: var(--color-error); border-color: var(--color-error); }
+.np-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px; overscroll-behavior: contain; }
+.np-quick {
+  display: flex; align-items: center; gap: 4px; padding: 4px 6px; margin: 0 0 10px; border-radius: 6px; background: var(--panel);
+  border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border)); animation: notes-quick-pulse 2.8s ease-in-out infinite; transition: border-color .15s, box-shadow .15s;
+}
+.np-quick:hover, .np-quick:focus-within { border-color: color-mix(in srgb, var(--red) 60%, var(--border)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 18%, transparent); animation: none; }
+@keyframes notes-quick-pulse { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 10%, transparent); } }
+.np-quick input { flex: 1; min-width: 0; border: 0; background: transparent; padding: 6px 0; font-size: 12px; caret-color: var(--red); }
+.np-quick input:focus { border: 0; }
+.np-quick button { border: 0; background: none; padding: 5px; opacity: .45; border-radius: 4px; display: flex; }
+.np-quick button:hover { opacity: 1; background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
+.np-quick button .i { width: 14px; height: 14px; }
+.np-label { font-size: 10px; text-transform: uppercase; letter-spacing: .5px; color: color-mix(in srgb, var(--fg) 50%, transparent); margin: 4px 2px 6px; }
+.np-cards { columns: 2 150px; column-gap: 8px; margin-bottom: 12px; }
+#notesPane.list .np-cards { columns: 1; }
+.np-empty { text-align: center; padding: 30px 10px; font-size: 12px; color: color-mix(in srgb, var(--fg) 45%, transparent); }
+.note-card {
+  position: relative; display: flex; flex-direction: column; gap: 4px; break-inside: avoid; margin: 0 0 8px; padding: 10px 30px 10px 14px; min-height: 52px;
+  background: color-mix(in srgb, var(--fg) 3%, transparent); border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  transition: background .15s, border-color .15s, box-shadow .15s; overflow: hidden; animation: msg-enter .2s ease-out both;
+}
+.note-card:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.note-card.fired { box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 55%, transparent), 0 0 14px color-mix(in srgb, var(--red) 35%, transparent); }
+.note-card.selected { box-shadow: 0 0 0 2px var(--red); }
+.note-color-red { background: color-mix(in srgb, var(--red) 18%, var(--panel)); border-color: color-mix(in srgb, var(--red) 30%, var(--border)); }
+.note-color-orange { background: color-mix(in srgb, #d19a66 18%, var(--panel)); border-color: color-mix(in srgb, #d19a66 30%, var(--border)); }
+.note-color-yellow { background: color-mix(in srgb, var(--hl-string) 18%, var(--panel)); border-color: color-mix(in srgb, var(--hl-string) 30%, var(--border)); }
+.note-color-green { background: color-mix(in srgb, #98c379 18%, var(--panel)); border-color: color-mix(in srgb, #98c379 30%, var(--border)); }
+.note-color-blue { background: color-mix(in srgb, var(--hl-function) 18%, var(--panel)); border-color: color-mix(in srgb, var(--hl-function) 30%, var(--border)); }
+.note-color-purple { background: color-mix(in srgb, var(--hl-keyword) 18%, var(--panel)); border-color: color-mix(in srgb, var(--hl-keyword) 30%, var(--border)); }
+.note-card .nt-title { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.note-card .nt-body { font-size: 12px; line-height: 1.4; max-height: 240px; overflow: hidden; color: color-mix(in srgb, var(--fg) 75%, transparent); overflow-wrap: anywhere; }
+.note-card .nt-body > * { margin: 0 0 4px; }
+.note-card .nt-body > :last-child { margin-bottom: 0; }
+.note-card .nt-body pre { font-size: 11px; white-space: pre-wrap; }
+.nt-task { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 3px; cursor: pointer; }
+.nt-task input { margin: 2px 0 0; accent-color: var(--red); flex: none; cursor: pointer; }
+.nt-task.done span { text-decoration: line-through; opacity: .55; }
+.nt-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.nt-reminder, .nt-progress { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 500; padding: 2px 7px; border-radius: 10px;
+  background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
+.nt-reminder .i { width: 10px; height: 10px; }
+.nt-reminder.overdue { background: color-mix(in srgb, var(--color-error, #ef4444) 18%, transparent); color: var(--color-error, #ef4444); }
+.nt-progress { background: color-mix(in srgb, var(--fg) 8%, transparent); color: color-mix(in srgb, var(--fg) 70%, transparent); }
+.nt-pin { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; display: none; align-items: center; justify-content: center;
+  background: var(--bg); border: 1px solid var(--border); opacity: .8; }
+.nt-pin .i { width: 12px; height: 12px; }
+.note-card:hover .nt-pin, .nt-pin.on { display: flex; }
+.nt-pin.on { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); background: color-mix(in srgb, var(--red) 12%, var(--bg)); opacity: 1; }
+.nt-pin:hover { transform: scale(1.12); opacity: 1; }
+.nt-check { position: absolute; top: 8px; right: 8px; margin: 0; accent-color: var(--red); }
+/* the note window */
+.note-win { width: min(560px, 94vw); max-height: min(86vh, 760px); }
+.note-win .win-body { display: flex; flex-direction: column; gap: 8px; padding: 2px; }
+.note-win.color-red { background: color-mix(in srgb, var(--red) 10%, var(--bg)); }
+.note-win.color-orange { background: color-mix(in srgb, #d19a66 10%, var(--bg)); }
+.note-win.color-yellow { background: color-mix(in srgb, var(--hl-string) 10%, var(--bg)); }
+.note-win.color-green { background: color-mix(in srgb, #98c379 10%, var(--bg)); }
+.note-win.color-blue { background: color-mix(in srgb, var(--hl-function) 10%, var(--bg)); }
+.note-win.color-purple { background: color-mix(in srgb, var(--hl-keyword) 10%, var(--bg)); }
+.nw-title { font-size: 16px; font-weight: 600; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+.nw-title:focus { border-color: var(--red); }
+.nw-body { min-height: 180px; height: 34vh; resize: vertical; padding: 8px 2px; border: 0; background: transparent; font: inherit; font-size: 13px; line-height: 1.55; color: var(--fg); }
+.nw-body:focus { outline: none; }
+.nw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
+.nw-bar .grow { flex: 1; }
+.nw-bar button { height: 28px; padding: 0 9px; font-size: 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; }
+.nw-bar button .i { width: 13px; height: 13px; }
+.nw-bar button.on { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.nw-bar .danger:hover { color: var(--color-error); border-color: var(--color-error); }
+.nw-colors { display: flex; gap: 5px; align-items: center; }
+.nw-bar button.nw-dot { width: 16px; height: 16px; min-width: 16px; min-height: 0; flex: none; box-sizing: border-box; padding: 0; border-radius: 50%; border: 2px solid transparent; cursor: pointer; transition: transform .15s, border-color .15s; }
+.nw-bar button.nw-dot:hover { transform: scale(1.15); }
+.nw-bar button.nw-dot.on { border-color: var(--fg); }
+.nw-remind { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.nw-remind[hidden] { display: none; }
+.nw-remind input, .nw-remind select { height: 28px; font-size: 12px; padding: 0 6px; border-radius: 6px; }
+.nw-state { font-size: 10px; color: color-mix(in srgb, var(--fg) 45%, transparent); }
+/* pictures in a note; drawing; history; sharing; dragging cards */
+.nt-thumb { margin: -10px -30px 4px -14px; max-height: 180px; overflow: hidden; border-bottom: 1px solid var(--border); background: #fff; }
+.nt-thumb img { display: block; width: 100%; max-height: 180px; object-fit: cover; }
+.nt-thumb .more { position: absolute; top: 6px; left: 6px; font-size: 10px; padding: 1px 6px; border-radius: 8px; background: rgba(0, 0, 0, .55); color: #fff; }
+.nt-shared { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; padding: 2px 7px; border-radius: 10px; background: color-mix(in srgb, var(--hl-function) 14%, transparent); color: var(--hl-function); }
+.nt-shared .i { width: 10px; height: 10px; }
+.note-card.dragging { opacity: .3; }
+.note-card.drop-before { box-shadow: 0 -3px 0 0 var(--red); }
+.note-card.drop-after { box-shadow: 0 3px 0 0 var(--red); }
+.note-ghost { position: fixed; z-index: 1090; pointer-events: none; opacity: .9; transform: rotate(2deg); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); margin: 0; }
+body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-select: none; }
+.nw-pics { display: flex; flex-wrap: wrap; gap: 6px; }
+.nw-pics:empty { display: none; }
+.nw-pic { position: relative; width: 84px; height: 84px; border-radius: 8px; overflow: hidden; border: 1px solid var(--border); background: #fff; cursor: zoom-in; }
+.nw-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.nw-pic button { position: absolute; top: 3px; width: 20px; height: 20px; min-height: 0; padding: 0; border-radius: 50%; border: 0; background: rgba(0, 0, 0, .6); color: #fff;
+  display: none; align-items: center; justify-content: center; font-size: 12px; line-height: 1; }
+.nw-pic button .i { width: 11px; height: 11px; }
+.nw-pic:hover button { display: inline-flex; }
+.nw-pic .rm { right: 3px; } .nw-pic .draw { right: 27px; }
+.nw-pic.uploading { opacity: .5; }
+.note-win.drop { outline: 2px dashed var(--red); outline-offset: -6px; }
+.nw-side { display: flex; flex-direction: column; gap: 6px; min-height: 180px; max-height: 46vh; overflow-y: auto; }
+.nw-side[hidden] { display: none; }
+.nw-side .top { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.nw-side .top b { flex: 1; }
+.nw-side .top button { height: 26px; padding: 0 10px; font-size: 11px; border-radius: 6px; }
+.nw-ver { text-align: left; display: block; width: 100%; height: auto; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); font-size: 12px; }
+.nw-ver:hover { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
+.nw-ver .when { display: flex; gap: 6px; align-items: center; color: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 11px; margin-bottom: 2px; }
+.nw-ver .src { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.nw-ver .src.model { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+.nw-ver .src.shared { background: color-mix(in srgb, var(--hl-function) 15%, transparent); color: var(--hl-function); }
+.nw-ver .pv { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nw-verview { white-space: pre-wrap; font-size: 13px; line-height: 1.5; padding: 10px; border-radius: 8px; border: 1px dashed var(--border); overflow-wrap: anywhere; }
+.nw-share { display: flex; flex-direction: column; gap: 8px; font-size: 12px; padding: 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); }
+.nw-share[hidden] { display: none; }
+.nw-share .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.nw-share input { flex: 1; min-width: 0; height: 28px; font-size: 12px; padding: 0 8px; border-radius: 6px; }
+.nw-share button { height: 28px; padding: 0 10px; font-size: 11px; border-radius: 6px; }
+.nw-share button.on { color: var(--red); border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.nw-share .hint { color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: 11px; line-height: 1.45; }
+.draw-win { width: min(820px, 96vw); max-height: 94vh; }
+.draw-win .win-body { gap: 8px; }
+.draw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.draw-bar .grow { flex: 1; }
+.draw-bar button { height: 28px; padding: 0 10px; font-size: 11px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px; }
+.draw-bar button.on { color: var(--red); border-color: color-mix(in srgb, var(--red) 50%, var(--border)); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.draw-bar .pen { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; }
+.draw-bar .pen.on { border-color: var(--fg); background: inherit; }
+.draw-bar .size { width: 28px; padding: 0; justify-content: center; }
+.draw-bar .size i { display: block; border-radius: 50%; background: currentColor; }
+.draw-pad { position: relative; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: #fff; touch-action: none; line-height: 0; }
+.draw-pad canvas { width: 100%; height: auto; display: block; cursor: crosshair; touch-action: none; }
+/* a reminder went off: a dot on Notes */
+[data-panel="notes"].fired { position: relative; }
+[data-panel="notes"].fired::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%; background: var(--red); top: 8px; right: 10px;
+  animation: rail-notes-pulse 1.6s ease-in-out infinite; }
+.rail-btn[data-panel="notes"].fired::after { top: 5px; right: 5px; }
+@keyframes rail-notes-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 20%, transparent); } }
+@media (max-width: 768px) {
+  #notesPane { position: fixed; inset: 0; width: 100%; z-index: 40; border: 0; animation: sheet-up .25s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes sheet-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .np-cards { columns: 1; }
+  .note-card .nt-title { font-size: 15px; } .note-card .nt-body { font-size: 14px; }
+}
+/* ── Notebooks: Python on Jupyter, in the app's own look ── */
+.np-tabs { display: inline-flex; gap: 2px; padding: 2px; border-radius: 7px; background: color-mix(in srgb, var(--fg) 7%, transparent); margin-right: auto; }
+.np-tabs button { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: none; font-size: 12px; font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.np-tabs button.on { background: var(--panel); color: var(--red); box-shadow: 0 1px 3px rgba(0, 0, 0, .25); }
+.np-tabs button:hover { border: 0; color: var(--fg); }
+.nb-item { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin: 0 0 8px; border: 1px solid var(--border); border-radius: 8px; cursor: pointer;
+  background: color-mix(in srgb, var(--fg) 3%, transparent); transition: background .15s, border-color .15s; }
+.nb-item:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); border-color: color-mix(in srgb, var(--red) 40%, var(--border)); }
+.nb-item .i { width: 16px; height: 16px; color: var(--red); flex: none; }
+.nb-item .n { flex: 1; min-width: 0; }
+.nb-item .n b { display: block; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nb-item .n span { font-size: 11px; color: color-mix(in srgb, var(--fg) 50%, transparent); }
+.kdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--fg) 25%, transparent); }
+.kdot.idle { background: var(--color-success); } .kdot.busy, .kdot.starting { background: var(--color-warning); animation: pulse 1s ease-in-out infinite; }
+.kdot.dead { background: var(--color-error); }
+#nbView { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 8px; container-type: inline-size; }
+#nbView[hidden] { display: none; }
+.nb-bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px max(12px, calc((100% - var(--chat-max)) / 2 + 12px)) 8px;
+  border-bottom: 1px solid var(--border); }
+.nb-bar button { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; }
+.nb-bar button .i { width: 13px; height: 13px; }
+.nb-bar .nb-name { font-weight: 600; font-size: 14px; color: var(--fg); border: 0; background: none; padding: 0 6px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-bar .nb-name:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); border: 0; }
+.nb-bar .nb-py { font-size: 11px; color: color-mix(in srgb, var(--fg) 65%, transparent); }
+.nb-bar .grow { flex: 1; }
+.nb-bar button.ico { width: 28px; padding: 0; justify-content: center; }
+.nb-bar .danger:hover { color: var(--color-error); border-color: var(--color-error); }
+.nb-setup { margin: 10px max(12px, calc((100% - var(--chat-max)) / 2 + 12px)) 0; padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.5;
+  border: 1px solid color-mix(in srgb, var(--color-warning) 50%, var(--border)); background: color-mix(in srgb, var(--color-warning) 8%, var(--panel)); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.nb-setup[hidden] { display: none; }
+.nb-setup .t { flex: 1; min-width: 220px; }
+.nb-setup button { height: 28px; padding: 0 12px; font-size: 12px; border-radius: 6px; }
+.nb-cells { flex: 1; min-height: 0; overflow-y: auto; padding: 12px max(12px, calc((100% - var(--chat-max)) / 2 + 12px)) 40px; overscroll-behavior: contain; }
+.nb-cell { position: relative; display: grid; grid-template-columns: 44px 1fr; gap: 0 8px; margin: 0 0 10px; border-radius: 8px; border: 1px solid transparent; padding: 4px 0;
+  transition: border-color .15s, background .15s; }
+.nb-cell:hover { background: color-mix(in srgb, var(--fg) 2%, transparent); }
+.nb-cell.sel { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.nb-cell.running .nb-n { color: var(--color-warning); }
+.nb-n { font-family: var(--font-family); font-size: 11px; text-align: right; padding-top: 9px; color: color-mix(in srgb, var(--fg) 45%, transparent); user-select: none; }
+.nb-code { position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--hl-bg, var(--panel)); overflow: hidden; }
+.nb-cell.sel .nb-code { border-color: color-mix(in srgb, var(--red) 55%, var(--border)); }
+.nb-code pre, .nb-code textarea { margin: 0; padding: 8px 12px; font: 13px/1.5 var(--font-family); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; letter-spacing: 0; }
+.nb-code pre { pointer-events: none; color: var(--hl-fg, var(--fg)); min-height: 1.5em; }
+.nb-code textarea { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; border: 0; border-radius: 0; background: transparent; color: transparent;
+  caret-color: var(--fg); overflow: hidden; outline: none; }
+.nb-code textarea::selection { background: color-mix(in srgb, var(--red) 30%, transparent); color: transparent; }
+.nb-md { padding: 6px 4px; min-height: 28px; cursor: text; font-size: .95em; line-height: 1.55; overflow-wrap: anywhere; }
+.nb-md > :first-child { margin-top: 0; } .nb-md > :last-child { margin-bottom: 0; }
+.nb-md.empty { color: color-mix(in srgb, var(--fg) 40%, transparent); font-style: italic; }
+.nb-out { grid-column: 2; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; min-width: 0; }
+.nb-out:empty { display: none; }
+.nb-out pre { margin: 0; padding: 6px 10px; font: 12.5px/1.45 var(--font-family); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; border-radius: 6px; }
+.nb-out pre:not(.err) { padding-top: 2px; padding-bottom: 2px; }
+.nb-out .err { background: color-mix(in srgb, var(--color-error) 8%, transparent); border-left: 3px solid var(--color-error); }
+.nb-out .stderr { color: color-mix(in srgb, var(--color-error) 80%, var(--fg)); }
+.nb-out img { max-width: 100%; height: auto; border-radius: 6px; background: #fff; cursor: zoom-in; align-self: flex-start; }
+.nb-out .rich { max-width: 100%; overflow: auto; }
+.nb-tools { position: absolute; top: -10px; right: 8px; display: none; gap: 2px; padding: 2px; border-radius: 7px; background: var(--panel); border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .25); z-index: 2; }
+.nb-cell:hover .nb-tools, .nb-cell.sel .nb-tools { display: flex; }
+.nb-tools button { width: 26px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 5px; background: none; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+.nb-tools button:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); border: 0; }
+.nb-tools button .i { width: 13px; height: 13px; }
+.nb-tools .run .i { color: var(--color-success); }
+.nb-tools .dn .i { transform: rotate(180deg); }
+.nb-tools .kind { width: auto; padding: 0 6px; font-weight: 600; color: color-mix(in srgb, var(--fg) 65%, transparent); }
+.nb-rename { height: 28px; font-size: 14px; font-weight: 600; padding: 0 6px; max-width: 280px; }
+.nb-add { display: flex; justify-content: center; gap: 6px; margin: -4px 0 6px 52px; opacity: 0; transition: opacity .15s; }
+.nb-add:hover, .nb-cells:hover .nb-add.last { opacity: 1; }
+.nb-add button { height: 22px; padding: 0 10px; font-size: 11px; border-radius: 11px; }
+@media (max-width: 768px) { .nb-cell { grid-template-columns: 30px 1fr; } .nb-add { margin-left: 38px; opacity: 1; } }
+@container (max-width: 780px) { .nb-bar .nb-py { display: none; } }          /* narrow: the dot says it (its tooltip) */
+@container (max-width: 560px) { #nbAddCode, #nbAddText { display: none; } }   /* the + Code / + Text between cells do it */
+/* ── Search: Odysseus's Ctrl+K palette ── */
+.search-overlay {
+  position: fixed; inset: 0; z-index: 1062; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-start; justify-content: center;
+  padding-top: clamp(56px, 15vh, 140px); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade-in .12s ease-out;
+}
+.search-overlay[hidden] { display: none; }
+.search-popup {
+  width: 520px; max-width: 90vw; max-height: 60vh; display: flex; flex-direction: column; overflow: hidden; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 16px 48px rgba(0, 0, 0, .5), 0 0 0 1px color-mix(in srgb, var(--fg) 6%, transparent);
+}
+.search-popup input {
+  width: 100%; box-sizing: border-box; padding: 14px 16px; font-size: 16px; font-family: var(--font-family); color: var(--fg);
+  background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; outline: none;
+}
+.search-popup input:focus { border-color: var(--border); }
+.search-popup input::placeholder { color: color-mix(in srgb, var(--fg) 30%, transparent); }
+.search-results { flex: 1; overflow-y: auto; padding: 4px; }
+.search-results:empty { display: none; }
+.search-group { font-size: 10px; font-weight: 600; color: var(--color-subheader, color-mix(in srgb, var(--fg) 55%, transparent)); text-transform: uppercase;
+  letter-spacing: .5px; padding: 10px 12px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search-item { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-radius: 6px; cursor: pointer; transition: background .1s; }
+.search-item:hover, .search-item.selected { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.search-item .snip { flex: 1; min-width: 0; font-size: 12px; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-item .when { flex-shrink: 0; font-size: 10px; white-space: nowrap; color: color-mix(in srgb, var(--fg) 35%, transparent); }
+.search-item mark { background: var(--accent, var(--red)); color: var(--bg); border-radius: 2px; padding: 0 2px; font-weight: 600; }
+.search-empty { text-align: center; padding: 24px; font-size: 13px; color: color-mix(in srgb, var(--fg) 35%, transparent); }
+@media (max-width: 768px) { .search-popup { max-height: 70vh; } .search-item { padding: 12px; } .search-item .snip { font-size: 14px; } }
 /* The connection banner: the server can't be reached, or a reply's stream is reconnecting */
 #conn {
   position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 1075; display: flex; align-items: center; gap: 8px;
@@ -1076,7 +1347,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
 }
 @media (prefers-reduced-motion: reduce) {
   .msg, .thread, .session, .msg-footer, .toast-icon, #hero, .welcome-name, .node-content, .node.running .node-dot, .thread::after, #stop .i, #scrollBtn.working::after, .group > * { animation: none !important; }
-  .seg::before, #send .i, .node-chevron::before, #side, #rail, .nav .i, .brand svg, .swatch { transition-duration: .01ms !important; }
+  .seg::before, #send .i, .node-chevron::before, #side, #rail, .nav .i, .swatch { transition-duration: .01ms !important; }
 }
 </style>
 <script>
@@ -1840,6 +2111,17 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="mark" viewBox="0 0 24 24"><rect x="3" y="4" width="4.6" height="16" rx="2.3" fill="currentColor"/><path d="m12.5 7.5 5.5 4.5-5.5 4.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-robot" viewBox="0 0 24 24"><circle cx="12" cy="3.6" r="1.9" fill="currentColor" stroke="none"/><rect x="11.25" y="4.8" width="1.5" height="3.6" rx=".6" fill="currentColor" stroke="none"/>
+    <path d="M5.3 13.2C5.3 9.6 8.3 7.7 12 7.7s6.7 1.9 6.7 5.5v4.4a2.3 2.3 0 0 1-2.3 2.3H7.6a2.3 2.3 0 0 1-2.3-2.3z" fill="currentColor" stroke="none"/>
+    <rect x="2.9" y="11.3" width="3.3" height="5.4" rx="1.4" fill="currentColor" stroke="none"/><rect x="17.8" y="11.3" width="3.3" height="5.4" rx="1.4" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M15 3v5h5"/><path d="M8 17.5 15.5 10l2.5 2.5L10.5 20H8z"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 3h6l-1 6 3 4H7l3-4z"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-checklist" viewBox="0 0 24 24"><path d="m3 6 2 2 4-4"/><path d="m3 14 2 2 4-4"/><path d="M13 6h8M13 14h8M13 20h8"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol>
   <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
@@ -1860,6 +2142,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></symbol>
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><path d="M9 9h6v6H9zM9 2v3M15 2v3M9 19v3M15 19v3M2 9h3M2 15h3M19 9h3M19 15h3"/></symbol>
@@ -1893,7 +2176,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 
 <aside id="side">
   <div class="side-head">
-    <div class="brand" id="brand" title="New chat"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg><span>nanocode</span></div>
+    <div class="brand" id="brand" title="New chat"><span>nanocode</span></div>
   </div>
   <nav id="nav">
     <button class="nav top" id="newBtn" title="New chat (Ctrl+Shift+O)"><svg class="i"><use href="#i-plus"/></svg><span class="grow">New Chat</span></button>
@@ -1904,8 +2187,9 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
     <div class="group" id="tools"></div>
   </nav>
   <div class="side-foot">
-    <div class="who"><div class="avatar" aria-hidden="true"><svg class="mark"><use href="#mark"/></svg></div><span id="where"></span></div>
-    <button id="logout" title="Forget the API key in this browser"><svg class="i"><use href="#i-key"/></svg></button>
+    <div class="who" title="The folder nanocode works in"><span id="where"></span></div>
+    <button id="settingsBtn" class="foot-btn" data-panel="settings" title="Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+    <button id="logout" class="foot-btn" title="Forget the API key in this browser"><svg class="i"><use href="#i-key"/></svg></button>
   </div>
 </aside>
 
@@ -1914,6 +2198,21 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <div id="top"><div id="meta"><span id="title" title="Chat actions">New chat</span><span id="msgCount"></span><span id="cost" title="What this chat has cost"></span><button id="ctxPill" type="button" title="Chat context" hidden></button><button id="moreBtn" type="button" title="More"><svg class="i"><use href="#i-down"/></svg></button></div></div>
   <div id="chat" aria-live="polite"></div>
   <div id="panel" class="pagebody" hidden></div>
+  <div id="nbView" hidden>
+    <div class="nb-bar"><button id="nbBack" title="Back to the chat">← Chat</button>
+      <button class="nb-name" id="nbName" title="Rename"></button>
+      <span class="kdot" id="nbDot"></span><span class="nb-py" id="nbKernel"></span>
+      <button id="nbPython" title="Which Python runs this project's notebooks"><svg class="i"><use href="#i-cpu"/></svg><span>Python</span></button>
+      <span class="grow"></span>
+      <button id="nbRunAll" title="Run every code cell"><svg class="i"><use href="#i-play"/></svg>Run all</button>
+      <button id="nbStop" class="ico" title="Stop the cell that's running (interrupt)" aria-label="Stop"><svg class="i"><use href="#i-stop"/></svg></button>
+      <button id="nbRestart" class="ico" title="Restart the kernel: its variables are forgotten" aria-label="Restart"><svg class="i"><use href="#i-reset"/></svg></button>
+      <button id="nbAddCode" title="Add a code cell"><svg class="i"><use href="#i-plus"/></svg>Code</button>
+      <button id="nbAddText" title="Add a text (Markdown) cell"><svg class="i"><use href="#i-plus"/></svg>Text</button>
+      <button id="nbDelete" class="danger ico" title="Delete this notebook" aria-label="Delete this notebook"><svg class="i"><use href="#i-trash"/></svg></button></div>
+    <div class="nb-setup" id="nbSetup" hidden><span class="t" id="nbSetupText"></span><button id="nbSetupBtn">Set up</button></div>
+    <div class="nb-cells" id="nbCells"></div>
+  </div>
   <div id="composer">
     <button id="scrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom"><svg class="i"><use href="#i-down"/></svg></button>
     <div id="slash" class="pop up" hidden></div>
@@ -1940,11 +2239,31 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
     </div>
   </div>
 </main>
+<aside id="notesPane" hidden aria-label="Notes">
+  <div class="np-head"><span class="np-tabs" role="tablist"><button id="npTabNotes" class="on" role="tab">Notes</button><button id="npTabBooks" role="tab">Notebooks</button></span>
+    <h4 hidden><svg class="i"><use href="#i-note"/></svg><span id="npTitle">Notes</span></h4>
+    <button class="np-btn" id="npArchive" title="The archive"><svg class="i"><use href="#i-archive"/></svg>Archive</button>
+    <button class="np-btn" id="npView" title="Cards or a list"><svg class="i"><use href="#i-list"/></svg><span>List</span></button>
+    <button class="np-btn" id="npClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="np-search"><input id="npSearch" placeholder="Search notes…" autocomplete="off" spellcheck="false"><button id="npSelect">Select</button></div>
+  <div class="np-bulk" id="npBulk" hidden><label><input type="checkbox" id="npAll"> All</label><span id="npCount">0 selected</span><span class="grow"></span>
+    <button id="npSend" title="Attach to your next message"><svg class="i"><use href="#i-send"/></svg>To chat</button>
+    <button id="npBulkArchive"><svg class="i"><use href="#i-archive"/></svg><span>Archive</span></button>
+    <button id="npBulkDelete" class="danger"><svg class="i"><use href="#i-trash"/></svg>Delete</button>
+    <button id="npBulkCancel" title="Cancel"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <div class="np-body" id="npBody"></div>
+</aside>
 
 <div id="menuPop" class="pop" hidden></div>
 <div id="toasts"></div>
 
 <div id="conn" hidden role="status"><i></i><span></span></div>
+<div id="searchWrap" class="search-overlay" hidden>
+  <div class="search-popup" role="dialog" aria-label="Search chats">
+    <input type="text" id="searchInput" placeholder="Search chats…" autocomplete="off" spellcheck="false">
+    <div class="search-results" id="searchResults" role="listbox"></div>
+  </div>
+</div>
 <div id="gallery" hidden role="dialog" aria-label="Picture">
   <div class="bar"><span class="name" id="galName"></span><span class="count" id="galCount"></span>
     <button class="gbtn" id="galDownload" title="Download"><svg class="i"><use href="#i-download"/></svg></button>
@@ -1952,6 +2271,54 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <button class="gbtn nav prev" id="galPrev" title="Previous (←)"><svg class="i"><use href="#i-down"/></svg></button>
   <div class="frame"><img id="galImg" alt=""></div>
   <button class="gbtn nav next" id="galNext" title="Next (→)"><svg class="i"><use href="#i-down"/></svg></button>
+</div>
+<div id="noteWrap" class="modal-wrap" hidden>
+  <div class="backdrop" id="noteBackdrop"></div>
+  <div id="noteWin" class="theme-win note-win" role="dialog" aria-label="Note">
+    <div class="win-head" id="noteHead"><h4><svg class="i"><use href="#i-note"/></svg><span id="nwHeading">Note</span></h4>
+      <span class="win-tools"><span class="nw-state" id="nwState"></span>
+        <button class="win-btn" id="nwClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+    <div class="win-body">
+      <input class="nw-title" id="nwTitle" placeholder="Title" autocomplete="off">
+      <textarea class="nw-body" id="nwBody" placeholder="Take a note…  (a line like “- [ ] milk” is a checklist item; paste or drop pictures here)"></textarea>
+      <div class="nw-side" id="nwHistory" hidden></div>
+      <div class="nw-pics" id="nwPics"></div>
+      <div class="nw-share" id="nwShare" hidden></div>
+      <input type="file" id="nwFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden>
+      <div class="nw-remind" id="nwRemind" hidden><svg class="i" style="width:14px;height:14px;color:var(--red)"><use href="#i-bell"/></svg>
+        <input type="datetime-local" id="nwDue"><select id="nwRepeat"><option value="none">Once</option><option value="daily">Every day</option>
+        <option value="weekdays">Weekdays</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option></select>
+        <button id="nwClearDue" type="button">Remove</button></div>
+      <div class="nw-bar">
+        <div class="nw-colors" id="nwColors"></div>
+        <button id="nwChecklist" type="button" title="Make the lines checklist items (or back)"><svg class="i"><use href="#i-checklist"/></svg>Checklist</button>
+        <button id="nwRemindBtn" type="button" title="A reminder"><svg class="i"><use href="#i-bell"/></svg>Remind</button>
+        <button id="nwPin" type="button" title="Pin to the top"><svg class="i"><use href="#i-pin"/></svg>Pin</button>
+        <button id="nwPicture" type="button" title="Add pictures (or paste / drop them)"><svg class="i"><use href="#i-image"/></svg>Picture</button>
+        <button id="nwDraw" type="button" title="Draw"><svg class="i"><use href="#i-pencil"/></svg>Draw</button>
+        <button id="nwHistoryBtn" type="button" title="Earlier versions"><svg class="i"><use href="#i-clock"/></svg>History</button>
+        <button id="nwShareBtn" type="button" title="Share with a link"><svg class="i"><use href="#i-link"/></svg>Share</button>
+        <span class="grow"></span>
+        <button id="nwSend" type="button" title="Attach to your next message"><svg class="i"><use href="#i-send"/></svg>To chat</button>
+        <button id="nwArchive" type="button" title="Archive"><svg class="i"><use href="#i-archive"/></svg></button>
+        <button id="nwDelete" type="button" class="danger" title="Delete"><svg class="i"><use href="#i-trash"/></svg></button>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="drawWrap" class="modal-wrap" hidden>
+  <div class="backdrop" id="drawBackdrop"></div>
+  <div id="drawWin" class="theme-win draw-win" role="dialog" aria-label="Drawing">
+    <div class="win-head" id="drawHead"><h4><svg class="i"><use href="#i-pencil"/></svg>Drawing</h4>
+      <span class="win-tools"><button class="win-btn" id="drawClose" title="Close without saving" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+    <div class="win-body">
+      <div class="draw-bar" id="drawBar"></div>
+      <div class="draw-pad"><canvas id="drawCanvas" width="1200" height="800"></canvas></div>
+      <div class="draw-bar"><button id="drawUndo" type="button"><svg class="i"><use href="#i-undo"/></svg>Undo</button>
+        <button id="drawClear" type="button">Clear</button><span class="grow"></span>
+        <button id="drawCancel" type="button">Cancel</button><button id="drawSave" type="button" class="on">Save drawing</button></div>
+    </div>
+  </div>
 </div>
 <div id="toolWrap" class="modal-wrap" hidden>
   <div class="backdrop" id="toolBackdrop"></div>
@@ -2254,7 +2621,7 @@ function hero() {
   const ws = state.ws || {};
   hideTyping();
   chat.innerHTML = '<div id="hero">' +
-    '<div class="welcome-name"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg>nanocode</div>' +
+    '<div class="welcome-name">nanocode</div>' +
     '<div class="welcome-sub"></div><div class="welcome-ro" hidden></div><div class="welcome-note">Edits and commands run on the machine running <code>nanocode serve</code>.</div>' +
     '<div class="welcome-tip"></div></div>';
   const place = (p) => p.length > 44 ? "…/" + p.split("/").filter(Boolean).slice(-2).join("/") : p;   // long paths: the last two folders
@@ -2775,7 +3142,7 @@ async function loadSessions() {
     const b = document.createElement("div");
     b.className = "session" + (s.id === state.session && !state.panel ? " active" : "") + (state.running[s.id] || s.running ? " running" : "");
     b.tabIndex = 0;
-    b.innerHTML = '<span class="logo">' + mark() + '</span><span class="t"></span><span class="m"></span><button class="more" title="Fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
+    b.innerHTML = '<span class="logo"><svg class="robot" aria-hidden="true"><use href="#i-robot"/></svg></span><span class="t"></span><span class="m"></span><button class="more" title="Fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
     b.querySelector(".t").textContent = s.title || "untitled";
     b.querySelector(".m").textContent = state.running[s.id] || s.running ? "· answering…" : s.model ? "· " + short(s.model) : "";
     b.onclick = () => { openSession(s.id); document.body.classList.remove("menu"); };
@@ -2801,6 +3168,7 @@ function dayLabel(ts) {
   return d.toLocaleDateString([], { day: "numeric", month: "short" });
 }
 function showChat() {
+  closeBook();
   state.panel = null;
   $("panel").hidden = true; chat.hidden = false;
   for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel !== state.tool) n.classList.remove("active");
@@ -3083,8 +3451,9 @@ function chips() {
     c.className = "chip";
     c.title = a.name;
     if (a.pasted) {
-      c.innerHTML = '<div class="file pasted"><b>' + icon("file") + "Pasted text</b><small></small></div>" +
+      c.innerHTML = '<div class="file pasted"><b>' + icon("file") + "<span></span></b><small></small></div>" +
         '<button type="button" title="Remove">×</button>';
+      c.querySelector("b span").textContent = a.pasted.label || "Pasted text";
       c.querySelector("small").textContent = a.pasted.lines + " line" + (a.pasted.lines === 1 ? "" : "s") + " · " + fmtSize(a.pasted.size);
       c.title = "Sent as " + a.name + ". Click to put it back in the box\n\n" + a.pasted.text.slice(0, 400) + (a.pasted.text.length > 400 ? "…" : "");
       c.querySelector(".file").onclick = () => {
@@ -3140,7 +3509,7 @@ async function command(text, opts) {
         source += ev.text; reply._body.innerHTML = markdown(source); hideTyping();
       } else if (ev.event === "text_end") { reply = null; hideTyping(); }
       else if (ev.event === "tool.started" && !opts.panel) { reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
-      else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); }
+      else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); }
       else if (ev.event === "run.failed") failed = ev.error;
       if (follow && !opts.panel) bottom();
     });
@@ -3161,6 +3530,7 @@ async function command(text, opts) {
 
 // --- Tool panels (the sidebar's Tools) ---
 const PANELS = [
+  { id: "notes", label: "Notes", icon: "note", desc: "Your notes: lists, todos and reminders. The model can read and change them too." },
   { id: "memory", label: "Memory", icon: "brain", cmd: "/memory", desc: "What nanocode remembers about you and this project.",
     forms: [{ placeholder: "Remember something… (e.g. use pnpm, not npm)", run: (v) => "# " + v, button: "Remember" }] },
   { id: "skills", label: "Skills", icon: "spark", cmd: "/skills", desc: "Instructions the model loads when a task needs them. Run one with /<name> in the chat.",
@@ -3212,6 +3582,7 @@ function buildNav() {
   const tools = $("tools");
   tools.innerHTML = "";
   for (const p of PANELS) {
+    if (p.id === "settings") continue;            // its own button, beside the API key's
     const b = document.createElement("button");
     b.className = "nav"; b.dataset.panel = p.id;
     b.innerHTML = icon(p.icon) + '<span class="grow"></span>';
@@ -3225,39 +3596,23 @@ function buildNav() {
 }
 function openPanel(id, arg) {
   if (id === "theme") return openTheme();
-  const p = id === "search" ? { id: "search", label: "Search", icon: "search", desc: "Every chat in this folder that mentions your words." }
-                            : PANELS.find((x) => x.id === id);
+  if (id === "notes") return toggleNotes();
+  if (id === "search") return openSearch(arg);
+  const p = PANELS.find((x) => x.id === id);
   if (!p) return;
   closeTheme();
   for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
-  let panel;
-  if (id === "search") {                          // a page in the chat area: its results open chats
-    closeTool();
-    state.panel = id;
-    chat.hidden = true;
-    panel = $("panel");
-    panel.hidden = false;
-    for (const n of document.querySelectorAll(".session")) n.classList.remove("active");
-    panel.innerHTML = "<h2>" + icon(p.icon) + "<span></span></h2>" + '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
-    panel.querySelector("h2 span").textContent = p.label;
-  } else {                                        // a tool: a window over the chat, like Theme
-    state.tool = id;
-    const w = $("toolWrap");
-    if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
-    $("toolIcon").innerHTML = icon(p.icon);
-    $("toolName").textContent = p.label;
-    $("toolWin").setAttribute("aria-label", p.label);
-    panel = $("toolBody");
-    panel.innerHTML = '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
-  }
+  state.tool = id;                                // a tool: a window over the chat, like Theme
+  const w = $("toolWrap");
+  if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
+  $("toolIcon").innerHTML = icon(p.icon);
+  $("toolName").textContent = p.label;
+  $("toolWin").setAttribute("aria-label", p.label);
+  const panel = $("toolBody");
+  panel.innerHTML = '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
   panel.querySelector(".desc").textContent = p.desc;
   panel.scrollTop = 0;
   const actions = panel.querySelector(".actions"), out = panel.querySelector("#out");
-  if (id === "search") {
-    const back = document.createElement("button");
-    back.textContent = "← Chat"; back.onclick = showChat; actions.appendChild(back);
-    return searchPanel(actions, out, arg);
-  }
   if (id === "settings") return settingsPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
@@ -3289,31 +3644,687 @@ function openPanel(id, arg) {
       out.appendChild(more); command(p.extra(), { panel: true, into: more }); }
   });
 }
-function searchPanel(actions, out, initial) {
-  const form = document.createElement("form");
-  form.innerHTML = '<input placeholder="Words to find…" autofocus><button type="submit">Search</button>';
-  actions.appendChild(form);
-  out.className = "results";
-  const run = async (q) => {
-    out.innerHTML = '<div class="empty-note">searching…</div>';
-    let data;
-    try { data = await api("GET", "/v1/search?q=" + encodeURIComponent(q)); } catch (e) { out.innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return; }
-    out.innerHTML = data.data.length ? "" : '<div class="empty-note">no chat mentions that</div>';
-    for (const r of data.data) {
-      const b = document.createElement("button");
-      b.className = "hit";
-      b.innerHTML = '<div class="t"></div><div class="s"></div>';
-      b.querySelector(".t").textContent = (r.title || "untitled") + " · " + ago(r.updated);
-      b.querySelector(".s").innerHTML = esc(r.snippet || "").replace(/\[([^\]]*)\]/g, "<mark>$1</mark>");
-      b.onclick = () => openSession(r.id);
-      out.appendChild(b);
+// --- Notes: your notes, docked beside the chat (Odysseus's Notes). The model reads and changes it with its notes tool.
+const NOTE_COLORS = { "": "var(--border)", red: "#f0b5ba", orange: "#e8ccb2", yellow: "#f2dfbd", green: "#cce0bc", blue: "#b0d7f7", purple: "#e2bcee" };
+const notes = { list: [], archive: false, view: store.get("nanocode.notes.view") || "grid", query: "", select: null, editing: null,
+                timer: null, loaded: false };
+const TASK_LINE = /^(\s*)[-*+] \[( |x|X)\] ?(.*)$/;
+const books = { list: [], loaded: false, tab: store.get("nanocode.notes.tab") || "notes", open: null, sel: 0, editing: null,
+                timer: null, saving: null, known: "", chain: Promise.resolve(), queued: new Set(), runningId: null };
+async function loadNotes() {
+  try { notes.list = (await api("GET", "/v1/notes")).data; notes.loaded = true; } catch (e) { return; }
+  checkReminders();
+  if (!$("notesPane").hidden) renderNotes();
+}
+function toggleNotes(open) {
+  const pane = $("notesPane");
+  open = open === undefined ? pane.hidden : open;
+  pane.hidden = !open;
+  for (const n of document.querySelectorAll('[data-panel="notes"]')) { n.classList.toggle("active", open); if (open) n.classList.remove("fired"); }
+  if (!open) { closeNote(); return; }
+  if (matchMedia("(max-width: 768px)").matches) document.body.classList.remove("menu");
+  firedSeen();
+  setNotesTab(books.tab);
+  loadNotes();
+}
+function dueLabel(iso) {
+  const d = new Date(iso), now = new Date(), day = 86400000;
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / day);
+  if (days === 0) return "Today " + time;
+  if (days === 1) return "Tomorrow " + time;
+  if (days === -1) return "Yesterday " + time;
+  return d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) }) + " " + time;
+}
+const REPEAT_LABEL = { daily: "every day", weekdays: "weekdays", weekly: "every week", monthly: "every month", yearly: "every year" };
+// A card's body: checklist lines as checkboxes you can tick, the rest as Markdown.
+function noteBodyHtml(n) {
+  const lines = (n.content || "").split("\n").slice(0, 40), out = [];
+  let text = [], idx = 0;
+  const flush = () => { if (text.join("").trim()) out.push(markdown(text.join("\n"))); text = []; };
+  for (const line of lines) {
+    const m = line.match(TASK_LINE);
+    if (!m) { text.push(line); continue; }
+    flush();
+    const done = m[2].toLowerCase() === "x";
+    out.push('<label class="nt-task' + (done ? " done" : "") + '" data-i="' + idx + '"><input type="checkbox"' + (done ? " checked" : "") + "><span>" + inline(esc(m[3])) + "</span></label>");
+    idx++;
+  }
+  flush();
+  return out.join("");
+}
+function renderNotes() {
+  if (books.tab === "books") return;              // the pane shows the notebooks
+  const pane = $("notesPane"), body = $("npBody");
+  pane.classList.toggle("archive", notes.archive);
+  pane.classList.toggle("list", notes.view === "list");
+  $("npTitle").textContent = notes.archive ? "Notes · Archive" : "Notes";
+  $("npArchive").classList.toggle("on", notes.archive);
+  $("npView").innerHTML = icon(notes.view === "list" ? "grid" : "list") + "<span>" + (notes.view === "list" ? "Cards" : "List") + "</span>";
+  $("npBulk").hidden = !notes.select;
+  $("npSelect").textContent = notes.select ? "Done" : "Select";
+  $("npBulkArchive").querySelector("span").textContent = notes.archive ? "Unarchive" : "Archive";
+  const q = notes.query.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = notes.list.filter((n) => !!n.archived === notes.archive &&
+    q.every((w) => ((n.title || "") + "\n" + (n.content || "")).toLowerCase().includes(w)));
+  body.innerHTML = "";
+  if (!notes.archive && !notes.select) {
+    const quick = document.createElement("div");
+    quick.className = "np-quick";
+    quick.innerHTML = '<input placeholder="Add a note…" aria-label="Add a note"><button title="A checklist">' + icon("checklist") + "</button>";
+    const input = quick.querySelector("input");
+    const start = (checklist) => { const t = input.value; input.value = ""; openNote(null, { title: t, checklist }); };
+    input.addEventListener("click", () => start(false));
+    input.addEventListener("input", () => start(false));
+    quick.querySelector("button").onclick = () => start(true);
+    body.appendChild(quick);
+  }
+  if (!shown.length) {
+    body.insertAdjacentHTML("beforeend", '<div class="np-empty">' + (!notes.loaded ? "loading…" : q.length ? "No note mentions that"
+      : notes.archive ? "Nothing archived" : "No notes yet. Add one above, or ask in the chat: “add milk to my shopping list”.") + "</div>");
+  }
+  const groups = notes.archive ? [["", shown]] : [["Pinned", shown.filter((n) => n.pinned)], ["Others", shown.filter((n) => !n.pinned)]];
+  const both = groups.filter(([, g]) => g.length).length > 1;
+  for (const [label, group] of groups) {
+    if (!group.length) continue;
+    if (label && both) body.insertAdjacentHTML("beforeend", '<div class="np-label">' + label + "</div>");
+    const cards = document.createElement("div");
+    cards.className = "np-cards";
+    for (const n of group) cards.appendChild(noteCard(n));
+    body.appendChild(cards);
+  }
+  updateBulk();
+}
+function noteCard(n) {
+  const c = document.createElement("div");
+  const firedNow = n.due_date && new Date(n.due_date) <= new Date() && firedIds().has(n.id + "@" + n.due_date) && !notes.seen?.has(n.id + "@" + n.due_date);
+  c.className = "note-card" + (n.color ? " note-color-" + n.color : "") + (notes.select && notes.select.has(n.id) ? " selected" : "") + (firedNow ? " fired" : "");
+  c.dataset.id = n.id;
+  const overdue = n.due_date && new Date(n.due_date) < new Date();
+  const tags = [];
+  if (n.due_date) tags.push('<span class="nt-reminder' + (overdue ? " overdue" : "") + '">' + icon("bell") + esc(dueLabel(n.due_date)) +
+    (n.repeat && n.repeat !== "none" ? " · " + REPEAT_LABEL[n.repeat] : "") + "</span>");
+  if (n.total) tags.push('<span class="nt-progress">' + n.done + "/" + n.total + "</span>");
+  if (n.share) tags.push('<span class="nt-shared" title="Shared with a link (' + (n.share.mode === "edit" ? "can edit" : "view only") + ')">' + icon("link") + (n.share.mode === "edit" ? "can edit" : "shared") + "</span>");
+  const pics = n.images || [];
+  c.innerHTML = (pics.length ? '<div class="nt-thumb"><img alt="">' + (pics.length > 1 ? '<span class="more">+' + (pics.length - 1) + "</span>" : "") + "</div>" : "") +
+    (n.title ? '<div class="nt-title"></div>' : "") + '<div class="nt-body">' + noteBodyHtml(n) + "</div>" +
+    (tags.length ? '<div class="nt-tags">' + tags.join("") + "</div>" : "") +
+    (notes.select ? '<input type="checkbox" class="nt-check"' + (notes.select.has(n.id) ? " checked" : "") + ">"
+                  : '<button class="nt-pin' + (n.pinned ? " on" : "") + '" title="' + (n.pinned ? "Unpin" : "Pin") + '">' + icon("pin") + "</button>");
+  if (n.title) c.querySelector(".nt-title").textContent = n.title;
+  if (pics.length) notePicture(pics[0]).then((url) => { c.querySelector(".nt-thumb img").src = url; }, () => {});
+  if (!c.querySelector(".nt-body").textContent.trim() && pics.length) c.querySelector(".nt-body").remove();
+  draggableCard(c, n);
+  c.onclick = (e) => {
+    if (dragJustEnded) { e.preventDefault(); return; }
+    if (notes.select) { e.preventDefault(); notes.select.has(n.id) ? notes.select.delete(n.id) : notes.select.add(n.id); renderNotes(); return; }
+    if (e.target.closest(".nt-task, .nt-pin, a")) return;
+    openNote(n);
+  };
+  const pin = c.querySelector(".nt-pin");
+  if (pin) pin.onclick = (e) => { e.stopPropagation(); saveNoteFields(n, { pinned: !n.pinned }); };
+  for (const t of c.querySelectorAll(".nt-task")) t.onclick = async (e) => {
+    e.preventDefault();
+    if (notes.select) return;                     // selecting: the click selects the card
+    e.stopPropagation();
+    const i = Number(t.dataset.i), done = !t.classList.contains("done");
+    t.classList.toggle("done", done); t.querySelector("input").checked = done;
+    try { replaceNote(await api("POST", "/v1/notes/" + n.id + "/toggle", { index: i, done })); }
+    catch (err) { toast(err.message, "error"); loadNotes(); }
+  };
+  return c;
+}
+const notePicture = (name) => authedBlob("/v1/notes/files/" + encodeURIComponent(name)).then((b) => URL.createObjectURL(b));
+// Drag a card onto another to move it there (mouse: right away; touch: press and hold first). Within its group:
+// pinned notes among the pinned. The new place is saved as its sort_order, between its new neighbours.
+let dragJustEnded = false;
+function draggableCard(card, n) {
+  let start = null, ghost = null, target = null, after = false, hold = null;
+  const begin = (e) => {
+    ghost = card.cloneNode(true); ghost.classList.add("note-ghost");
+    const r = card.getBoundingClientRect();
+    ghost.style.width = r.width + "px"; ghost.style.left = r.left + "px"; ghost.style.top = r.top + "px";
+    ghost._dx = e.clientX - r.left; ghost._dy = e.clientY - r.top;
+    document.body.appendChild(ghost);
+    card.classList.add("dragging"); document.body.classList.add("note-dragging");
+  };
+  const clearMarks = () => { for (const x of document.querySelectorAll(".note-card.drop-before, .note-card.drop-after")) x.classList.remove("drop-before", "drop-after"); };
+  const move = (e) => {
+    if (!start) return;
+    if (!ghost) {
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+      if (start.touch && !start.ready) { clearTimeout(hold); start = null; return; }   // a swipe: scrolling
+      begin(e);
+    }
+    e.preventDefault();
+    ghost.style.left = e.clientX - ghost._dx + "px"; ghost.style.top = e.clientY - ghost._dy + "px";
+    const under = document.elementFromPoint(e.clientX, e.clientY), over = under && under.closest(".note-card:not(.note-ghost)");
+    clearMarks(); target = null;
+    if (over && over !== card && over.parentElement === card.parentElement) {
+      const r = over.getBoundingClientRect();
+      after = e.clientY > r.top + r.height / 2;
+      over.classList.add(after ? "drop-after" : "drop-before");
+      target = over;
     }
   };
-  form.onsubmit = (e) => { e.preventDefault(); const q = form.querySelector("input").value.trim(); if (q) run(q); };
-  const input = form.querySelector("input");
-  if (initial) { input.value = initial; run(initial); }
-  setTimeout(() => input.focus(), 0);
+  const end = async () => {
+    clearTimeout(hold);
+    if (!start) return;
+    start = null;
+    window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end);
+    if (!ghost) return;
+    ghost.remove(); ghost = null; clearMarks();
+    card.classList.remove("dragging"); document.body.classList.remove("note-dragging");
+    dragJustEnded = true; setTimeout(() => { dragJustEnded = false; }, 50);
+    if (!target) return;
+    // the group's order after the move, then a sort_order between the new neighbours (higher = nearer the top)
+    const ids = [...card.parentElement.querySelectorAll(".note-card")].map((x) => x.dataset.id).filter((id) => id !== n.id);
+    ids.splice(ids.indexOf(target.dataset.id) + (after ? 1 : 0), 0, n.id);
+    const at = ids.indexOf(n.id), byId = (id) => notes.list.find((x) => x.id === id);
+    const above = at > 0 ? byId(ids[at - 1]) : null, below = at < ids.length - 1 ? byId(ids[at + 1]) : null;
+    const order = above && below ? (above.sort_order + below.sort_order) / 2 : above ? above.sort_order - 1 : below ? below.sort_order + 1 : n.sort_order;
+    n.sort_order = order;
+    notes.list.sort((a, b) => (b.pinned - a.pinned) || (b.sort_order - a.sort_order));
+    renderNotes();
+    await saveNoteFields(n, { sort_order: order });
+  };
+  card.addEventListener("pointerdown", (e) => {
+    if (e.button || notes.select || notes.archive || e.target.closest(".nt-task, .nt-pin, input, a, button")) return;
+    start = { x: e.clientX, y: e.clientY, touch: e.pointerType === "touch", ready: e.pointerType !== "touch" };
+    if (start.touch) hold = setTimeout(() => { if (start) { start.ready = true; card.classList.add("dragging"); navigator.vibrate && navigator.vibrate(15); } }, 380);
+    window.addEventListener("pointermove", move, { passive: false });
+    window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
+  });
+  card.addEventListener("touchmove", (e) => { if (start && start.ready) e.preventDefault(); }, { passive: false });   // held: no scrolling
+  card.addEventListener("contextmenu", (e) => { if (start && start.touch) e.preventDefault(); });
 }
+function replaceNote(n) {
+  const i = notes.list.findIndex((x) => x.id === n.id);
+  if (i >= 0) notes.list[i] = n; else notes.list.unshift(n);
+  notes.list.sort((a, b) => (b.pinned - a.pinned) || (b.sort_order - a.sort_order));
+  if (!$("notesPane").hidden) renderNotes();
+  return n;
+}
+async function saveNoteFields(n, fields) {
+  try { return replaceNote(await api("PUT", "/v1/notes/" + n.id, fields)); }
+  catch (e) { toast(e.message, "error"); loadNotes(); }
+}
+// Select: several notes to send to the chat, archive or delete at once.
+function updateBulk() {
+  if (!notes.select) return;
+  const n = notes.select.size;
+  $("npCount").textContent = n + " selected";
+  for (const id of ["npSend", "npBulkArchive", "npBulkDelete"]) $(id).disabled = !n;
+  const visible = [...$("npBody").querySelectorAll(".note-card")].map((c) => c.dataset.id);
+  $("npAll").checked = visible.length > 0 && visible.every((id) => notes.select.has(id));
+}
+$("npSelect").onclick = () => { notes.select = notes.select ? null : new Set(); renderNotes(); };
+$("npBulkCancel").onclick = () => { notes.select = null; renderNotes(); };
+$("npAll").onchange = (e) => {
+  for (const c of $("npBody").querySelectorAll(".note-card")) e.target.checked ? notes.select.add(c.dataset.id) : notes.select.delete(c.dataset.id);
+  renderNotes();
+};
+$("npBulkArchive").onclick = async () => {
+  for (const id of notes.select) { const n = notes.list.find((x) => x.id === id); if (n) await saveNoteFields(n, { archived: !notes.archive }); }
+  toast((notes.archive ? "Unarchived " : "Archived ") + notes.select.size + " note" + (notes.select.size === 1 ? "" : "s"), "success");
+  notes.select = new Set(); renderNotes();
+};
+$("npBulkDelete").onclick = async () => {
+  const n = notes.select.size;
+  if (!confirm("Delete " + (n === 1 ? "this note" : n + " notes") + "? This can't be undone.")) return;
+  for (const id of notes.select) { try { await api("DELETE", "/v1/notes/" + id); } catch (e) { toast(e.message, "error"); } }
+  notes.list = notes.list.filter((x) => !notes.select.has(x.id));
+  toast("Deleted " + n + " note" + (n === 1 ? "" : "s"), "success");
+  notes.select = new Set(); renderNotes();
+};
+$("npSend").onclick = () => { sendNotesToChat(notes.list.filter((x) => notes.select.has(x.id))); notes.select = null; renderNotes(); };
+// A note goes with your next message as a Markdown file (like a long paste): the model reads all of it.
+function sendNotesToChat(list) {
+  for (const n of list) {
+    const text = (n.title ? "# " + n.title + "\n\n" : "") + (n.content || "");
+    const bytes = new TextEncoder().encode(text);
+    let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    const name = "note-" + ((n.title || "untitled").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || n.id) + ".md";
+    state.images.push({ name, image: false, data: "data:text/markdown;base64," + btoa(bin), pasted: { text, lines: text.split("\n").length, size: bytes.length, label: "Note · " + (n.title || "untitled") } });
+  }
+  chips(); sendMode();
+  toast(list.length === 1 ? "The note goes with your next message" : list.length + " notes go with your next message", "success");
+  if (matchMedia("(max-width: 768px)").matches) toggleNotes(false);
+  $("input").focus();
+}
+$("npArchive").onclick = () => { notes.archive = !notes.archive; notes.select = null; renderNotes(); };
+$("npView").onclick = () => { notes.view = notes.view === "list" ? "grid" : "list"; store.set("nanocode.notes.view", notes.view); renderNotes(); };
+$("npClose").onclick = () => toggleNotes(false);
+$("npSearch").addEventListener("input", (e) => { notes.query = e.target.value; renderNotes(); });
+
+// The note window: everything saves as you type (a moment after you stop), and when it closes.
+function openNote(n, opts) {
+  opts = opts || {};
+  notes.editing = n ? { ...n, images: [...(n.images || [])] } : { id: null, title: opts.title || "", content: opts.checklist ? "- [ ] " : "", color: "", pinned: false, due_date: null, repeat: "none", images: [] };
+  const e = notes.editing, w = $("noteWrap");
+  if (w.hidden) { w.hidden = false; const st = $("noteWin").style; st.left = st.top = ""; st.translate = ""; }
+  $("nwHeading").textContent = n ? "Note" : "New note";
+  $("nwTitle").value = e.title || "";
+  $("nwBody").value = e.content || "";
+  $("nwState").textContent = "";
+  $("nwRemind").hidden = !e.due_date;
+  $("nwDue").value = e.due_date ? localInput(e.due_date) : "";
+  $("nwRepeat").value = e.repeat || "none";
+  for (const id of ["nwArchive", "nwDelete", "nwSend", "nwHistoryBtn", "nwShareBtn"]) $(id).hidden = !n;
+  $("nwArchive").title = e.archived ? "Unarchive" : "Archive";
+  $("nwHistory").hidden = true; $("nwShare").hidden = true; $("nwBody").hidden = false;
+  if (n) e.savedAs = JSON.stringify({ title: n.title || "", content: n.content || "", color: n.color || "", pinned: !!n.pinned,
+    due_date: n.due_date || null, repeat: n.due_date ? (n.repeat || "none") : "none", images: n.images || [] });
+  paintNoteWindow();
+  paintPictures();
+  setTimeout(() => {
+    const f = n || opts.title ? $("nwBody") : $("nwTitle");
+    f.focus(); if (f === $("nwBody")) f.setSelectionRange(f.value.length, f.value.length);
+  }, 0);
+}
+function paintNoteWindow() {
+  const e = notes.editing;
+  $("noteWin").className = "theme-win note-win" + (e.color ? " color-" + e.color : "");
+  $("nwPin").classList.toggle("on", !!e.pinned);
+  $("nwShareBtn").classList.toggle("on", !!e.share);
+  $("nwRemindBtn").classList.toggle("on", !!e.due_date);
+  $("nwColors").innerHTML = "";
+  for (const [name, hex] of Object.entries(NOTE_COLORS)) {
+    const d = document.createElement("button");
+    d.type = "button"; d.className = "nw-dot" + ((e.color || "") === name ? " on" : ""); d.title = name || "No color";
+    d.style.background = name ? hex : "transparent"; if (!name) d.style.borderColor = (e.color || "") === "" ? "var(--fg)" : "var(--border)";
+    d.onclick = () => { e.color = name; paintNoteWindow(); queueSave(0); };
+    $("nwColors").appendChild(d);
+  }
+}
+const pad = (x) => String(x).padStart(2, "0");
+function localInput(iso) { const d = new Date(iso); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function isoFromLocal(v) {                         // "2026-12-05T09:00" in this browser's time zone, with its offset
+  const d = new Date(v); if (isNaN(d)) return null;
+  const off = -d.getTimezoneOffset(), sign = off >= 0 ? "+" : "-";
+  return v + ":00" + sign + pad(Math.floor(Math.abs(off) / 60)) + ":" + pad(Math.abs(off) % 60);
+}
+function queueSave(delay) {
+  clearTimeout(notes.timer);
+  $("nwState").textContent = "…";
+  notes.timer = setTimeout(saveNote, delay === undefined ? 600 : delay);
+}
+async function saveNote() {
+  clearTimeout(notes.timer); notes.timer = null;
+  const e = notes.editing;
+  if (!e) return;
+  const fields = { title: $("nwTitle").value, content: $("nwBody").value, color: e.color || "", pinned: !!e.pinned,
+                   due_date: e.due_date || null, repeat: e.due_date ? (e.repeat || "none") : "none", images: e.images || [] };
+  if (!e.id && !fields.title.trim() && !fields.content.replace(/- \[ \] ?/g, "").trim() && !fields.images.length) { $("nwState").textContent = ""; return; }
+  const snapshot = JSON.stringify(fields);
+  if (e.id && snapshot === e.savedAs) { $("nwState").textContent = $("nwState").textContent === "…" ? "saved" : $("nwState").textContent; return; }   // nothing changed
+  if (e.saving) { e.again = true; return; }
+  e.saving = true;
+  try {
+    const saved = e.id ? await api("PUT", "/v1/notes/" + e.id, { ...fields, base_updated_at: e.updated_at, ...(e.overwrite ? { keep_version: true } : {}) })
+                       : await api("POST", "/v1/notes", fields);
+    if (notes.editing === e) {
+      e.id = saved.id; e.updated_at = saved.updated_at; e.versions = saved.versions; e.savedAs = snapshot; e.overwrite = false; $("nwState").textContent = "saved";
+      for (const id of ["nwArchive", "nwDelete", "nwSend", "nwHistoryBtn", "nwShareBtn"]) $(id).hidden = false;
+    }
+    replaceNote(saved);
+  } catch (err) {
+    $("nwState").textContent = "";
+    if (/changed elsewhere/.test(err.message) && notes.editing === e) {
+      // The model, a shared link or another tab changed it meanwhile. What you typed wins (saved on top of theirs);
+      // their change is kept in the note's history, one click away.
+      await loadNotes();
+      const now = notes.list.find((x) => x.id === e.id);
+      if (now) { e.updated_at = now.updated_at; e.again = true; e.overwrite = true; toast("This note was also changed elsewhere: your text is kept, and theirs is in History", "warning"); }
+    } else toast("Not saved: " + err.message, "error");
+  } finally {
+    e.saving = false;
+    if (e.again) { e.again = false; saveNote(); }
+  }
+}
+async function closeNote() {
+  const w = $("noteWrap");
+  if (w.hidden) return;
+  if (notes.timer) await saveNote();
+  w.hidden = true;
+  notes.editing = null;
+}
+$("nwTitle").addEventListener("input", () => queueSave());
+$("nwTitle").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("nwBody").focus(); } });
+$("nwBody").addEventListener("input", () => queueSave());
+// In a checklist, Enter starts the next item (an empty item ends the list).
+$("nwBody").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  const ta = e.target, before = ta.value.slice(0, ta.selectionStart), line = before.slice(before.lastIndexOf("\n") + 1);
+  const m = line.match(/^(\s*)[-*+] \[[ xX]\] ?(.*)$/);
+  if (!m) return;
+  e.preventDefault();
+  if (!m[2].trim()) { ta.setRangeText("", ta.selectionStart - line.length, ta.selectionStart, "end"); }
+  else ta.setRangeText("\n" + m[1] + "- [ ] ", ta.selectionStart, ta.selectionEnd, "end");
+  queueSave();
+});
+$("nwChecklist").onclick = () => {
+  const ta = $("nwBody"), lines = ta.value.split("\n"), all = lines.filter((l) => l.trim()).every((l) => TASK_LINE.test(l));
+  ta.value = lines.map((l) => !l.trim() ? l : all ? l.replace(/^(\s*)[-*+] \[[ xX]\] ?/, "$1") : TASK_LINE.test(l) ? l : l.replace(/^(\s*)(?:[-*+] )?/, "$1- [ ] ")).join("\n") || "- [ ] ";
+  ta.focus(); queueSave(0);
+};
+$("nwRemindBtn").onclick = () => {
+  const e = notes.editing, r = $("nwRemind");
+  if (r.hidden) {
+    r.hidden = false;
+    if (!e.due_date) { const t = new Date(Date.now() + 3600000); t.setMinutes(0, 0, 0); $("nwDue").value = localInput(t.toISOString()); e.due_date = isoFromLocal($("nwDue").value); paintNoteWindow(); queueSave(0); }
+    $("nwDue").focus();
+  } else r.hidden = true;
+};
+$("nwDue").addEventListener("change", (ev) => { notes.editing.due_date = ev.target.value ? isoFromLocal(ev.target.value) : null; paintNoteWindow(); queueSave(0); });
+$("nwRepeat").addEventListener("change", (ev) => { notes.editing.repeat = ev.target.value; queueSave(0); });
+$("nwClearDue").onclick = () => { const e = notes.editing; e.due_date = null; e.repeat = "none"; $("nwDue").value = ""; $("nwRepeat").value = "none"; $("nwRemind").hidden = true; paintNoteWindow(); queueSave(0); };
+$("nwPin").onclick = () => { notes.editing.pinned = !notes.editing.pinned; paintNoteWindow(); queueSave(0); };
+$("nwArchive").onclick = async () => {
+  const e = notes.editing; await saveNote();
+  const n = notes.list.find((x) => x.id === e.id); if (!n) return;
+  await saveNoteFields(n, { archived: !n.archived });
+  toast(n.archived ? "Unarchived" : "Archived", "success"); closeNote();
+};
+$("nwDelete").onclick = async () => {
+  const e = notes.editing;
+  if (!e.id || !confirm("Delete this note? This can't be undone.")) return;
+  clearTimeout(notes.timer); notes.timer = null;
+  try { await api("DELETE", "/v1/notes/" + e.id); } catch (err) { return toast(err.message, "error"); }
+  notes.list = notes.list.filter((x) => x.id !== e.id);
+  $("noteWrap").hidden = true; notes.editing = null;
+  renderNotes(); toast("Note deleted", "success");
+};
+$("nwSend").onclick = async () => { await saveNote(); const n = notes.list.find((x) => x.id === notes.editing.id); if (n) { closeNote(); sendNotesToChat([n]); } };
+$("nwClose").onclick = closeNote;
+// Pictures in a note: added with the button, pasted, or dropped on the window; uploaded, then kept in its images.
+function paintPictures() {
+  const e = notes.editing, box = $("nwPics");
+  box.innerHTML = "";
+  (e.images || []).forEach((name, i) => {
+    const d = document.createElement("div");
+    d.className = "nw-pic";
+    d.innerHTML = '<img alt=""><button class="draw" title="Draw on it">' + icon("pencil") + '</button><button class="rm" title="Remove">×</button>';
+    notePicture(name).then((url) => { d.querySelector("img").src = url; }, () => {});
+    d.onclick = (ev) => {
+      if (ev.target.closest("button")) return;
+      Promise.all(e.images.map(notePicture)).then((urls) => openGallery(null, urls.map((src, k) => ({ src, name: (e.title || "Note") + " · picture " + (k + 1) })))).then(() => { gal.i = i; showPicture(); });
+    };
+    d.querySelector(".rm").onclick = () => { e.images.splice(i, 1); paintPictures(); queueSave(0); };
+    d.querySelector(".draw").onclick = () => openDrawing(name);
+    box.appendChild(d);
+  });
+}
+async function uploadNotePictures(files) {
+  const e = notes.editing;
+  const imgs = [...files].filter((f) => /^image\/(png|jpeg|webp|gif)$/.test(f.type));
+  if (!imgs.length) return;
+  for (const f of imgs) {
+    if (f.size > 10 * 1024 * 1024) { toast(f.name + " is over 10 MB", "warning"); continue; }
+    const data = await new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(f); });
+    try {
+      const { name } = await api("POST", "/v1/notes/files", { data });
+      if (notes.editing !== e) return;
+      if (!e.images.includes(name)) e.images.push(name);
+      paintPictures();
+    } catch (err) { toast(err.message, "error"); }
+  }
+  queueSave(0);
+}
+$("nwPicture").onclick = () => $("nwFile").click();
+$("nwFile").onchange = (ev) => { uploadNotePictures(ev.target.files); ev.target.value = ""; };
+$("nwBody").addEventListener("paste", (ev) => {
+  const files = [...(ev.clipboardData || {}).items || []].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);
+  if (files.length) { ev.preventDefault(); uploadNotePictures(files); }
+});
+$("noteWin").addEventListener("dragover", (ev) => { if ([...ev.dataTransfer.types].includes("Files")) { ev.preventDefault(); $("noteWin").classList.add("drop"); } });
+$("noteWin").addEventListener("dragleave", (ev) => { if (!$("noteWin").contains(ev.relatedTarget)) $("noteWin").classList.remove("drop"); });
+$("noteWin").addEventListener("drop", (ev) => { ev.preventDefault(); $("noteWin").classList.remove("drop"); uploadNotePictures(ev.dataTransfer.files); });
+
+// History: the note's earlier versions (you typing, the model, a shared link); look at one, put it back.
+const SOURCE_LABEL = { you: "you", model: "the model", "shared link": "shared link", restore: "before a restore" };
+async function showHistory() {
+  const e = notes.editing, box = $("nwHistory");
+  if (!box.hidden) { box.hidden = true; $("nwBody").hidden = false; return; }
+  await saveNote();
+  let list;
+  try { list = (await api("GET", "/v1/notes/" + e.id + "/versions")).data; } catch (err) { return toast(err.message, "error"); }
+  box.hidden = false; $("nwBody").hidden = true; $("nwShare").hidden = true;
+  box.innerHTML = '<div class="top"><b>Earlier versions</b><button type="button" data-a="back">Back to the note</button></div>';
+  box.querySelector('[data-a="back"]').onclick = showHistory;
+  if (!list.length) box.insertAdjacentHTML("beforeend", '<div class="np-empty">No earlier versions yet: they come as you change the note.</div>');
+  for (const v of list) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "nw-ver";
+    const cls = v.source === "model" ? " model" : v.source === "shared link" ? " shared" : "";
+    b.innerHTML = '<div class="when"><span></span><span class="src' + cls + '"></span></div><div class="pv"></div>';
+    b.querySelector(".when span").textContent = dueLabel(new Date(v.at * 1000).toISOString());
+    b.querySelector(".src").textContent = SOURCE_LABEL[v.source] || v.source;
+    b.querySelector(".pv").textContent = (v.title ? v.title + " — " : "") + (v.preview || "(empty)") + (v.images ? "  · " + v.images + " picture" + (v.images > 1 ? "s" : "") : "");
+    b.onclick = () => showVersion(v);
+    box.appendChild(b);
+  }
+}
+async function showVersion(v) {
+  const e = notes.editing, box = $("nwHistory");
+  let full;
+  try { full = await api("GET", "/v1/notes/" + e.id + "/versions/" + v.id); } catch (err) { return toast(err.message, "error"); }
+  box.innerHTML = '<div class="top"><b></b><button type="button" data-a="list">All versions</button><button type="button" data-a="restore" class="on">Restore this</button></div>' +
+    '<div class="nw-verview"></div><div class="nw-pics"></div>';
+  box.querySelector("b").textContent = "As it was " + dueLabel(new Date(v.at * 1000).toISOString()).toLowerCase();
+  box.querySelector(".nw-verview").textContent = (full.title ? full.title + "\n\n" : "") + (full.content || "(empty)");
+  for (const name of full.images || []) {
+    const d = document.createElement("div"); d.className = "nw-pic"; d.innerHTML = '<img alt="">';
+    notePicture(name).then((url) => { d.querySelector("img").src = url; }, () => {});
+    box.querySelector(".nw-pics").appendChild(d);
+  }
+  box.querySelector('[data-a="list"]').onclick = () => { box.hidden = true; showHistory(); };
+  box.querySelector('[data-a="restore"]').onclick = async () => {
+    try {
+      const restored = await api("POST", "/v1/notes/" + e.id + "/versions/" + v.id + "/restore", { base_updated_at: e.updated_at });
+      replaceNote(restored); openNote(restored);
+      toast("Restored. The note as it was just before is in its history too.", "success");
+    } catch (err) { toast(err.message, "error"); }
+  };
+}
+$("nwHistoryBtn").onclick = showHistory;
+
+// Share: a link that opens the note without the API key (to view, or to edit), until you turn it off.
+function shareUrl(n) { return location.origin + "/n/" + n.share.token; }
+function paintShare() {
+  const e = notes.editing, box = $("nwShare");
+  if (!e.share) {
+    box.innerHTML = '<div class="row"><b style="flex:1">Share with a link</b><button type="button" data-m="view">Anyone with the link can view</button>' +
+      '<button type="button" data-m="edit">…can edit</button></div><div class="hint">The link opens just this note, without your API key. It works for whoever can reach ' +
+      "this nanocode server (on your network, or through a tunnel if you expose it). You can turn it off anytime.</div>";
+  } else {
+    box.innerHTML = '<div class="row"><input readonly><button type="button" data-a="copy">Copy link</button><button type="button" data-a="open">Open</button></div>' +
+      '<div class="row"><button type="button" data-m="view">View only</button><button type="button" data-m="edit">Can edit</button><span style="flex:1"></span>' +
+      '<button type="button" data-a="off" class="danger">Stop sharing</button></div><div class="hint">Whoever has the link sees this note as it is now' +
+      (e.share.mode === "edit" ? ", and can change its text and tick its checklist (each change is in the history)." : ".") + "</div>";
+    box.querySelector("input").value = shareUrl(e);
+    box.querySelector('[data-m="' + e.share.mode + '"]').classList.add("on");
+    box.querySelector('[data-a="copy"]').onclick = () => navigator.clipboard.writeText(shareUrl(e)).then(() => toast("Link copied", "success"), () => toast("Can't copy here: select the link and copy it", "warning"));
+    box.querySelector('[data-a="open"]').onclick = () => window.open(shareUrl(e), "_blank", "noopener");
+    box.querySelector('[data-a="off"]').onclick = async () => {
+      try { const n = await api("DELETE", "/v1/notes/" + e.id + "/share"); e.share = null; replaceNote(n); paintShare(); paintNoteWindow(); toast("The link doesn't work any more", "success"); }
+      catch (err) { toast(err.message, "error"); }
+    };
+  }
+  for (const b of box.querySelectorAll("[data-m]")) b.onclick = async () => {
+    await saveNote();
+    try { const n = await api("POST", "/v1/notes/" + e.id + "/share", { mode: b.dataset.m }); e.share = n.share; replaceNote(n); paintShare(); paintNoteWindow(); }
+    catch (err) { toast(err.message, "error"); }
+  };
+}
+$("nwShareBtn").onclick = () => {
+  const box = $("nwShare");
+  box.hidden = !box.hidden;
+  if (!box.hidden) { $("nwHistory").hidden = true; $("nwBody").hidden = false; paintShare(); }
+};
+
+// Drawing: a canvas window; saved as a picture of the note (drawing on a picture starts from it, and replaces it).
+const draw = { pen: "#1b1d21", size: 4, eraser: false, steps: [], editing: null, ctx: null };
+const PENS = ["#1b1d21", "#e5534b", "#e8913a", "#e5c07b", "#3fb950", "#2f81f7", "#a371f7", "#ffffff"];
+function paintDrawBar() {
+  const bar = $("drawBar");
+  bar.innerHTML = PENS.map((c) => '<button type="button" class="pen' + (!draw.eraser && draw.pen === c ? " on" : "") + '" data-c="' + c + '" style="background:' + c + '" title="' + c + '"></button>').join("") +
+    [2, 4, 9, 18].map((z) => '<button type="button" class="size' + (draw.size === z ? " on" : "") + '" data-z="' + z + '" title="' + z + ' px"><i style="width:' + Math.min(z, 14) + "px;height:" + Math.min(z, 14) + 'px"></i></button>').join("") +
+    '<button type="button" data-e="1"' + (draw.eraser ? ' class="on"' : "") + ">Eraser</button>";
+  for (const b of bar.querySelectorAll("[data-c]")) b.onclick = () => { draw.pen = b.dataset.c; draw.eraser = false; paintDrawBar(); };
+  for (const b of bar.querySelectorAll("[data-z]")) b.onclick = () => { draw.size = Number(b.dataset.z); paintDrawBar(); };
+  bar.querySelector("[data-e]").onclick = () => { draw.eraser = !draw.eraser; paintDrawBar(); };
+}
+async function openDrawing(fromName) {
+  const cv = $("drawCanvas"), ctx = cv.getContext("2d");
+  draw.ctx = ctx; draw.steps = []; draw.editing = fromName || null;
+  cv.width = 1200; cv.height = 800;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+  if (fromName) {
+    try {
+      const img = new Image(); img.src = await notePicture(fromName); await img.decode();
+      cv.width = Math.min(2400, img.naturalWidth); cv.height = Math.round(img.naturalHeight * cv.width / img.naturalWidth);
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    } catch (err) { toast("Can't open that picture: " + err.message, "error"); }
+  }
+  draw.steps.push(ctx.getImageData(0, 0, cv.width, cv.height));
+  paintDrawBar();
+  const w = $("drawWrap"); w.hidden = false; const st = $("drawWin").style; st.left = st.top = ""; st.translate = "";
+}
+(function () {
+  const cv = $("drawCanvas");
+  let last = null;
+  const at = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+  const line = (a, b, pressure) => {
+    const ctx = draw.ctx;
+    ctx.globalCompositeOperation = "source-over";
+    ctx.strokeStyle = draw.eraser ? "#ffffff" : draw.pen;
+    ctx.lineWidth = (draw.eraser ? draw.size * 3 : draw.size) * (cv.width / cv.getBoundingClientRect().width) * (pressure ? 0.5 + pressure : 1);
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+  };
+  cv.addEventListener("pointerdown", (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); last = at(e); line(last, last, e.pressure && e.pointerType === "pen" ? e.pressure : 0); });
+  cv.addEventListener("pointermove", (e) => { if (!last) return; const p = at(e); line(last, p, e.pressure && e.pointerType === "pen" ? e.pressure : 0); last = p; });
+  const stop = () => { if (!last) return; last = null; draw.steps.push(draw.ctx.getImageData(0, 0, cv.width, cv.height)); if (draw.steps.length > 40) draw.steps.splice(1, 1); };
+  cv.addEventListener("pointerup", stop); cv.addEventListener("pointercancel", stop);
+})();
+$("drawUndo").onclick = () => { if (draw.steps.length > 1) { draw.steps.pop(); draw.ctx.putImageData(draw.steps[draw.steps.length - 1], 0, 0); } };
+$("drawClear").onclick = () => { const cv = $("drawCanvas"); draw.ctx.fillStyle = "#ffffff"; draw.ctx.fillRect(0, 0, cv.width, cv.height); draw.steps.push(draw.ctx.getImageData(0, 0, cv.width, cv.height)); };
+const closeDrawing = () => { $("drawWrap").hidden = true; };
+$("drawCancel").onclick = closeDrawing; $("drawClose").onclick = closeDrawing; $("drawBackdrop").onclick = closeDrawing;
+$("drawSave").onclick = async () => {
+  const e = notes.editing;
+  if (!e) return closeDrawing();
+  try {
+    const { name } = await api("POST", "/v1/notes/files", { data: $("drawCanvas").toDataURL("image/png") });
+    const i = draw.editing ? e.images.indexOf(draw.editing) : -1;
+    if (i >= 0) e.images[i] = name; else if (!e.images.includes(name)) e.images.push(name);
+    closeDrawing(); paintPictures(); queueSave(0);
+    toast("Drawing saved in the note", "success");
+  } catch (err) { toast(err.message, "error"); }
+};
+$("nwDraw").onclick = () => openDrawing(null);
+draggable($("drawWin"), $("drawHead"));
+clickThrough($("noteBackdrop"), closeNote);
+draggable($("noteWin"), $("noteHead"));
+
+// Reminders: checked every 30 s while the page is open. One that's due shows a toast and a notification once, and
+// a dot on Notes until you look; a repeating one moves on to its next time (on the server).
+const firedIds = () => new Set(JSON.parse(store.get("nanocode.notes.fired") || "[]"));
+function checkReminders() {
+  const fired = firedIds(), now = Date.now();
+  let fresh = false;
+  for (const n of notes.list) {
+    if (!n.due_date || n.archived) continue;
+    const key = n.id + "@" + n.due_date, due = new Date(n.due_date).getTime();
+    if (due > now || fired.has(key)) continue;
+    fired.add(key);
+    if (now - due < 6 * 3600000) {                 // not one from days ago (the page was closed then)
+      fresh = true;
+      toast("⏰ " + (n.title || (n.content || "").split("\n")[0].slice(0, 60) || "Reminder"), "warning");
+      notify("nanocode · reminder", n.title || (n.content || "").slice(0, 120));
+    }
+    if (n.repeat && n.repeat !== "none") api("POST", "/v1/notes/" + n.id + "/fired").then(replaceNote).catch(() => {});
+  }
+  store.set("nanocode.notes.fired", JSON.stringify([...fired].slice(-300)));
+  if (fresh && $("notesPane").hidden) for (const b of document.querySelectorAll('[data-panel="notes"]')) b.classList.add("fired");
+  if (fresh && !$("notesPane").hidden) renderNotes();
+}
+function firedSeen() { notes.seen = firedIds(); }
+setInterval(() => { if (state.key && notes.loaded) checkReminders(); }, 30000);
+setInterval(() => { if (state.key && !document.hidden) loadNotes(); }, 120000);
+
+// --- Search: a palette over everything (Ctrl+K); results come as you type, ↑ ↓ Enter open one ---
+let searchTimer = null, searchSeq = 0, searchSel = -1;
+function openSearch(initial) {
+  closeTool(); closeTheme();
+  const wrap = $("searchWrap"), input = $("searchInput");
+  wrap.hidden = false;
+  input.value = initial || "";
+  $("searchResults").innerHTML = "";
+  searchSel = -1;
+  setTimeout(() => input.focus(), 0);
+  if (input.value.trim()) runSearch(input.value.trim());
+}
+function closeSearch() {
+  $("searchWrap").hidden = true;
+  clearTimeout(searchTimer);
+  searchSeq++;                                    // answers still on their way are dropped
+}
+function whenLabel(ts) {
+  const d = new Date((ts || 0) * 1000), diff = Date.now() - d;
+  if (diff < 86400000) return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  if (diff < 604800000) return d.toLocaleDateString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+async function runSearch(q) {
+  const seq = ++searchSeq, box = $("searchResults");
+  let data;
+  try { data = await api("GET", "/v1/search?q=" + encodeURIComponent(q)); }
+  catch (e) { if (seq === searchSeq) box.innerHTML = '<div class="search-empty">' + esc(e.message) + "</div>"; return; }
+  if (seq !== searchSeq) return;                  // a newer search was started meanwhile
+  searchSel = -1;
+  if (!data.data.length) { box.innerHTML = '<div class="search-empty">No chat mentions that</div>'; return; }
+  box.innerHTML = "";
+  for (const r of data.data) {
+    const head = document.createElement("div");
+    head.className = "search-group"; head.textContent = r.title || "untitled";
+    const item = document.createElement("div");
+    item.className = "search-item"; item.setAttribute("role", "option");
+    item.innerHTML = '<span class="snip"></span><span class="when"></span>';
+    item.querySelector(".snip").innerHTML = esc(r.snippet || r.title || "").replace(/\[([^\]]*)\]/g, "<mark>$1</mark>");
+    item.querySelector(".when").textContent = whenLabel(r.updated);
+    item.onclick = () => { closeSearch(); openSession(r.id); document.body.classList.remove("menu"); };
+    box.append(head, item);
+  }
+}
+function selectResult(d) {
+  const items = [...$("searchResults").querySelectorAll(".search-item")];
+  if (!items.length) return;
+  searchSel = Math.max(0, Math.min(items.length - 1, searchSel + d));
+  items.forEach((it, i) => it.classList.toggle("selected", i === searchSel));
+  items[searchSel].scrollIntoView({ block: "nearest" });
+}
+$("searchInput").addEventListener("input", (e) => {
+  const q = e.target.value.trim();
+  clearTimeout(searchTimer);
+  if (!q) { searchSeq++; $("searchResults").innerHTML = ""; return; }
+  searchTimer = setTimeout(() => runSearch(q), 300);
+});
+$("searchInput").addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown") { e.preventDefault(); selectResult(1); }
+  else if (e.key === "ArrowUp") { e.preventDefault(); selectResult(-1); }
+  else if (e.key === "Enter") {
+    e.preventDefault();
+    const items = $("searchResults").querySelectorAll(".search-item");
+    const pick = items[searchSel >= 0 ? searchSel : 0];
+    if (pick) pick.click();
+    else if (e.target.value.trim()) { clearTimeout(searchTimer); runSearch(e.target.value.trim()); }
+  } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+});
+$("searchWrap").addEventListener("mousedown", (e) => { if (e.target === $("searchWrap")) closeSearch(); });
 async function settingsPanel(out) {
   await loadSessions();
   const ws = state.ws || {};
@@ -3932,6 +4943,7 @@ async function followRun(runId, text) {
         runTools[ev.id] = toolEl(ev.name, ev.arguments);
       } else if (ev.event === "tool.completed") {
         if (runTools[ev.id]) toolDone(runTools[ev.id], ev.output, ev.is_error);
+        if (ev.name === "notebook") bookTouched();
         status("thinking…", true);
       } else if (ev.event === "run.completed" || ev.event === "run.failed" || ev.event === "run.cancelled") {
         const u = ev.usage || {};
@@ -3969,6 +4981,8 @@ async function followRun(runId, text) {
       notify("nanocode", "The reply is ready: " + name);
     }
     loadSessions();
+    if (notes.loaded) loadNotes();
+    if (books.loaded || books.open) bookTouched();
     if (reopen && shown()) openSession(reopen, true);
   }
 }
@@ -4018,6 +5032,7 @@ async function connect(key) {
     await loadWorkspace();
     hero();
     await loadSessions();
+    loadNotes();
     const last = store.get("nanocode.session");
     if (last) await openSession(last, true);
     $("input").focus();
@@ -4085,6 +5100,487 @@ $("chatsToggle").onclick = (e) => {
 };
 $("toolsToggle").onclick = () => toggleGroup($("toolsToggle"), $("tools"));
 // --- Gallery: click a picture in the chat; ← → go through all of them ---
+// --- Notebooks: Python notebooks of the project (.nanocode/notebooks/*.ipynb, standard Jupyter files) run on a real
+// Jupyter kernel on this machine. Listed in the Notes pane; one opens in the main area in place of the chat. The
+// model reads, changes and runs them with its notebook tool; an open one shows what it did.
+const nbPath = (name) => "/v1/notebooks/" + encodeURIComponent(name);
+const nbNewId = () => Math.random().toString(16).slice(2, 10);
+function setNotesTab(tab) {
+  books.tab = tab; store.set("nanocode.notes.tab", tab);
+  $("npTabNotes").classList.toggle("on", tab === "notes"); $("npTabBooks").classList.toggle("on", tab === "books");
+  $("npTabNotes").setAttribute("aria-selected", tab === "notes"); $("npTabBooks").setAttribute("aria-selected", tab === "books");
+  for (const id of ["npArchive", "npView"]) $(id).hidden = tab !== "notes";
+  $("notesPane").querySelector(".np-search").hidden = tab !== "notes";
+  if (tab === "books") { notes.select = null; $("npBulk").hidden = true; $("notesPane").classList.remove("archive", "list"); renderBooks(); loadBooks(); }
+  else renderNotes();
+}
+async function loadBooks() {
+  try { books.list = (await api("GET", "/v1/notebooks")).data; books.loaded = true; } catch (e) { return; }
+  if (!$("notesPane").hidden && books.tab === "books") renderBooks();
+}
+function renderBooks() {
+  const body = $("npBody");
+  body.innerHTML = "";
+  const quick = document.createElement("div");
+  quick.className = "np-quick";
+  quick.innerHTML = '<input placeholder="New notebook…" aria-label="New notebook name" maxlength="80"><button title="Make it">' + icon("plus") + "</button>";
+  const input = quick.querySelector("input");
+  const make = async () => {
+    const name = input.value.trim() || "Untitled " + new Date().toLocaleDateString([], { month: "short", day: "numeric" });
+    try { const made = await api("POST", "/v1/notebooks", { name }); input.value = ""; await loadBooks(); openBook(made.name || name); }
+    catch (e) { toast(e.message, "error"); }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); make(); } });
+  quick.querySelector("button").onclick = make;
+  body.appendChild(quick);
+  if (!books.list.length) {
+    body.insertAdjacentHTML("beforeend", '<div class="np-empty">' + (!books.loaded ? "loading…" :
+      "No notebooks yet. Name one above, or ask in the chat: “make a notebook that charts data.csv”.") + "</div>");
+    return;
+  }
+  for (const n of books.list) {
+    const el = document.createElement("div");
+    el.className = "nb-item";
+    el.innerHTML = icon("chart") + '<div class="n"><b></b><span></span></div><span class="kdot ' + esc(n.kernel || "off") + '" title="Kernel: ' + esc(n.kernel || "off") + '"></span>';
+    el.querySelector("b").textContent = n.name;
+    el.querySelector(".n span").textContent = n.cells + " cell" + (n.cells === 1 ? "" : "s") + " · " + ago(n.updated * 1000);
+    el.onclick = () => openBook(n.name);
+    body.appendChild(el);
+  }
+}
+// The open notebook. Cells are edited here and saved a moment later; outputs come from runs (and stay in the file).
+async function openBook(name) {
+  let view;
+  try { view = await api("GET", nbPath(name)); } catch (e) { toast(e.message, "error"); return; }
+  if (books.open && books.open.name !== view.name) await saveBook();
+  closeTool();
+  books.open = view; books.sel = 0; books.editing = null; books.queued.clear(); books.runningId = null;
+  books.known = bookSources(view.cells);
+  $("chat").hidden = true; $("panel").hidden = true; $("composer").hidden = true; $("scrollBtn").classList.remove("show");
+  $("nbView").hidden = false;
+  if (matchMedia("(max-width: 768px)").matches) toggleNotes(false);
+  renderBook();
+}
+function closeBook() {
+  if (!books.open) return;
+  saveBook();
+  books.open = null;
+  $("nbView").hidden = true; $("composer").hidden = false; $("nbCells").innerHTML = "";
+  if (!state.panel) $("chat").hidden = false;
+}
+const bookSources = (cells) => JSON.stringify(cells.map((c) => [c.id, c.cell_type, srcOf(c)]));
+const srcOf = (c) => Array.isArray(c.source) ? c.source.join("") : String(c.source || "");
+function renderBook() {
+  const b = books.open;
+  $("nbName").textContent = b.name;
+  bookKernel(b.kernel);
+  const py = b.python || {};
+  $("nbPython").querySelector("span").textContent = "Python " + (py.version || "?").split(".").slice(0, 2).join(".");
+  $("nbPython").title = "Runs on " + (py.where === "project" ? "the project's Python: " : "nanocode's Python: ") + (py.path || "?") + " · click to choose another";
+  const missing = [];
+  if (!b.jupyter_client) missing.push("<b>jupyter_client</b> in nanocode's Python");
+  if (!py.ipykernel) missing.push("<b>ipykernel</b> in " + esc(py.path || "the notebook's Python"));
+  $("nbSetup").hidden = !missing.length;
+  if (missing.length) {
+    $("nbSetupText").innerHTML = "Notebooks run on Jupyter. Set up installs " + missing.join(" and ") + " with pip (once).";
+    $("nbSetupBtn").disabled = false; $("nbSetupBtn").textContent = "Set up";
+  }
+  const box = $("nbCells");
+  const top = box.scrollTop;
+  box.innerHTML = "";
+  b.cells.forEach((c, i) => { box.appendChild(cellEl(c, i)); box.appendChild(addBar(i + 1, i === b.cells.length - 1)); });
+  box.scrollTop = top;
+}
+function bookKernel(k) {
+  k = k || { state: "off" };
+  if (books.open) books.open.kernel = k;
+  const dot = $("nbDot");
+  dot.className = "kdot " + k.state;
+  dot.title = "Kernel: " + k.state + (k.error ? " · " + k.error : "");
+  $("nbKernel").textContent = { off: "not started", starting: "starting…", idle: "ready", busy: "running", dead: "stopped" }[k.state] || k.state;
+}
+function addBar(at, last) {
+  const bar = document.createElement("div");
+  bar.className = "nb-add" + (last ? " last" : "");
+  bar.innerHTML = '<button data-k="code">+ Code</button><button data-k="markdown">+ Text</button>';
+  for (const btn of bar.querySelectorAll("button")) btn.onclick = () => insertCell(at, btn.dataset.k);
+  return bar;
+}
+function insertCell(at, kind, source) {
+  const c = { id: nbNewId(), cell_type: kind, source: source || "", ...(kind === "code" ? { outputs: [], execution_count: null } : {}) };
+  books.open.cells.splice(at, 0, c);
+  books.sel = at; books.editing = c.id;
+  renderBook(); bookChanged(); focusCell(c.id);
+}
+function focusCell(id) {
+  const el = $("nbCells").querySelector('.nb-cell[data-id="' + CSS.escape(id) + '"]');
+  if (!el) return;
+  const ta = el.querySelector("textarea");
+  if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  el.scrollIntoView({ block: "nearest" });
+}
+function selectCell(i) {
+  books.sel = i;
+  $("nbCells").querySelectorAll(".nb-cell").forEach((el, n) => el.classList.toggle("sel", n === i));
+}
+function cellEl(c, i) {
+  const el = document.createElement("div");
+  const running = books.runningId === c.id, queued = books.queued.has(c.id);
+  el.className = "nb-cell" + (i === books.sel ? " sel" : "") + (running ? " running" : "");
+  el.dataset.id = c.id;
+  const count = c.cell_type === "code" ? "[" + (running || queued ? "*" : c.execution_count ?? " ") + "]" : "";
+  el.innerHTML = '<div class="nb-n"></div><div class="nb-main"></div><div class="nb-out"></div>' +
+    '<div class="nb-tools">' + (c.cell_type === "code" ? '<button class="run" title="Run (Shift+Enter)">' + icon("play") + "</button>" : "") +
+    '<button class="up" title="Move up">' + icon("up") + '</button><button class="dn" title="Move down">' + icon("up") + "</button>" +
+    '<button class="kind" title="' + (c.cell_type === "code" ? "Make it a text cell" : "Make it a code cell") + '">' + (c.cell_type === "code" ? "M↓" : "Py") + "</button>" +
+    '<button class="del" title="Delete the cell">' + icon("trash") + "</button></div>";
+  el.querySelector(".nb-n").textContent = count;
+  const main = el.querySelector(".nb-main");
+  if (c.cell_type === "markdown" && books.editing !== c.id) {
+    const md = document.createElement("div");
+    md.className = "nb-md body" + (srcOf(c).trim() ? "" : " empty");
+    md.innerHTML = srcOf(c).trim() ? markdown(srcOf(c)) : "Empty text cell · double-click to write";
+    md.ondblclick = () => { books.editing = c.id; renderBook(); focusCell(c.id); };
+    main.appendChild(md);
+  } else main.appendChild(codeEditor(c, i));
+  if (c.cell_type === "code") fillOutputs(el.querySelector(".nb-out"), c.outputs || []);
+  el.addEventListener("mousedown", () => { if (books.sel !== i) selectCell(i); });
+  const tools = el.querySelector(".nb-tools");
+  const run = tools.querySelector(".run");
+  if (run) run.onclick = () => runCells([c.id]);
+  tools.querySelector(".up").onclick = () => moveCell(i, -1);
+  tools.querySelector(".dn").onclick = () => moveCell(i, 1);
+  tools.querySelector(".kind").onclick = () => {
+    c.cell_type = c.cell_type === "code" ? "markdown" : "code";
+    if (c.cell_type === "code") Object.assign(c, { outputs: [], execution_count: null }); else { delete c.outputs; delete c.execution_count; }
+    books.editing = c.id; renderBook(); bookChanged(); focusCell(c.id);
+  };
+  tools.querySelector(".del").onclick = () => {
+    books.open.cells.splice(i, 1);
+    if (!books.open.cells.length) books.open.cells.push({ id: nbNewId(), cell_type: "code", source: "", outputs: [], execution_count: null });
+    books.sel = Math.min(i, books.open.cells.length - 1);
+    renderBook(); bookChanged();
+  };
+  return el;
+}
+function codeEditor(c, i) {
+  const box = document.createElement("div");
+  box.className = "nb-code";
+  const lang = c.cell_type === "code" ? "py" : c.cell_type === "markdown" ? "md" : "";
+  box.innerHTML = "<pre></pre><textarea spellcheck=\"false\" autocapitalize=\"off\" autocomplete=\"off\" aria-label=\"Cell " + (i + 1) + "\"></textarea>";
+  const pre = box.querySelector("pre"), ta = box.querySelector("textarea");
+  const paint = () => { pre.innerHTML = (lang === "py" ? highlight(ta.value, "py") : esc(ta.value)) + "\n"; };
+  ta.value = srcOf(c);
+  paint();
+  ta.addEventListener("input", () => { c.source = ta.value; paint(); bookChanged(); });
+  ta.addEventListener("focus", () => selectCell(books.open.cells.indexOf(c)));
+  ta.addEventListener("blur", () => {
+    if (c.cell_type === "markdown" && books.editing === c.id) setTimeout(() => {
+      if (books.editing === c.id && !$("nbCells").contains(document.activeElement)) { books.editing = null; renderBook(); }
+    }, 150);
+  });
+  ta.addEventListener("keydown", (e) => {
+    const at = books.open.cells.indexOf(c);
+    if (e.key === "Tab" && !e.ctrlKey && !e.metaKey) {           // indent with spaces, as Python wants
+      e.preventDefault();
+      const s = ta.selectionStart, end = ta.selectionEnd, v = ta.value;
+      if (s === end && !e.shiftKey) { ta.setRangeText("    ", s, end, "end"); }
+      else {
+        const from = v.lastIndexOf("\n", s - 1) + 1, block = v.slice(from, end);
+        const out = e.shiftKey ? block.replace(/^ {1,4}/gm, "") : block.replace(/^/gm, "    ");
+        ta.setRangeText(out, from, end, "select");
+      }
+      ta.dispatchEvent(new Event("input"));
+      return;
+    }
+    if (e.key === "Escape") { e.preventDefault(); ta.blur(); return; }
+    if (e.key === "Enter" && !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) && c.cell_type === "code" && !e.isComposing) {
+      e.preventDefault();                         // a new line keeps the indent; after a ":" one more (as in Jupyter)
+      const v = ta.value, s = ta.selectionStart, line = v.slice(v.lastIndexOf("\n", s - 1) + 1, s);
+      const indent = line.match(/^\s*/)[0] + (/:\s*(#.*)?$/.test(line) ? "    " : "");
+      ta.setRangeText("\n" + indent, s, ta.selectionEnd, "end");
+      ta.dispatchEvent(new Event("input"));
+      return;
+    }
+    if (e.key !== "Enter" || !(e.shiftKey || e.ctrlKey || e.metaKey || e.altKey)) return;
+    e.preventDefault();
+    const finish = () => {
+      if (c.cell_type === "markdown") { books.editing = null; }
+      if (c.cell_type === "code") runCells([c.id]);
+    };
+    if (e.shiftKey) {                             // run, then on to the next cell (a new one at the end)
+      finish();
+      if (at === books.open.cells.length - 1) { insertCell(at + 1, "code"); return; }
+      books.sel = at + 1; books.editing = books.open.cells[at + 1].cell_type === "markdown" ? null : books.editing;
+      renderBook(); focusCell(books.open.cells[at + 1].id);
+    } else if (e.altKey) { finish(); insertCell(at + 1, "code"); }
+    else { finish(); renderBook(); if (c.cell_type === "code") focusCell(c.id); }
+  });
+  return box;
+}
+function fillOutputs(box, outputs) {
+  box.innerHTML = "";
+  for (const o of outputs) box.appendChild(outputEl(o));
+}
+function outputEl(o) {
+  const t = o.output_type;
+  if (t === "stream") {
+    const pre = document.createElement("pre");
+    if (o.name === "stderr") pre.className = "stderr";
+    pre.innerHTML = ansi((o.text || "").replace(/\n$/, ""));      // its last line break: no empty line under it
+    pre.dataset.stream = o.name;
+    return pre;
+  }
+  if (t === "error") {
+    const pre = document.createElement("pre");
+    pre.className = "err";
+    pre.innerHTML = (o.traceback && o.traceback.length ? ansi(o.traceback.join("\n")) : esc(o.ename + ": " + o.evalue));
+    return pre;
+  }
+  const div = document.createElement("div");
+  if (o.image) {
+    const img = document.createElement("img");
+    img.src = o.image; img.alt = "output of the cell";
+    img.onclick = () => {
+      const all = [...$("nbCells").querySelectorAll(".nb-out img")];
+      openGallery(null, all.map((x) => ({ src: x.src, name: books.open ? books.open.name + " · figure" : "figure" })));
+      gal.i = Math.max(0, all.indexOf(img)); showPicture();
+    };
+    return img;
+  }
+  if (o.svg || o.html) {                          // made safe by the server: no scripts, nothing from the network
+    div.className = "rich body";
+    div.innerHTML = o.svg || o.html;
+    return div;
+  }
+  const pre = document.createElement("pre");
+  pre.innerHTML = o.text != null ? ansi(o.text) : esc(JSON.stringify(o.json, null, 2));
+  return pre;
+}
+function moveCell(i, by) {
+  const cells = books.open.cells, j = i + by;
+  if (j < 0 || j >= cells.length) return;
+  [cells[i], cells[j]] = [cells[j], cells[i]];
+  books.sel = j;
+  renderBook(); bookChanged();
+}
+// Saving: a moment after the last change. The file may have changed meanwhile: a run put its outputs in (then this
+// saves again on top), or the model changed it (then its version is shown, and yours of the last second is lost).
+function bookChanged() {
+  clearTimeout(books.timer);
+  books.timer = setTimeout(saveBook, 700);
+}
+async function saveBook() {
+  clearTimeout(books.timer); books.timer = null;
+  const b = books.open;
+  if (!b) return;
+  if (books.saving) await books.saving;
+  const sources = bookSources(b.cells);
+  if (sources === books.known) return;
+  books.saving = (async () => {
+    const body = () => ({ cells: b.cells.map((c) => ({ id: c.id, cell_type: c.cell_type, source: srcOf(c) })), mtime: b.mtime });
+    try {
+      const saved = await api("PUT", nbPath(b.name), body());
+      b.mtime = saved.mtime; books.known = sources;
+    } catch (e) {
+      if (!/changed elsewhere/.test(e.message)) { toast("Not saved: " + e.message, "error"); return; }
+      const now = await api("GET", nbPath(b.name)).catch(() => null);
+      if (!now) return;
+      if (bookSources(now.cells) === books.known) {          // only outputs changed (a run): save on top of it
+        b.mtime = now.mtime;
+        try { b.mtime = (await api("PUT", nbPath(b.name), body())).mtime; books.known = sources; } catch (e2) { toast("Not saved: " + e2.message, "error"); }
+      } else if (books.open === b) {
+        toast("The notebook was changed elsewhere: showing it as it is now", "warning");
+        Object.assign(b, now); books.known = bookSources(now.cells); renderBook();
+      }
+    }
+  })();
+  await books.saving;
+  books.saving = null;
+}
+// Running: cells by their ids (the server wants indices: taken when the run starts, after saving). One run at a
+// time; more wait their turn, shown [*].
+function runCells(ids) {
+  const b = books.open;
+  if (!b) return;
+  ids = ids.filter((id) => (b.cells.find((c) => c.id === id) || {}).cell_type === "code");
+  if (!ids.length) return;
+  for (const id of ids) books.queued.add(id);
+  markCells();
+  books.chain = books.chain.then(() => runNow(b, ids)).catch((e) => toast(e.message, "error"));
+}
+function markCells() {
+  if (!books.open) return;
+  for (const el of $("nbCells").querySelectorAll(".nb-cell")) {
+    const c = books.open.cells.find((x) => x.id === el.dataset.id);
+    if (!c || c.cell_type !== "code") continue;
+    const running = books.runningId === c.id;
+    el.classList.toggle("running", running);
+    el.querySelector(".nb-n").textContent = "[" + (running || books.queued.has(c.id) ? "*" : c.execution_count ?? " ") + "]";
+  }
+}
+async function runNow(b, ids) {
+  await saveBook();
+  const indices = ids.map((id) => b.cells.findIndex((c) => c.id === id)).filter((i) => i >= 0 && b.cells[i].cell_type === "code");
+  if (!indices.length || books.open !== b) { ids.forEach((id) => books.queued.delete(id)); markCells(); return; }
+  bookKernel({ ...(b.kernel || {}), state: b.kernel && b.kernel.state === "idle" ? "busy" : "starting" });
+  let res;
+  try {
+    res = await fetch(nbPath(b.name) + "/run", { method: "POST", headers: { "Authorization": "Bearer " + state.key, "Content-Type": "application/json" },
+                                              body: JSON.stringify({ cells: indices }) });
+  } catch (e) { ids.forEach((id) => books.queued.delete(id)); markCells(); throw new Error("can't reach nanocode"); }
+  if (!res.ok || !res.body) {
+    ids.forEach((id) => books.queued.delete(id)); markCells();
+    const data = await res.json().catch(() => ({}));
+    bookKernel(b.kernel && b.kernel.state !== "starting" ? { ...b.kernel, state: "idle" } : { state: "off" });
+    throw new Error((data.error && data.error.message) || "can't run it (" + res.status + ")");
+  }
+  const reader = res.body.getReader(), decoder = new TextDecoder();
+  let buffer = "";
+  const cellOf = (ev) => b.cells.find((c) => c.id === ev.id);
+  const outBox = (c) => $("nbCells").querySelector('.nb-cell[data-id="' + CSS.escape(c.id) + '"] .nb-out');
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      let cut;
+      while ((cut = buffer.indexOf("\n\n")) >= 0) {
+        const block = buffer.slice(0, cut); buffer = buffer.slice(cut + 2);
+        const data = block.split("\n").filter((l) => l.startsWith("data: ")).map((l) => l.slice(6)).join("\n");
+        if (!data) continue;
+        let ev;
+        try { ev = JSON.parse(data); } catch (e) { continue; }
+        const c = cellOf(ev);
+        if (ev.event === "run.started") bookKernel({ ...ev.kernel, state: "busy" });
+        else if (ev.event === "cell.started" && c) {
+          books.runningId = c.id; books.queued.delete(c.id); c.outputs = [];
+          const box = outBox(c); if (box) box.innerHTML = "";
+          markCells();
+        } else if (ev.event === "output" && c) {
+          const o = ev.output, last = c.outputs[c.outputs.length - 1], box = outBox(c);
+          if (o.output_type === "stream" && last && last.output_type === "stream" && last.name === o.name) {
+            last.text += o.text;                  // a print after a print: the same block, as in Jupyter
+            const pre = box && box.lastElementChild;
+            if (pre && pre.dataset.stream === o.name) pre.innerHTML = ansi(last.text.replace(/\n$/, ""));
+          } else {
+            c.outputs.push({ ...o });
+            if (box) box.appendChild(outputEl(o));
+          }
+        } else if (ev.event === "cell.done") {
+          if (c) {
+            c.outputs = ev.outputs; c.execution_count = ev.execution_count;
+            if (ev.kernel_error) c.outputs = c.outputs.concat([{ output_type: "error", ename: "Kernel", evalue: ev.kernel_error, traceback: [] }]);
+            const box = outBox(c); if (box) fillOutputs(box, c.outputs);
+          }
+          if (ev.mtime) b.mtime = ev.mtime;
+          books.runningId = null; markCells();
+        } else if (ev.event === "run.completed") {
+          if (ev.mtime) b.mtime = ev.mtime;
+          bookKernel(ev.kernel);
+        }
+      }
+    }
+  } finally {
+    ids.forEach((id) => books.queued.delete(id));
+    books.runningId = null; markCells();
+    if (b.kernel && b.kernel.state === "busy") bookKernel({ ...b.kernel, state: "idle" });
+    if (books.loaded) loadBooks();               // the list: its kernel is running now
+  }
+}
+async function bookAction(what, question) {
+  const b = books.open;
+  if (!b || (question && !confirm(question))) return;
+  try {
+    const view = await api("POST", nbPath(b.name) + "/" + what, {});
+    bookKernel(view.kernel);
+    if (what === "restart") { for (const c of b.cells) if (c.cell_type === "code") c.execution_count = null; markCells(); toast("A fresh kernel: run the cells again", "success"); }
+  } catch (e) { toast(e.message, "error"); }
+}
+// The model changed or ran a notebook (its notebook tool): the list, and the open one if it's that one, show it.
+async function bookTouched() {
+  if (books.loaded) loadBooks();
+  const b = books.open;
+  if (!b || books.timer || books.saving || books.runningId || books.queued.size) return;
+  const now = await api("GET", nbPath(b.name)).catch(() => null);
+  if (!now || books.open !== b) return;
+  if (now.mtime !== b.mtime) { Object.assign(b, now); books.known = bookSources(now.cells); renderBook(); }
+  else bookKernel(now.kernel);
+}
+$("npTabNotes").onclick = () => setNotesTab("notes");
+$("npTabBooks").onclick = () => setNotesTab("books");
+$("nbBack").onclick = () => closeBook();
+$("nbRunAll").onclick = () => runCells(books.open ? books.open.cells.filter((c) => c.cell_type === "code").map((c) => c.id) : []);
+$("nbStop").onclick = () => bookAction("interrupt");
+$("nbRestart").onclick = () => bookAction("restart", "Restart the kernel? Its variables are forgotten.");
+$("nbAddCode").onclick = () => insertCell(books.open.cells.length, "code");
+$("nbAddText").onclick = () => insertCell(books.open.cells.length, "markdown");
+$("nbDelete").onclick = async () => {
+  const b = books.open;
+  if (!b || !confirm("Delete the notebook “" + b.name + "”? This can't be undone.")) return;
+  clearTimeout(books.timer); books.timer = null; books.known = bookSources(b.cells);
+  try { await api("DELETE", nbPath(b.name)); closeBook(); loadBooks(); toast("Deleted " + b.name, "success"); }
+  catch (e) { toast(e.message, "error"); }
+};
+$("nbName").onclick = () => {
+  const b = books.open, btn = $("nbName");
+  if (!b) return;
+  const input = document.createElement("input");
+  input.className = "nb-rename"; input.value = b.name; input.maxLength = 80;
+  btn.replaceWith(input); input.focus(); input.select();
+  let done = false;
+  const finish = async (keep) => {
+    if (done) return; done = true;
+    input.replaceWith(btn);
+    const name = input.value.trim();
+    if (!keep || !name || name === b.name) return;
+    await saveBook();
+    try {
+      const out = await api("POST", nbPath(b.name) + "/rename", { name });
+      b.name = out.name; btn.textContent = out.name; loadBooks();
+    } catch (e) { toast(e.message, "error"); }
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") finish(true); if (e.key === "Escape") finish(false); });
+  input.addEventListener("blur", () => finish(true));
+};
+$("nbSetupBtn").onclick = async () => {
+  const b = books.open, btn = $("nbSetupBtn");
+  if (!b) return;
+  btn.disabled = true; btn.textContent = "Installing…";
+  $("nbSetupText").textContent = "Installing with pip into " + ((b.python || {}).path || "Python") + "… (a minute or two)";
+  try { await api("POST", "/v1/notebooks/setup", { python: (b.python || {}).path }); toast("Jupyter is set up", "success"); openBook(b.name); }
+  catch (e) { toast(e.message, "error"); btn.disabled = false; btn.textContent = "Try again"; $("nbSetupText").textContent = "Setup failed: " + e.message; }
+};
+$("nbPython").onclick = async (e) => {
+  e.stopPropagation();
+  let list;
+  try { list = await api("GET", "/v1/notebooks/pythons"); } catch (err) { toast(err.message, "error"); return; }
+  const current = (books.open && books.open.python || {}).path;
+  const items = [{ head: "Python for this project's notebooks" }].concat(list.data.map((p) => ({
+    label: p.label + " " + (p.version || ""), desc: p.ipykernel ? p.path : "needs setup · " + p.path, on: p.path === current,
+    run: async () => {
+      if (p.path === current) return;
+      if (books.open && books.open.kernel && !["off", "dead"].includes(books.open.kernel.state) &&
+          !confirm("Switch Python? Running kernels stop, and their variables are forgotten.")) return;
+      try { await api("POST", "/v1/notebooks/python", { path: p.own ? "nanocode" : p.path }); if (books.open) openBook(books.open.name); }
+      catch (err) { toast(err.message, "error"); }
+    } })));
+  popMenu(items, 0, 0, { anchor: $("nbPython"), below: true, wide: true, kind: "python" });
+};
+document.addEventListener("keydown", (e) => {              // with no cell being typed in: Jupyter's command keys
+  if (!books.open || $("nbView").hidden || e.target.closest("input, textarea, select, [contenteditable]") || e.ctrlKey || e.metaKey || e.altKey) return;
+  const cells = books.open.cells, i = books.sel;
+  if (!cells[i]) return;
+  if (e.key === "Enter" && e.shiftKey) { e.preventDefault(); runCells([cells[i].id]); if (i < cells.length - 1) selectCell(i + 1); }
+  else if (e.key === "Enter") { e.preventDefault(); books.editing = cells[i].id; renderBook(); focusCell(cells[i].id); }
+  else if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); selectCell(Math.min(i + 1, cells.length - 1)); }
+  else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); selectCell(Math.max(i - 1, 0)); }
+  else if (e.key === "a") { e.preventDefault(); insertCell(i, "code"); }
+  else if (e.key === "b") { e.preventDefault(); insertCell(i + 1, "code"); }
+  else return;
+  const el = $("nbCells").querySelectorAll(".nb-cell")[books.sel];
+  if (el) el.scrollIntoView({ block: "nearest" });
+});
 const gal = { items: [], i: 0 };
 function chatPictures() {
   return [...chat.querySelectorAll(".msg.user .imgs img, .msg.sent img, .msg.ai .body img")].filter((img) => img.src);
@@ -4326,6 +5822,9 @@ document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target)
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {                       // the topmost thing first: a menu, then a window
     if (!$("menuPop").hidden) { closePop(); return; }
+    if (!$("drawWrap").hidden) { closeDrawing(); return; }
+    if (!$("noteWrap").hidden) { closeNote(); return; }
+    if (!$("notesPane").hidden && (!$("toolWrap").hidden || !$("themeWrap").hidden) === false && document.activeElement !== $("input")) { toggleNotes(false); return; }
     closeTheme(); closeTool(); document.body.classList.remove("menu"); $("backdrop").hidden = true;
   }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }

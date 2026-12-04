@@ -379,6 +379,8 @@ class ApiServer:
         query = dict(urllib.parse.parse_qsl(query))
         if path in ("/health", "/v1/health"):
             return await write_json(writer, 200, {"status": "ok", "version": nc.__version__})
+        if path.startswith("/n/"):                # a shared note: its secret link is the key, to that note only
+            return await self.shared_note(method, path.split("/")[2:], body, writer)
         page = web_page(path) if method == "GET" else None
         if page:                                 # the browser chat page (nanokit/web): no data in it, so no key
             content_type, body, extra = page
@@ -502,6 +504,12 @@ class ApiServer:
             else:
                 result = await api_edit_provider(parts[2], data, remove=method == "DELETE")
             return await write_json(writer, 200, result)
+        if parts[:2] == ["v1", "notebooks"]:
+            return await self.notebooks(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
+        if parts[:3] == ["v1", "notes", "files"] and method == "GET" and len(parts) == 4:
+            return await self.send_note_file(parts[3], writer)
+        if parts[:2] == ["v1", "notes"]:
+            return await write_json(writer, 200, await api_notes(method, parts[2:], query, body))
         if method == "POST" and path == "/v1/chat/completions":
             return await self.chat_completions(parse_json(body), headers, writer, reader)
         if method == "POST" and path == "/v1/responses":
@@ -620,6 +628,204 @@ class ApiServer:
                 nc.save_session()
         return {"object": "nanocode.session", "id": session_id, "removed": removed,
                 "messages": len(users) - (len(users) - k if following else 1)}
+
+    async def notebooks(self, method, rest, query, body, writer):
+        """The project's Python notebooks (nanokit/notebooks.py). Reading them needs the key; changing or running them
+        needs a server that allows edits and commands (code runs on this machine, as the bash tool does). A run is an
+        event stream: each output as the kernel produces it, then run.completed."""
+        try:
+            from nanokit import notebooks as nb
+        except ImportError:
+            raise ApiError(404, "notebooks need nanokit/notebooks.py: nanocode update", "not_found") from None
+        data = parse_json(body) if method in ("POST", "PUT") and body else {}
+        try:
+            if rest == ["setup"]:
+                self.need_edits("running notebooks")
+                return await write_json(writer, 200, await nb.setup(data.get("python")))
+            if rest == ["python"] and method == "POST":
+                self.need_edits("choosing the notebooks' Python")
+                chosen = await asyncio.to_thread(nb.choose_python, data.get("path"))
+                for k in list(nb.KERNELS.values()):    # running kernels use the old one: they stop (restarted on next run)
+                    await k.shutdown()
+                nb.KERNELS.clear()
+                return await write_json(writer, 200, {"object": "notebook.python", "python": chosen})
+            if rest == ["pythons"] and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(nb.pythons),
+                                                      "chosen": [str(p) for p in nb.python_for()[:1]],
+                                                      "client": nb.has_jupyter_client()})
+            if not rest:
+                if method == "GET":
+                    found = await asyncio.to_thread(nb.list_all)
+                    for n in found:
+                        n["kernel"] = nb.kernel(n["name"]).info()["state"] if nb.safe_name(n["name"]) in nb.KERNELS else "off"
+                    return await write_json(writer, 200, {"object": "list", "data": found})
+                self.need_edits("making a notebook")
+                return await write_json(writer, 200, await asyncio.to_thread(nb.create, data.get("name"), data.get("source")))
+            name, what = rest[0], rest[1:]
+            if what == ["run"]:
+                self.need_edits("running a notebook")
+                return await self.notebook_run(name, data.get("cells"), writer)
+            if what == ["interrupt"] and method == "POST":
+                self.need_edits("interrupting a notebook")
+                await nb.kernel(name).interrupt()
+            elif what == ["restart"] and method == "POST":
+                self.need_edits("restarting a notebook's kernel")
+                await nb.kernel(name).restart()
+            elif what == ["shutdown"] and method == "POST":
+                self.need_edits("stopping a notebook's kernel")
+                k = nb.KERNELS.pop(nb.safe_name(name), None)
+                if k:
+                    await k.shutdown()
+            elif not what and method == "GET":
+                return await write_json(writer, 200, await asyncio.to_thread(self.notebook_view, name))
+            elif not what and method == "DELETE":
+                self.need_edits("deleting a notebook")
+                k = nb.KERNELS.pop(nb.safe_name(name), None)
+                if k:
+                    await k.shutdown()
+                await asyncio.to_thread(nb.delete, name)
+            elif not what and method == "PUT" and "cells" in data:
+                self.need_edits("saving a notebook")
+                cells = data["cells"]
+                if not isinstance(cells, list):
+                    raise nb.NotebookError("send {\"cells\": [...]}")
+                current = await asyncio.to_thread(nb.load, name)
+                fresh = []
+                for c in cells[:500]:
+                    if not isinstance(c, dict) or (c.get("cell_type") not in nb.CELL_TYPES):
+                        raise nb.NotebookError("each cell is {cell_type: code|markdown|raw, source, id}")
+                    src = c.get("source")
+                    src = "".join(src) if isinstance(src, list) else str(src or "")
+                    if len(src) > nb.MAX_SOURCE:
+                        raise nb.NotebookError("a cell is too long")
+                    kind = c["cell_type"]
+                    same = next((x for x in current["cells"] if x["id"] == c.get("id")), None)
+                    cell = nb.new_cell(kind, src)
+                    if isinstance(c.get("id"), str) and re.fullmatch(r"[\w-]{1,64}", c["id"]) and \
+                            not any(x["id"] == c["id"] for x in fresh):
+                        cell["id"] = c["id"]                # the page's id: its outputs come back to the same cell
+                    if same and same["cell_type"] == kind == "code":
+                        cell.update(outputs=same.get("outputs") or [], execution_count=same.get("execution_count"))
+                    cell["source"] = nb.lines_of(src)
+                    fresh.append(cell)
+                current["cells"] = fresh
+                await asyncio.to_thread(nb.save, name, current, data.get("mtime"))
+            elif what == ["rename"] and method == "POST":
+                self.need_edits("renaming a notebook")
+                new = await asyncio.to_thread(nb.rename, name, data.get("name"))
+                k = nb.KERNELS.pop(nb.safe_name(name), None)
+                if k:
+                    nb.KERNELS[nb.safe_name(new)] = k
+                return await write_json(writer, 200, {"object": "notebook", "name": new[:-6]})
+            else:
+                raise ApiError(404, f"{method} /v1/notebooks/{'/'.join(rest)} isn't an endpoint", "not_found")
+            return await write_json(writer, 200, await asyncio.to_thread(self.notebook_view, name))
+        except nb.Conflict:
+            raise ApiError(409, "it exists already, or was changed elsewhere: it's shown as it is now", "conflict") from None
+        except nb.NotebookError as e:
+            raise ApiError(400, str(e)) from None
+
+    def need_edits(self, what):
+        if not nc.st.auto_approve:
+            raise ApiError(400, f"{what} runs code or changes files, and this API is read-only "
+                                '(set "api": {"permissions": "auto"} to allow it, or start with nanocode serve --yes)')
+
+    async def notebook_run(self, name, cells, writer):
+        """POST /v1/notebooks/{name}/run: runs the cells (their indices, else every code cell), streaming each output."""
+        from nanokit import notebooks as nb
+        view = await asyncio.to_thread(self.notebook_view, name)
+        wanted = [i for i, c in enumerate(view["cells"]) if c["cell_type"] == "code"]    # no cells named: all of them
+        if isinstance(cells, list):
+            wanted = [i for i in cells if isinstance(i, int) and 0 <= i < len(view["cells"]) and view["cells"][i]["cell_type"] == "code"]
+            if len(wanted) != len(cells):
+                raise ApiError(400, "cells are the indices of code cells")
+        await start_sse(writer)
+        k = nb.kernel(name)
+        await write_sse(writer, {"event": "run.started", "kernel": k.info(), "cells": wanted}, "run.started")
+        for i in wanted:
+            run, _ = await nb.run_cell(name, i)
+            await write_sse(writer, {"event": "cell.started", "index": i, "id": run.cell_id}, "cell.started")
+            outs = []
+            while True:                                  # each output as the kernel produces it (a long cell's prints)
+                item = await run.queue.get()
+                if item is None:
+                    break
+                nb.add_output(outs, item)
+                await write_sse(writer, {"event": "output", "index": i, "id": run.cell_id, "output": item}, "output")
+            await run.done.wait()
+            await asyncio.to_thread(nb.persist_outputs, name, i, run)
+            await write_sse(writer, {"event": "cell.done", "index": i, "id": run.cell_id, "execution_count": run.count, "outputs": outs,
+                                     "mtime": nb.file_time(nb.path_of(name)),
+                                     **({"kernel_error": run.error} if run.error and not any(o.get("output_type") == "error" for o in outs) else {})},
+                             "cell.done")
+            if run.error:
+                break                                    # as in Jupyter: the cells after an error don't run
+        await write_sse(writer, {"event": "run.completed", "kernel": k.info(), "mtime": nb.file_time(nb.path_of(name))}, "run.completed")
+
+    def notebook_view(self, name):
+        """A notebook for the page: its cells, when its file was last saved, the Python it runs on, its kernel."""
+        from nanokit import notebooks as nb
+        nbd = nb.load(name)
+        for c in nbd["cells"]:
+            if c["cell_type"] == "code":
+                c["outputs"] = nb.page_outputs(c["outputs"])   # the file keeps nbformat; the page gets what it shows
+        python, origin = nb.python_for()
+        ready, version = nb.probe(python, timeout=8)
+        k = nb.KERNELS.get(nb.safe_name(name))
+        return {"object": "notebook", "name": nb.safe_name(name)[:-6], "cells": nbd["cells"], "mtime": nb.file_time(nb.path_of(name)),
+                "python": {"path": str(python), "where": origin, "ipykernel": ready, "version": version},
+                "jupyter_client": nb.has_jupyter_client(), "kernel": k.info() if k else {"state": "off", "error": None, "active": None}}
+
+    async def send_note_file(self, name, writer, only=None):
+        """A note's picture (or drawing); `only`: the names a shared link may show."""
+        from nanokit import notes
+        path = notes.file_path(name)
+        if path is None or (only is not None and name not in only):
+            raise ApiError(404, "no such picture", "not_found")
+        data = await asyncio.to_thread(path.read_bytes)
+        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        writer.write(http_head(200, mime, {"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+                               len(data)) + data)
+        await writer.drain()
+
+    async def shared_note(self, method, rest, body, writer):
+        """What a shared link opens, without the API key: the page, the note, its pictures; with an "edit" link,
+        saving changes and ticking items too. Nothing else is reachable this way."""
+        try:
+            from nanokit import notes
+            from nanokit.web import CSP
+        except ImportError:
+            raise ApiError(404, "no shared notes here", "not_found") from None
+        token = rest[0] if rest else ""
+        note = await asyncio.to_thread(notes.by_token, token)
+        if method == "GET" and len(rest) == 1:
+            page = notes.SHARE_PAGE.encode()
+            writer.write(http_head(200 if note else 404, "text/html; charset=utf-8",
+                                   {"Content-Security-Policy": CSP, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                    "X-Content-Type-Options": "nosniff"}, len(page)) + page)
+            return await writer.drain()
+        if note is None:
+            raise ApiError(404, "this link doesn't work any more", "not_found")
+        if method == "GET" and rest[1:] == ["data"]:
+            return await write_json(writer, 200, notes.shared_view(note))
+        if method == "GET" and len(rest) == 3 and rest[1] == "files":
+            return await self.send_note_file(rest[2], writer, only=note.get("images") or [])
+        if (note.get("share") or {}).get("mode") != "edit":
+            raise ApiError(403, "this link is to view the note only", "permission_error")
+        data = parse_json(body)
+        try:
+            if method == "PUT" and len(rest) == 1:
+                fields = {k: data[k] for k in ("title", "content") if k in data}
+                changed = await asyncio.to_thread(notes.update, note["id"], fields, data.get("base_updated_at"), "shared link")
+            elif method == "POST" and rest[1:] == ["toggle"] and isinstance(data.get("index"), int):
+                changed = await asyncio.to_thread(notes.toggle, note["id"], data["index"], data.get("done"))
+            else:
+                raise ApiError(404, "not an endpoint of a shared note", "not_found")
+        except notes.Conflict:
+            raise ApiError(409, "the note was changed meanwhile", "conflict") from None
+        except notes.NoteError as e:
+            raise ApiError(400, str(e)) from None
+        return await write_json(writer, 200, notes.shared_view(changed))
 
     async def rename(self, session_id, title):
         """A chat's new title: in its file, and in its tab if it's open (so the tab's next save keeps it)."""
@@ -1087,6 +1293,64 @@ def api_context(session_id, tab=None):
             "can_compact": asked >= 2, "can_change": bool(nc.st.auto_approve)}
 
 
+async def api_notes(method, rest, query, body):
+    """Your notes (nanokit/notes.py): list, add, change, delete a note, tick a checklist item, and move a
+    repeating reminder on once it went off. A change made on an older copy than the saved one is refused with 409
+    and the note as it is now (another tab or the model changed it)."""
+    try:
+        from nanokit import notes
+    except ImportError:
+        raise ApiError(404, "notes need nanokit/notes.py: nanocode update", "not_found") from None
+
+    def run():
+        if method == "GET" and not rest:
+            archived = {"1": True, "true": True, "0": False, "false": False}.get(query.get("archived", ""), None)
+            return {"object": "list", "data": [notes.public(n) for n in notes.all_notes(archived)]}
+        if method == "POST" and not rest:
+            return notes.public(notes.create(parse_json(body)))
+        if method == "POST" and rest == ["files"]:              # a picture or a drawing: {"data": data: URL or base64}
+            data = str(parse_json(body).get("data") or "")
+            try:
+                raw = base64.b64decode(data.partition(",")[2] if data.startswith("data:") else data, validate=False)
+            except (binascii.Error, ValueError):
+                raise notes.NoteError("the picture isn't valid base64") from None
+            return {"object": "note.file", "name": notes.store_file(raw)}
+        if len(rest) == 2 and method == "GET" and rest[1] == "versions":
+            return {"object": "list", "data": notes.versions(rest[0])}
+        if len(rest) == 3 and method == "GET" and rest[1] == "versions":
+            return notes.version(rest[0], rest[2])
+        if len(rest) == 4 and method == "POST" and rest[1] == "versions" and rest[3] == "restore":
+            return notes.public(notes.restore(rest[0], rest[2], parse_json(body).get("base_updated_at")))
+        if len(rest) == 2 and rest[1] == "share" and method in ("POST", "DELETE"):
+            note = notes.share(rest[0], parse_json(body).get("mode") or "view") if method == "POST" else notes.unshare(rest[0])
+            return notes.public(note)
+        if len(rest) == 1 and method == "GET":
+            return notes.public(notes.find(notes.load(), rest[0]))
+        if len(rest) == 1 and method == "PUT":
+            data = parse_json(body)
+            return notes.public(notes.update(rest[0], {k: v for k, v in data.items() if k not in ("share", "keep_version")},
+                                             data.get("base_updated_at"), keep_version=data.get("keep_version") is True))
+        if len(rest) == 1 and method == "DELETE":
+            return {"object": "note.deleted", "id": notes.delete(rest[0])["id"]}
+        if len(rest) == 2 and method == "POST" and rest[1] == "toggle":
+            data = parse_json(body)
+            if not isinstance(data.get("index"), int) or isinstance(data.get("index"), bool):
+                raise notes.NoteError('send {"index": <the item\'s number>, "done": true|false}')
+            done = data.get("done") if isinstance(data.get("done"), bool) else None
+            return notes.public(notes.toggle(rest[0], data["index"], done))
+        if len(rest) == 2 and method == "POST" and rest[1] == "fired":
+            return notes.public(notes.reminder_fired(rest[0]))
+        raise ApiError(404, f"{method} /v1/notes/{'/'.join(rest)} isn't an endpoint", "not_found")
+    try:
+        return await asyncio.to_thread(run)
+    except notes.Conflict as e:
+        raise ApiError(409, f"the note {e.note.get('title') or ''!r} was changed elsewhere (another tab, or the model): "
+                            "it's shown as it is now", "conflict") from None
+    except notes.NoteError as e:
+        status = 404 if str(e).startswith("no note") else 400
+        raise ApiError(status, str(e), "not_found" if status == 404 else "invalid_request_error") from None
+
+
 def user_turns_saved(session_id):
     """How many messages from the user a chat has saved (0 for a new one)."""
     try:
@@ -1485,6 +1749,9 @@ async def serve(module, host=None, port=None, yes=False):
         if nc.st.rea:
             await nc.st.rea.close()
         await nc.close_mcp()
+        with contextlib.suppress(Exception):
+            from nanokit import notebooks
+            await notebooks.shutdown_all()
         if nc.st.client:
             await nc.st.client.disconnect()
     return 0
