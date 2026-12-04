@@ -670,9 +670,11 @@ class ApiServer:
                 await nb.kernel(name).interrupt()
             elif what == ["restart"] and method == "POST":
                 self.need_edits("restarting a notebook's kernel")
+                nb.stopped_note(name)
                 await nb.kernel(name).restart()
             elif what == ["shutdown"] and method == "POST":
                 self.need_edits("stopping a notebook's kernel")
+                nb.stopped_note(name)                       # you stopped it: nothing to tell later
                 k = nb.KERNELS.pop(nb.safe_name(name), None)
                 if k:
                     await k.shutdown()
@@ -741,7 +743,8 @@ class ApiServer:
                 raise ApiError(400, "cells are the indices of code cells")
         await start_sse(writer)
         k = nb.kernel(name)
-        await write_sse(writer, {"event": "run.started", "kernel": k.info(), "cells": wanted}, "run.started")
+        note = nb.stopped_note(name)                     # a fresh kernel after an idle shutdown: the page says so
+        await write_sse(writer, {"event": "run.started", "kernel": k.info(), "cells": wanted, **({"note": note} if note else {})}, "run.started")
         for i in wanted:
             run, _ = await nb.run_cell(name, i)
             await write_sse(writer, {"event": "cell.started", "index": i, "id": run.cell_id}, "cell.started")

@@ -127,8 +127,7 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 }
 .nav:hover, .nav:focus-visible { background: color-mix(in srgb, var(--red) 8%, transparent); border: 0; }
 .nav.top { padding: 8px; }
-.nav .i { width: 15px; height: 15px; color: var(--red); stroke-width: 2; transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
-.nav:hover .i { transform: rotate(90deg); }
+.nav .i { width: 15px; height: 15px; color: var(--red); stroke-width: 2; }
 .nav .grow { flex: 1; min-width: 0; font-size: .6094rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Section headers (Chats, Tools) and tool rows: Odysseus's sizes (a 29px header with 10px text and a 13px icon;
    tool rows 8px tall padding with 14px icons). */
@@ -138,13 +137,13 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .nav.sec .chev, .nav.sec .act { width: 13px; height: 13px; }
 #tools .nav { padding: 8px; }
 #tools .nav .i { width: 14px; height: 14px; color: var(--fg); opacity: .5; transition: opacity .15s; }
-#tools .nav:hover .i, #tools .nav.active .i { opacity: .85; transform: none; }
+#tools .nav:hover .i, #tools .nav.active .i { opacity: .85; }
 .nav .tail { color: var(--faint); font-size: .6875rem; }
 .nav .chev, .nav .act { width: 16px; height: 16px; opacity: .45; transition: transform .2s ease, opacity .15s; }
 .nav.open .chev { display: none; }
 .nav .act { display: none; }
 .nav.open:hover .act { display: block; opacity: .7; }
-.nav .act:hover { color: var(--red); opacity: 1; transform: none; }
+.nav .act:hover { color: var(--red); opacity: 1; }
 .group { display: flex; flex-direction: column; flex: none; }
 /* Opening a section: its rows spring in one after another; closing: they peel off from the bottom up (Odysseus's
    "domino"). The classes are on for the length of the animation (toggleGroup). */
@@ -219,27 +218,35 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .group.just-collapsing > :nth-last-child(28) { animation-delay: 0.675s; }
 .group.just-collapsing > :nth-last-child(29) { animation-delay: 0.700s; }
 .group.just-collapsing > :nth-last-child(30) { animation-delay: 0.725s; }
-.day {
-  font-size: 9px; letter-spacing: .03em; text-transform: uppercase; color: color-mix(in srgb, var(--fg) 45%, transparent);
-  padding: 10px 8px 4px; margin: 0 0 2px; border-bottom: 1px solid color-mix(in srgb, var(--fg) 7%, transparent); white-space: nowrap;
-  overflow: hidden; text-overflow: ellipsis;
-}
-.session {
-  position: relative; display: flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 4px; margin: 1px 0;
-  cursor: pointer; transition: background .08s; font-size: .8125rem; line-height: 1.3; min-height: 24px;
-}
+/* The chat list, as in Odysseus: day headings with a rule after them (a click hides that day), and rows of a
+   provider logo, the kind of chat (>_ : nanocode's are agent chats) and "title · model". */
+#sessions { max-height: min(42vh, 420px); overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+#sessions[hidden] { display: none; }
+.day { display: flex; align-items: center; gap: 7px; padding: 8px 8px 4px 10px; color: color-mix(in srgb, var(--fg) 58%, transparent);
+  font-size: 10px; font-weight: 700; letter-spacing: 0; line-height: 1.2; text-transform: uppercase; user-select: none; cursor: pointer; white-space: nowrap; }
+.day::after { content: ""; flex: 1 1 auto; height: 1px; background: color-mix(in srgb, var(--border) 72%, transparent); }
+.day.collapsed { color: color-mix(in srgb, var(--fg) 36%, transparent); }
+.day.collapsed::after { opacity: .45; }
+.day:focus-visible { outline: 1px solid color-mix(in srgb, var(--red) 45%, transparent); outline-offset: 2px; border-radius: 5px; }
+.session { position: relative; display: flex; align-items: center; gap: 6px; padding: 3px 8px; margin: 0; border-radius: 4px; border: none;
+  line-height: 1.3; font-size: 13px; background: transparent; transition: background .08s; cursor: pointer; touch-action: pan-y; min-height: 24px; box-sizing: border-box; }
 .session:hover { background: color-mix(in srgb, var(--red) 8%, transparent); }
 .session.active { background: color-mix(in srgb, var(--red) 10%, transparent); }
-.session:focus-visible { outline: none; background: color-mix(in srgb, var(--red) 12%, transparent); }
-.session .logo { width: 13px; height: 13px; flex: none; opacity: .45; color: var(--fg); display: inline-flex; }
-.session .logo .robot { width: 13px; height: 13px; }
-.session.active .logo { opacity: .85; color: var(--red); filter: drop-shadow(0 0 3px color-mix(in srgb, var(--red) 55%, transparent)); }
-.session.running .logo { opacity: 1; color: var(--red); animation: chat-running 1.1s ease-in-out infinite; }
-@keyframes chat-running { 50% { opacity: .3; } }
-.session .t { flex: 0 1 auto; min-width: 0; font-size: .6094rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.session .m { flex: 0 1 auto; min-width: 0; max-width: 42%; font-size: 9px; color: color-mix(in srgb, var(--fg) 45%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session:focus { outline: none; }
+.session:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--red); }
+.session .star { width: 10px; height: 10px; flex-shrink: 0; position: relative; border-radius: 50%; border: 1.5px solid color-mix(in srgb, var(--fg) 22%, transparent); }
+.session .star.logo { border: 0; border-radius: 0; width: 12px; height: 12px; display: inline-flex; color: var(--fg); opacity: .4; }
+.session .star.logo svg { width: 12px; height: 12px; }
+.session.running .star.logo { opacity: 1; }
+.session.running .star:not(.logo) { border-color: var(--red); }
+.session .kind { flex-shrink: 0; opacity: .35; display: inline-flex; align-items: center; color: var(--fg); }
+.session .kind svg { width: 12px; height: 12px; }
+.session .t { flex: 1; min-width: 0; color: var(--fg); font-size: 9.75px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.show-more { display: block; width: 100%; background: none; border: none; color: var(--fg); opacity: .4; font-size: .8em; padding: 6px 8px; cursor: pointer;
+  text-align: center; transition: opacity .15s; min-height: 0; height: auto; }
+.show-more:hover { opacity: .8; background: none; border: none; }
 .session .more {
-  flex: none; width: 0; min-width: 0; height: 24px; padding: 0; border: 0; background: none; color: var(--fg); border-radius: 4px; opacity: 0; overflow: hidden;
+  flex: none; width: 0; min-width: 0; height: 18px; min-height: 0; padding: 0; border: 0; background: none; color: var(--fg); border-radius: 4px; opacity: 0; overflow: hidden;
   display: inline-flex; align-items: center; justify-content: center; transition: opacity .15s, width .15s, padding .15s;
 }
 .session .more .i { width: 13px; height: 13px; }
@@ -284,8 +291,6 @@ body.side-closed #rail { margin-right: 0; opacity: 1; visibility: visible; point
 .rail-btn .i { width: 16px; height: 16px; stroke-width: 2; }
 .rail-btn:hover, .rail-btn:focus-visible { opacity: 1; background: color-mix(in srgb, var(--red) 12%, transparent); border: 0; }
 .rail-btn.active { opacity: 1; background: color-mix(in srgb, var(--red) 15%, transparent); }
-.rail-btn.new .i { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
-.rail-btn.new:hover .i { transform: rotate(90deg); }
 .rail-sep { width: 20px; height: 1px; flex: none; background: var(--border); margin: 4px auto; }
 .rail-fill { flex: 1; }
 
@@ -689,7 +694,7 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
 .nb-add button { height: 22px; padding: 0 10px; font-size: 11px; border-radius: 11px; }
 @media (max-width: 768px) { .nb-cell { grid-template-columns: 30px 1fr; } .nb-add { margin-left: 38px; opacity: 1; } }
 @container (max-width: 780px) { .nb-bar .nb-py { display: none; } }          /* narrow: the dot says it (its tooltip) */
-@container (max-width: 560px) { #nbAddCode, #nbAddText { display: none; } }   /* the + Code / + Text between cells do it */
+@container (max-width: 680px) { #nbAddCode, #nbAddText { display: none; } .nb-add.last { opacity: 1; } }   /* the + Code / + Text under the cells do it */
 /* ── Search: Odysseus's Ctrl+K palette ── */
 .search-overlay {
   position: fixed; inset: 0; z-index: 1062; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-start; justify-content: center;
@@ -980,15 +985,7 @@ main.welcome #composer { margin-bottom: 30vh; }
 }
 #send { background: var(--send-btn-bg, var(--red)); color: #fff; border: 0; }
 #send:hover { background: var(--send-btn-hover, color-mix(in srgb, var(--red) 80%, white)); color: #fff; border: 0; }
-#send .i { width: 16px; height: 16px; stroke-width: 2.5; transition: transform .25s cubic-bezier(.34, 1.56, .64, 1); }
-#send .i-up { display: block; } #send .i-plus { display: none; }
-#send.newchat { background: color-mix(in srgb, var(--send-btn-bg, var(--red)) 30%, var(--panel)); color: var(--fg); border: 1px solid var(--border); }
-#send.newchat .i-up { display: none; } #send.newchat .i-plus { display: block; }
-#send.newchat:hover { background: color-mix(in srgb, var(--send-btn-hover, var(--send-btn-bg, var(--red))) 85%, var(--panel)); color: #fff; width: 68px; padding: 0 10px 0 8px; border-color: transparent; }
-#send.newchat:hover .i-plus { transform: rotate(90deg); }
-#send .lbl { width: 0; max-width: 0; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 500; letter-spacing: .3px; opacity: 0; transition: max-width .35s cubic-bezier(.34, 1.2, .64, 1), width .35s, opacity .25s, margin-left .25s; }
-#send.newchat:hover .lbl { width: auto; max-width: 50px; opacity: 1; margin-left: 4px; }
-#send.spin .i-up { animation: btn-spin-in .3s cubic-bezier(.34, 1.56, .64, 1); }
+#send .i { width: 16px; height: 16px; stroke-width: 2.5; }
 #send.launch { pointer-events: none; }
 #send.launch .i-up { animation: btn-launch .3s cubic-bezier(.6, 0, .4, 1) forwards; }
 #send.pending { opacity: .55; pointer-events: none; animation: send-pending-pulse .9s ease-in-out infinite; }
@@ -1300,12 +1297,9 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
 @keyframes synapse-capped-short { 0% { top: 14px; opacity: 0; } 5% { opacity: .5; } 70% { opacity: .35; top: calc(100% - 20px); } 100% { opacity: 0; top: calc(100% - 20px); } }
 @keyframes stream-complete-pulse { 0%, 100% { box-shadow: none; } 50% { box-shadow: inset 0 0 0 1.5px var(--red); } }
 @keyframes send-pending-pulse { 0%, 100% { opacity: .55; } 50% { opacity: .85; } }
-@keyframes btn-spin-out { from { transform: rotate(0) scale(1); opacity: 1; } to { transform: rotate(90deg) scale(0); opacity: 0; } }
-@keyframes btn-spin-in { from { transform: rotate(-180deg) scale(0); opacity: 0; } to { transform: rotate(0) scale(1); opacity: 1; } }
 @keyframes btn-launch { 0% { transform: translateY(0) scale(1); opacity: 1; } 70% { transform: translateY(-30px) scale(.95); opacity: 1; } 100% { transform: translateY(-58px) scale(.55); opacity: 0; } }
 @keyframes btn-land { from { transform: translateY(10px) scale(.3); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
 @keyframes siren-icon { 0%, 100% { transform: scale(1); } 50% { transform: scale(.8); } }
-@keyframes quarter-turn { 0%, 15% { transform: rotate(0); } 25%, 40% { transform: rotate(90deg); } 50%, 65% { transform: rotate(180deg); } 75%, 90% { transform: rotate(270deg); } 100% { transform: rotate(360deg); } }
 @keyframes code-copy-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
 @keyframes toastCheckPop { 0% { opacity: 0; transform: scale(.65); } 65% { opacity: 1; transform: scale(1.16); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2139,6 +2133,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></symbol>
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
   <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M3 7h4M3 12h4M3 17h4M12.5 8h4M12.5 12h4"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
@@ -2204,6 +2199,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
       <button id="nbRunAll" title="Run every code cell"><svg class="i"><use href="#i-play"/></svg>Run all</button>
       <button id="nbStop" class="ico" title="Stop the cell that's running (interrupt)" aria-label="Stop"><svg class="i"><use href="#i-stop"/></svg></button>
       <button id="nbRestart" class="ico" title="Restart the kernel: its variables are forgotten" aria-label="Restart"><svg class="i"><use href="#i-reset"/></svg></button>
+      <button id="nbShutdown" class="ico" title="Shut down the kernel (its memory back; it starts again when you run a cell). Unused ones shut down on their own after a while" aria-label="Shut down the kernel"><svg class="i"><use href="#i-power"/></svg></button>
       <button id="nbAddCode" title="Add a code cell"><svg class="i"><use href="#i-plus"/></svg>Code</button>
       <button id="nbAddText" title="Add a text (Markdown) cell"><svg class="i"><use href="#i-plus"/></svg>Text</button>
       <button id="nbDelete" class="danger ico" title="Delete this notebook" aria-label="Delete this notebook"><svg class="i"><use href="#i-trash"/></svg></button></div>
@@ -2230,7 +2226,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
         <span class="r">
           <span class="seg" id="mode"><button data-mode="build" class="on" title="The model edits files and runs commands">Build</button><button data-mode="plan" title="The model only reads and plans">Plan</button></span>
           <button id="stop" hidden title="Stop (Esc)"><svg class="i"><use href="#i-stop"/></svg></button>
-          <button id="send" class="newchat" title="Send (Enter)"><svg class="i i-up"><use href="#i-up"/></svg><svg class="i i-plus"><use href="#i-plus"/></svg><span class="lbl">+ New</span></button>
+          <button id="send" title="Send (Enter)"><svg class="i i-up"><use href="#i-up"/></svg></button>
         </span>
       </div>
     </div>
@@ -3119,33 +3115,126 @@ function favicon() {
 }
 
 // --- Sessions ---
+const PROVIDER_LOGOS = [
+  [/ollama|:11434/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c-3.1 0-5.65 2.43-5.86 5.48A6.62 6.62 0 0 0 3 13.62C3 18 6.8 21.5 12 21.5s9-3.5 9-7.88a6.62 6.62 0 0 0-3.14-5.64C17.65 4.93 15.1 2.5 12 2.5Zm-2.7 8.25a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Zm5.4 0a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3Zm-5.15 5.15c.75.7 1.55 1.04 2.45 1.04s1.7-.34 2.45-1.04c.26-.24.66-.23.9.03.24.26.23.66-.03.9-.98.91-2.08 1.37-3.32 1.37s-2.34-.46-3.32-1.37a.64.64 0 0 1-.03-.9.64.64 0 0 1 .9-.03Z"/></svg>'],
+
+  [/openai|gpt-|^o[13]-|chatgpt|dall-e/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.282 9.821a5.985 5.985 0 0 0-.516-4.91 6.046 6.046 0 0 0-6.51-2.9A6.065 6.065 0 0 0 10.696.453a6.023 6.023 0 0 0-5.75 4.172 6.061 6.061 0 0 0-3.946 2.945 6.024 6.024 0 0 0 .742 7.099 5.98 5.98 0 0 0 .516 4.911 6.046 6.046 0 0 0 6.51 2.9A5.996 5.996 0 0 0 13.26 23.547a6.023 6.023 0 0 0 5.75-4.172 6.061 6.061 0 0 0 3.946-2.945 6.024 6.024 0 0 0-.674-6.609zM13.26 21.047a4.508 4.508 0 0 1-2.886-1.041l.143-.082 4.793-2.769a.777.777 0 0 0 .391-.676V10.34l2.026 1.17a.072.072 0 0 1 .039.061v5.596a4.532 4.532 0 0 1-4.506 4.48zM3.968 17.64a4.473 4.473 0 0 1-.537-3.018l.143.086 4.793 2.769a.79.79 0 0 0 .782 0l5.852-3.379v2.34a.072.072 0 0 1-.029.062l-4.845 2.796a4.532 4.532 0 0 1-6.159-1.656zM2.804 7.922a4.49 4.49 0 0 1 2.348-1.973V11.6a.778.778 0 0 0 .391.676l5.852 3.378-2.026 1.17a.072.072 0 0 1-.068 0L4.456 14.03a4.532 4.532 0 0 1-1.652-6.108zm16.423 3.823L13.375 8.367l2.026-1.17a.072.072 0 0 1 .068 0l4.845 2.796a4.525 4.525 0 0 1-.7 8.08V12.42a.778.778 0 0 0-.387-.676zm2.015-3.025l-.143-.086-4.793-2.769a.79.79 0 0 0-.782 0L9.672 9.243V6.903a.072.072 0 0 1 .029-.062l4.845-2.796a4.525 4.525 0 0 1 6.696 4.675zM8.598 12.66L6.57 11.49a.072.072 0 0 1-.039-.061V5.833a4.525 4.525 0 0 1 7.413-3.48l-.143.082-4.793 2.769a.777.777 0 0 0-.391.676l-.019 6.78zm1.1-2.379l2.607-1.505 2.607 1.505v3.01l-2.607 1.505-2.607-1.505z"/></svg>'],
+
+  [/opencode/i,
+    '<svg viewBox="0 0 24 30" fill="currentColor"><path d="M18 6H6V24H18V6ZM24 30H0V0H24V30Z"/></svg>'],
+
+  [/github|copilot/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5A12 12 0 0 0 8.2 23.9c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.5-1.4-1.3-1.8-1.3-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.3-3.2-.1-.3-.5-1.6.1-3.2 0 0 1-.3 3.3 1.2a11.4 11.4 0 0 1 6 0C15.3 4.7 16 5 16 5c.6 1.6.2 2.9.1 3.2.8.8 1.3 1.9 1.3 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z"/></svg>'],
+
+  [/openrouter|open router/i,
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 12h4.5c2 0 2.5-6 4.5-6"/><path d="M12 12c2 0 2.5 6 4.5 6"/></svg>'],
+
+  [/ollama/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7.4 10.2a4.8 4.8 0 0 1 9.1-1.9 4.1 4.1 0 0 1 1 .1A4.8 4.8 0 0 1 17 18H7.4a3.9 3.9 0 0 1 0-7.8Zm0 2a1.9 1.9 0 0 0 0 3.8H17a2.8 2.8 0 0 0 .2-5.6 2.7 2.7 0 0 0-1.3.2l-.9.4-.4-.9a2.8 2.8 0 0 0-5.4 1.1v1H7.4Z"/></svg>'],
+
+  [/anthropic|claude/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.3041 3.541h-3.6718l6.696 16.918H24Zm-10.6082 0L0 20.459h3.7442l1.3693-3.5527h7.0052l1.3693 3.5528h3.7442L10.5363 3.5409Zm-.3712 10.2232 2.2914-5.9456 2.2914 5.9456Z"/></svg>'],
+
+  [/google|gemini|gemma/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81"/></svg>'],
+
+  [/meta|llama(?![.\-_ ]?cpp)/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.915 4.03c-1.968 0-3.683 1.28-4.871 3.113C.704 9.208 0 11.883 0 14.449c0 .706.07 1.369.21 1.973a6.624 6.624 0 0 0 .265.86 5.297 5.297 0 0 0 .371.761c.696 1.159 1.818 1.927 3.593 1.927 1.497 0 2.633-.671 3.965-2.444.76-1.012 1.144-1.626 2.663-4.32l.756-1.339.186-.325c.061.1.121.196.183.3l2.152 3.595c.724 1.21 1.665 2.556 2.47 3.314 1.046.987 1.992 1.22 3.06 1.22 1.075 0 1.876-.355 2.455-.843a3.743 3.743 0 0 0 .81-.973c.542-.939.861-2.127.861-3.745 0-2.72-.681-5.357-2.084-7.45-1.282-1.912-2.957-2.93-4.716-2.93-1.047 0-2.088.467-3.053 1.308-.652.57-1.257 1.29-1.82 2.05-.69-.875-1.335-1.547-1.958-2.056-1.182-.966-2.315-1.303-3.454-1.303zm10.16 2.053c1.147 0 2.188.758 2.992 1.999 1.132 1.748 1.647 4.195 1.647 6.4 0 1.548-.368 2.9-1.839 2.9-.58 0-1.027-.23-1.664-1.004-.496-.601-1.343-1.878-2.832-4.358l-.617-1.028a44.908 44.908 0 0 0-1.255-1.98c.07-.109.141-.224.211-.327 1.12-1.667 2.118-2.602 3.358-2.602zm-10.201.553c1.265 0 2.058.791 2.675 1.446.307.327.737.871 1.234 1.579l-1.02 1.566c-.757 1.163-1.882 3.017-2.837 4.338-1.191 1.649-1.81 1.817-2.486 1.817-.524 0-1.038-.237-1.383-.794-.263-.426-.464-1.13-.464-2.046 0-2.221.63-4.535 1.66-6.088.454-.687.964-1.226 1.533-1.533a2.264 2.264 0 0 1 1.088-.285z"/></svg>'],
+
+  [/mi[sx]tral|ministral/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.143 3.429v3.428h-3.429v3.429h-3.428V6.857H6.857V3.43H3.43v13.714H0v3.428h10.286v-3.428H6.857v-3.429h3.429v3.429h3.429v-3.429h3.428v3.429h-3.428v3.428H24v-3.428h-3.43V3.429z"/></svg>'],
+
+  [/qwen|alibaba/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.604 1.34c.393.69.784 1.382 1.174 2.075a.18.18 0 00.157.091h5.552c.174 0 .322.11.446.327l1.454 2.57c.19.337.24.478.024.837-.26.43-.513.864-.76 1.3l-.367.658c-.106.196-.223.28-.04.512l2.652 4.637c.172.301.111.494-.043.77-.437.785-.882 1.564-1.335 2.34-.159.272-.352.375-.68.37-.777-.016-1.552-.01-2.327.016a.099.099 0 00-.081.05 575.097 575.097 0 01-2.705 4.74c-.169.293-.38.363-.725.364-.997.003-2.002.004-3.017.002a.537.537 0 01-.465-.271l-1.335-2.323a.09.09 0 00-.083-.049H4.982c-.285.03-.553-.001-.805-.092l-1.603-2.77a.543.543 0 01-.002-.54l1.207-2.12a.198.198 0 000-.197 550.951 550.951 0 01-1.875-3.272l-.79-1.395c-.16-.31-.173-.496.095-.965.465-.813.927-1.625 1.387-2.436.132-.234.304-.334.584-.335a338.3 338.3 0 012.589-.001.124.124 0 00.107-.063l2.806-4.895a.488.488 0 01.422-.246c.524-.001 1.053 0 1.583-.006L11.704 1c.341-.003.724.032.9.34zm-3.432.403a.06.06 0 00-.052.03L6.254 6.788a.157.157 0 01-.135.078H3.253c-.056 0-.07.025-.041.074l5.81 10.156c.025.042.013.062-.034.063l-2.795.015a.218.218 0 00-.2.116l-1.32 2.31c-.044.078-.021.118.068.118l5.716.008c.046 0 .08.02.104.061l1.403 2.454c.046.081.092.082.139 0l5.006-8.76.783-1.382a.055.055 0 01.096 0l1.424 2.53a.122.122 0 00.107.062l2.763-.02a.04.04 0 00.035-.02.041.041 0 000-.04l-2.9-5.086a.108.108 0 010-.113l.293-.507 1.12-1.977c.024-.041.012-.062-.035-.062H9.2c-.059 0-.073-.026-.043-.077l1.434-2.505a.107.107 0 000-.114L9.225 1.774a.06.06 0 00-.053-.031zm6.29 8.02c.046 0 .058.02.034.06l-.832 1.465-2.613 4.585a.056.056 0 01-.05.029.058.058 0 01-.05-.029L8.498 9.841c-.02-.034-.01-.052.028-.054l.216-.012 6.722-.012z"/></svg>'],
+
+  [/deepseek/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M23.748 4.482c-.254-.124-.364.113-.512.234-.051.039-.094.09-.137.136-.372.397-.806.657-1.373.626-.829-.046-1.537.214-2.163.848-.133-.782-.575-1.248-1.247-1.548-.352-.156-.708-.311-.955-.65-.172-.241-.219-.51-.305-.774-.055-.16-.11-.323-.293-.35-.2-.031-.278.136-.356.276-.313.572-.434 1.202-.422 1.84.027 1.436.633 2.58 1.838 3.393.137.093.172.187.129.323-.082.28-.18.552-.266.833-.055.179-.137.217-.329.14a5.526 5.526 0 01-1.736-1.18c-.857-.828-1.631-1.742-2.597-2.458a11.365 11.365 0 00-.689-.471c-.985-.957.13-1.743.388-1.836.27-.098.093-.432-.779-.428-.872.004-1.67.295-2.687.684a3.055 3.055 0 01-.465.137 9.597 9.597 0 00-2.883-.102c-1.885.21-3.39 1.102-4.497 2.623C.082 8.606-.231 10.684.152 12.85c.403 2.284 1.569 4.175 3.36 5.653 1.858 1.533 3.997 2.284 6.438 2.14 1.482-.085 3.133-.284 4.994-1.86.47.234.962.327 1.78.397.63.059 1.236-.03 1.705-.128.735-.156.684-.837.419-.961-2.155-1.004-1.682-.595-2.113-.926 1.096-1.296 2.746-2.642 3.392-7.003.05-.347.007-.565 0-.845-.004-.17.035-.237.23-.256a4.173 4.173 0 001.545-.475c1.396-.763 1.96-2.015 2.093-3.517.02-.23-.004-.467-.247-.588zM11.581 18c-2.089-1.642-3.102-2.183-3.52-2.16-.392.024-.321.471-.235.763.09.288.207.486.371.739.114.167.192.416-.113.603-.673.416-1.842-.14-1.897-.167-1.361-.802-2.5-1.86-3.301-3.307-.774-1.393-1.224-2.887-1.298-4.482-.02-.386.093-.522.477-.592a4.696 4.696 0 011.529-.039c2.132.312 3.946 1.265 5.468 2.774.868.86 1.525 1.887 2.202 2.891.72 1.066 1.494 2.082 2.48 2.914.348.292.625.514.891.677-.802.09-2.14.11-3.054-.614zm1-6.44a.306.306 0 01.415-.287.302.302 0 01.2.288.306.306 0 01-.31.307.303.303 0 01-.304-.308zm3.11 1.596c-.2.081-.399.151-.59.16a1.245 1.245 0 01-.798-.254c-.274-.23-.47-.358-.552-.758a1.73 1.73 0 01.016-.588c.07-.327-.008-.537-.239-.727-.187-.156-.426-.199-.688-.199a.559.559 0 01-.254-.078c-.11-.054-.2-.19-.114-.358.028-.054.16-.186.192-.21.356-.202.767-.136 1.146.016.352.144.618.408 1.001.782.391.451.462.576.685.914.176.265.336.537.445.848.067.195-.019.354-.25.452z"/></svg>'],
+
+  [/x-ai|xai|grok/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.234 10.162 22.977 0h-2.072l-7.591 8.824L7.251 0H.258l9.168 13.343L.258 24H2.33l8.016-9.318L16.749 24h6.993zm-2.837 3.299-.929-1.329L3.076 1.56h3.182l5.965 8.532.929 1.329 7.754 11.09h-3.182z"/></svg>'],
+
+  [/cohere|command-r/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10c2.15 0 4.14-.68 5.77-1.83l-.01-.01A5.5 5.5 0 0 0 14 11.5c0-.99.26-1.92.72-2.72A4.5 4.5 0 0 1 12 7.5c-2.49 0-4.5 2.01-4.5 4.5s2.01 4.5 4.5 4.5c.89 0 1.72-.26 2.42-.71a5.45 5.45 0 0 0 1.04 2.34A7.97 7.97 0 0 1 12 19.5c-4.14 0-7.5-3.36-7.5-7.5S7.86 4.5 12 4.5s7.5 3.36 7.5 7.5c0 .71-.1 1.4-.29 2.05a5.5 5.5 0 0 0-1.1-1.8c.06-.4.09-.82.09-1.25 0-3.45-2.55-6.2-6.2-6.2z"/></svg>'],
+
+  [/perplexity|sonar/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z"/></svg>'],
+
+  [/nous|hermes/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>'],
+
+  [/microsoft|phi-/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M1 1h10v10H1zm12 0h10v10H13zM1 13h10v10H1zm12 0h10v10H13z"/></svg>'],
+
+  [/zhipu|glm|chatglm/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><polygon points="19.44,5.68 10.51,18.32 4.56,18.32 13.49,5.68"/><path d="M12.38 5.68l-1.04 1.48a.86.86 0 0 1-.72.38H4.93V5.68h7.45z"/><path d="M11.62 18.32l1.05-1.49a.86.86 0 0 1 .72-.37h5.68v1.86h-7.45z"/></svg>'],
+
+  [/minimax/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h4v16H4zm6 4h4v12h-4zm6-4h4v16h-4z"/></svg>'],
+
+  [/kimi|moonshot/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 0 16A6.5 6.5 0 0 0 12 4z"/></svg>'],
+
+  [/nvidia|nemotron/i,
+    '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.948 8.798v-1.43a6.7 6.7 0 0 1 .424-.018c3.922-.124 6.493 3.374 6.493 3.374s-2.774 3.851-5.75 3.851c-.398 0-.787-.062-1.158-.185v-4.346c1.528.185 1.837.857 2.747 2.385l2.04-1.714s-1.492-1.952-4-1.952a6.016 6.016 0 0 0-.796.035m0-4.735v2.138l.424-.027c5.45-.185 9.01 4.47 9.01 4.47s-4.08 4.964-8.33 4.964c-.37 0-.733-.035-1.095-.097v1.325c.3.035.61.062.91.062 3.957 0 6.82-2.023 9.593-4.408.459.371 2.34 1.263 2.73 1.652-2.633 2.208-8.772 3.984-12.253 3.984-.335 0-.653-.018-.971-.053v1.864H24V4.063zm0 10.326v1.131c-3.657-.654-4.673-4.46-4.673-4.46s1.758-1.944 4.673-2.262v1.237H8.94c-1.528-.186-2.73 1.245-2.73 1.245s.68 2.412 2.739 3.11M2.456 10.9s2.164-3.197 6.5-3.533V6.201C4.153 6.59 0 10.653 0 10.653s2.35 6.802 8.948 7.42v-1.237c-4.84-.6-6.492-5.936-6.492-5.936z"/></svg>'],
+  [/featherless/i,
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/><line x1="17.5" y1="15" x2="9" y2="15"/></svg>'],
+];
+const providerLogo = (model) => { for (const [re, svg] of PROVIDER_LOGOS) if (re.test(model || "")) return svg; return null; };
+const CHATS_SHOWN = 10;
+const chatList = { all: false, closed: JSON.parse(store.get("nanocode.chats.days") || "{}") };
 async function loadSessions() {
   try {
     const data = await api("GET", "/v1/sessions");
     state.sessions = data.data || [];
   } catch (e) { return; }
+  renderSessions();
+}
+function renderSessions() {
   const list = $("sessions");
   list.innerHTML = state.sessions.length ? "" : '<div class="empty-note">no chats yet</div>';
-  let day = null;
-  for (const s of state.sessions) {
+  const shown = chatList.all ? state.sessions : state.sessions.slice(0, CHATS_SHOWN);
+  let day = null, closed = false;
+  for (const s of shown) {
     const label = dayLabel(s.updated);
     if (label !== day) {
-      day = label;
+      day = label; closed = !!chatList.closed[label];
       const h = document.createElement("div");
-      h.className = "day"; h.textContent = label;
+      h.className = "day" + (closed ? " collapsed" : ""); h.textContent = label;
+      h.tabIndex = 0; h.setAttribute("role", "button"); h.setAttribute("aria-expanded", String(!closed));
+      h.title = (closed ? "Show " : "Hide ") + label;
+      const flip = () => {
+        if (chatList.closed[label]) delete chatList.closed[label]; else chatList.closed[label] = true;
+        store.set("nanocode.chats.days", JSON.stringify(chatList.closed));
+        renderSessions();
+      };
+      h.onclick = (e) => { e.stopPropagation(); flip(); };
+      h.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } };
       list.appendChild(h);
     }
+    if (closed) continue;
+    const running = state.running[s.id] || s.running, logo = providerLogo(s.model);
     const b = document.createElement("div");
-    b.className = "session" + (s.id === state.session && !state.panel ? " active" : "") + (state.running[s.id] || s.running ? " running" : "");
+    b.className = "session" + (s.id === state.session && !state.panel ? " active" : "") + (running ? " running" : "");
     b.tabIndex = 0;
-    b.innerHTML = '<span class="logo"><svg class="robot" aria-hidden="true"><use href="#i-robot"/></svg></span><span class="t"></span><span class="m"></span><button class="more" title="Fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
-    b.querySelector(".t").textContent = s.title || "untitled";
-    b.querySelector(".m").textContent = state.running[s.id] || s.running ? "· answering…" : s.model ? "· " + short(s.model) : "";
+    b.innerHTML = '<span class="star' + (logo ? " logo" : "") + '">' + (logo || "") + '</span>' +
+      '<span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>' +
+      '<span class="t"></span><button class="more" title="Fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
+    const title = s.title || "untitled", model = s.model ? String(s.model).split("/").pop() : "";
+    b.querySelector(".t").textContent = title + (running ? " · answering…" : model ? " · " + model : "");
+    b.querySelector(".t").title = (model ? model + " · " : "") + title;
     b.onclick = () => { openSession(s.id); document.body.classList.remove("menu"); };
     b.onkeydown = (e) => { if (e.key === "Enter") b.onclick(); };
     b.oncontextmenu = (e) => { e.preventDefault(); chatMenu(s, e.clientX, e.clientY); };
     b.querySelector(".more").onclick = (e) => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); chatMenu(s, r.left, r.bottom); };
     list.appendChild(b);
+  }
+  if (state.sessions.length > CHATS_SHOWN) {
+    const more = document.createElement("button");
+    more.className = "show-more"; more.textContent = chatList.all ? "Show less" : "Show all";
+    more.onclick = (e) => { e.stopPropagation(); chatList.all = !chatList.all; renderSessions(); };
+    list.appendChild(more);
   }
 }
 const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
@@ -3157,11 +3246,15 @@ function ago(ts) {
   return Math.floor(s / 86400) + "d ago";
 }
 function dayLabel(ts) {
-  const d = new Date((ts || 0) * 1000), diff = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
+  if (!ts) return "Older";
+  const d = new Date(ts * 1000), diff = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86400000);
   if (diff <= 0) return "Today";
   if (diff === 1) return "Yesterday";
   if (diff < 7) return d.toLocaleDateString([], { weekday: "long" });
-  return d.toLocaleDateString([], { day: "numeric", month: "short" });
+  if (diff >= 365) { const y = Math.floor(diff / 365); return y + (y === 1 ? " year" : " years") + " ago"; }
+  if (diff >= 180) return "6 months ago";
+  if (diff >= 30) return Math.floor(diff / 30) * 30 + " days ago";
+  return d.toLocaleDateString([], d.getFullYear() === new Date().getFullYear() ? { month: "long", day: "numeric" } : { month: "long", day: "numeric", year: "numeric" });
 }
 function showChat() {
   closeBook();
@@ -3456,7 +3549,7 @@ function chips() {
         const input = $("input");
         state.images.splice(n, 1); chips();
         input.setRangeText(a.pasted.text, input.selectionStart, input.selectionEnd, "end");
-        resize(); sendMode(); input.focus();
+        resize(); input.focus();
       };
       c.querySelector("button").onclick = () => { state.images.splice(n, 1); chips(); };
       el.appendChild(c);
@@ -3467,7 +3560,7 @@ function chips() {
     c.querySelector("button").onclick = () => { state.images.splice(n, 1); chips(); };
     el.appendChild(c);
   });
-  sendMode();
+ 
 }
 
 // --- Commands: / in the box, and every tool panel ---
@@ -3890,7 +3983,7 @@ function sendNotesToChat(list) {
     const name = "note-" + ((n.title || "untitled").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || n.id) + ".md";
     state.images.push({ name, image: false, data: "data:text/markdown;base64," + btoa(bin), pasted: { text, lines: text.split("\n").length, size: bytes.length, label: "Note · " + (n.title || "untitled") } });
   }
-  chips(); sendMode();
+  chips();
   toast(list.length === 1 ? "The note goes with your next message" : list.length + " notes go with your next message", "success");
   if (matchMedia("(max-width: 768px)").matches) toggleNotes(false);
   $("input").focus();
@@ -4256,7 +4349,7 @@ function checkReminders() {
 }
 function firedSeen() { notes.seen = firedIds(); }
 setInterval(() => { if (state.key && notes.loaded) checkReminders(); }, 30000);
-setInterval(() => { if (state.key && !document.hidden) loadNotes(); }, 120000);
+setInterval(() => { if (state.key && !document.hidden) { loadNotes(); if (books.open) bookTouched(); } }, 120000);
 
 // --- Search: a palette over everything (Ctrl+K); results come as you type, ↑ ↓ Enter open one ---
 let searchTimer = null, searchSeq = 0, searchSel = -1;
@@ -4855,7 +4948,7 @@ function pickSlash(n) {
   if (!c) return;
   $("input").value = c.name + " ";
   $("slash").hidden = true; state.slash = [];
-  $("input").focus(); resize(); sendMode();
+  $("input").focus(); resize();
 }
 
 // --- Sending ---
@@ -4871,17 +4964,17 @@ async function submit() {
       "/export": () => exportChat(state.session, /json/i.test(arg) ? "json" : "md"),
       "/theme": () => { if (arg && Theme.themeSource(arg)) { applyTheme(arg, true); toast("Theme: " + arg, "success"); } else openPanel("theme"); },
     };
-    if (local[word]) { input.value = ""; resize(); sendMode(); local[word](); return; }
-    if (word === "/plan" && !arg) { input.value = ""; resize(); sendMode(); setMode("plan"); return; }
-    if (word === "/build" && !arg) { input.value = ""; resize(); sendMode(); setMode("build"); return; }
-    input.value = ""; resize(); sendMode();
+    if (local[word]) { input.value = ""; resize(); local[word](); return; }
+    if (word === "/plan" && !arg) { input.value = ""; resize(); setMode("plan"); return; }
+    if (word === "/build" && !arg) { input.value = ""; resize(); setMode("build"); return; }
+    input.value = ""; resize();
     showChat();
     if (word === "/plan" || word === "/build") setMode(word.slice(1), true);
     userMsg(text, null, { command: true }); bottom();
     await command(text);
     return;
   }
-  input.value = ""; $("send").classList.add("launch"); resize(); sendMode();
+  input.value = ""; $("send").classList.add("launch"); resize();
   showChat();
   try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
   const attached = state.images.splice(0);
@@ -4905,7 +4998,7 @@ async function submit() {
     setBusy(false); status("");
     bubble.remove();                              // not sent: the text and attachments go back to the box
     if (!$("input").value.trim()) { $("input").value = text; resize(); }
-    state.images.unshift(...attached); chips(); sendMode();
+    state.images.unshift(...attached); chips();
     if (e.message !== "unauthorized") toast("Not sent: " + e.message, "error");
     if (!chat.querySelector(".msg")) hero();
     return;
@@ -5000,19 +5093,13 @@ function setBusy(b) {
   state.busy = b;
   $("scrollBtn").classList.toggle("working", b);
   const send = $("send"), stop = $("stop");
-  if (!b) { send.hidden = false; stop.hidden = true; send.classList.remove("launch", "pending", "spin"); sendMode(); return; }
+  if (!b) { send.hidden = false; stop.hidden = true; send.classList.remove("launch", "pending"); return; }
   if (send.classList.contains("launch")) {         // the arrow is still flying off: the stop button lands once it has
     send.hidden = false; stop.hidden = true;
     setTimeout(() => { if (state.busy) { send.classList.remove("launch"); send.hidden = true; stop.hidden = false; } }, 300);
   } else { send.hidden = true; stop.hidden = false; }
 }
 // The send button is a "+" while there's nothing to send (hover it for "+ New"), and an arrow once there is.
-function sendMode() {
-  const send = $("send"), empty = !state.busy && !send.classList.contains("launch") && !$("input").value.trim() && !state.images.length;
-  const was = send.classList.contains("newchat");
-  send.classList.toggle("newchat", empty);
-  if (was && !empty) { send.classList.remove("spin"); void send.offsetWidth; send.classList.add("spin"); }
-}
 function resize() { const i = $("input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, innerHeight * 0.4) + "px"; }
 
 // --- Key ---
@@ -5201,6 +5288,7 @@ function bookKernel(k) {
   dot.className = "kdot " + k.state;
   dot.title = "Kernel: " + k.state + (k.error ? " · " + k.error : "");
   $("nbKernel").textContent = { off: "not started", starting: "starting…", idle: "ready", busy: "running", dead: "stopped" }[k.state] || k.state;
+  $("nbShutdown").disabled = k.state === "off" || k.state === "dead";
 }
 function addBar(at, last) {
   const bar = document.createElement("div");
@@ -5455,7 +5543,10 @@ async function runNow(b, ids) {
         let ev;
         try { ev = JSON.parse(data); } catch (e) { continue; }
         const c = cellOf(ev);
-        if (ev.event === "run.started") bookKernel({ ...ev.kernel, state: "busy" });
+        if (ev.event === "run.started") {
+          bookKernel({ ...ev.kernel, state: "busy" });
+          if (ev.note) toast("This notebook's kernel was shut down after a while unused: it's a new one, so variables from before are gone. Run all brings them back.", "warning");
+        }
         else if (ev.event === "cell.started" && c) {
           books.runningId = c.id; books.queued.delete(c.id); c.outputs = [];
           const box = outBox(c); if (box) box.innerHTML = "";
@@ -5497,6 +5588,7 @@ async function bookAction(what, question) {
   try {
     const view = await api("POST", nbPath(b.name) + "/" + what, {});
     bookKernel(view.kernel);
+    if (what === "shutdown") toast("Kernel shut down: it starts again when you run a cell", "success");
     if (what === "restart") { for (const c of b.cells) if (c.cell_type === "code") c.execution_count = null; markCells(); toast("A fresh kernel: run the cells again", "success"); }
   } catch (e) { toast(e.message, "error"); }
 }
@@ -5514,6 +5606,9 @@ $("nbBack").onclick = () => closeBook();
 $("nbRunAll").onclick = () => runCells(books.open ? books.open.cells.filter((c) => c.cell_type === "code").map((c) => c.id) : []);
 $("nbStop").onclick = () => bookAction("interrupt");
 $("nbRestart").onclick = () => bookAction("restart", "Restart the kernel? Its variables are forgotten.");
+$("nbShutdown").onclick = () => bookAction("shutdown", "Shut down the kernel? Its variables are forgotten; a new one starts when you run a cell.");
+// Back to the page: the kernel may have been shut down meanwhile (unused for a while): the dot and list say so.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && (books.open || (books.loaded && !$("notesPane").hidden && books.tab === "books"))) bookTouched(); });
 $("nbAddCode").onclick = () => insertCell(books.open.cells.length, "code");
 $("nbAddText").onclick = () => insertCell(books.open.cells.length, "markdown");
 $("nbDelete").onclick = async () => {
@@ -5784,8 +5879,8 @@ $("think").onclick = (e) => { e.stopPropagation(); thinkMenu(); };
 for (const b of $("mode").children) b.onclick = () => { if (b.dataset.mode !== state.mode) setMode(b.dataset.mode); };
 $("attach").onclick = () => $("file").click();
 $("file").onchange = (e) => { addImages(e.target.files); e.target.value = ""; };
-$("slashBtn").onclick = () => { const i = $("input"); if (!i.value.startsWith("/")) i.value = "/" + i.value; i.focus(); updateSlash(); sendMode(); };
-$("input").addEventListener("input", () => { resize(); state.slashSel = 0; updateSlash(); sendMode(); main.classList.toggle("typing", !!$("input").value); });
+$("slashBtn").onclick = () => { const i = $("input"); if (!i.value.startsWith("/")) i.value = "/" + i.value; i.focus(); updateSlash(); };
+$("input").addEventListener("input", () => { resize(); state.slashSel = 0; updateSlash(); main.classList.toggle("typing", !!$("input").value); });
 $("input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("input")) $("slash").hidden = true; }, 120));   // unless it has the focus again
 $("input").addEventListener("paste", (e) => {
   const files = [...(e.clipboardData || {}).items || []].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);

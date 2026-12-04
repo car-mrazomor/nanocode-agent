@@ -53,6 +53,7 @@ Settings live in `~/.nanocode/config.json` (readable only by you). Most are set 
 | `gateway` | `{"workdir", "permissions", "telegram", "discord", "slack", "whatsapp", "matrix"}` | made by `nanocode gateway setup` | The messaging gateway: tokens, allow lists, `read-only` or `auto` ([more](gateway.md#settings)) |
 | `cron` | `{"permissions", "timeout", "in_app"}` | `read-only`, `1800`, `true` | Scheduled tasks: may they edit, how long a run may take, run them while the app is open ([more](cron.md)) |
 | `voice` | `{"speak", "tts", "stt_url", ...}` | | Replies read aloud and speech input ([more](voice.md#settings)) |
+| `notebooks` | `{"idle_minutes": 60}` | `60` | Shut down a notebook's Jupyter kernel after this many minutes with nothing run on it (`0`: never) ([more](web-ui.md)) |
 
 Example:
 

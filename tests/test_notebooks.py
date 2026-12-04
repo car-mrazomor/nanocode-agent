@@ -172,6 +172,12 @@ def test_the_notebook_api_and_the_models_tool(sandbox):
         assert json.loads((await request(port, "GET", "/v1/notebooks/Charts"))[2])["kernel"]["state"] == "idle"
         saved = nb.load("Charts")["cells"][0]
         assert saved["execution_count"] == 1 and saved["outputs"][-1]["data"]["text/plain"] == "6"    # the file has the output (as nbformat)
+        assert await nb.reap_idle(time.monotonic() + 10 ** 6) == ["Charts"]     # unused for long: shut down
+        status, _, text = await request(port, "POST", "/v1/notebooks/Charts/run", {"cells": [0]})
+        started = json.loads(next(line[6:] for line in text.splitlines() if line.startswith("data: ") and "run.started" in line))
+        assert "shut down after 60 minutes unused" in started["note"], started
+        status, _, view = await request(port, "POST", "/v1/notebooks/Charts/shutdown", {})
+        assert status == 200 and json.loads(view)["kernel"]["state"] == "off" and "Charts.ipynb" not in nb.KERNELS
         assert (await request(port, "POST", "/v1/notebooks/Charts/restart", {}))[0] == 200
         assert (await request(port, "POST", "/v1/notebooks/Charts/interrupt", {}))[0] == 200
         # the model's tool
@@ -255,3 +261,36 @@ def test_setup_installs_into_a_listed_python_only(sandbox, monkeypatch):
     assert installed[-1] == (sys.executable, "ipykernel")
     with pytest.raises(nb.NotebookError):
         asyncio.run(nb.setup("/bin/sh"))
+
+
+def test_a_kernel_unused_for_a_while_is_shut_down(sandbox):
+    pytest.importorskip("jupyter_client")
+    pytest.importorskip("ipykernel")
+
+    async def test():
+        nb.create("idle", "import time\nv = 7")
+        nb.create("busy", "import time\ntime.sleep(3)")
+        try:
+            run, _ = await nb.run_cell("idle", 1)
+            await nb.collect(run)
+            k = nb.KERNELS["idle.ipynb"]
+            assert nb._reaper is not None and not nb._reaper.done()      # the check runs while kernels do
+            assert await nb.reap_idle() == []                             # just used: kept
+            nc.st.config["notebooks"] = {"idle_minutes": 0}               # 0: never
+            assert await nb.reap_idle(time.monotonic() + 10 ** 6) == []
+            nc.st.config["notebooks"] = {"idle_minutes": 5}
+            busy, _ = await nb.run_cell("busy", 1)                        # running: never stopped, however long ago it began
+            await asyncio.sleep(1)
+            assert await nb.reap_idle(time.monotonic() + 301) == ["idle"]
+            assert "idle.ipynb" not in nb.KERNELS and k.km is None and "busy.ipynb" in nb.KERNELS
+            await nb.collect(busy)
+            # the next run gets a new kernel, and is told once that the old one's variables are gone
+            out = await nc.TOOLS["notebook"]["fn"]({"action": "run", "notebook": "idle", "cells": [1]})
+            assert out.startswith("[its kernel was shut down after 5 minutes unused") and "variables from before are gone" in out
+            assert nb.stopped_note("idle") is None
+            assert "kernel was shut down" not in await nc.TOOLS["notebook"]["fn"]({"action": "run", "notebook": "idle", "cells": [1]})
+        finally:
+            nc.st.config.pop("notebooks", None)
+            await nb.shutdown_all()
+    nc.st.auto_approve = True
+    asyncio.run(test())

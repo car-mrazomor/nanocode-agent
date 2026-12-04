@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import uuid
 from html.parser import HTMLParser
 from pathlib import Path
@@ -30,6 +31,8 @@ MAX_OUTPUTS = 40
 INSTALL_TIMEOUT = 900
 RICH = ("image/png", "image/jpeg", "image/svg+xml", "text/html", "application/json", "image/gif")
 IDLE, STARTING, BUSY, DEAD = "idle", "starting", "busy", "dead"
+IDLE_MINUTES = 60          # a kernel nothing ran on for this long is shut down (config: "notebooks": {"idle_minutes": n}, 0: never)
+REAP_EVERY = 30            # seconds between checks
 _pip_lock = asyncio.Lock()
 
 
@@ -532,6 +535,7 @@ class Kernel:
         self.lock = asyncio.Lock()
         self.active = None
         self.gen = 0                  # bumped when the kernel is replaced or stopped: runs of the old one end
+        self.last_used = time.monotonic()
 
     def info(self):
         return {"state": self.state, "error": self.error, "active": self.active.index if self.active else None}
@@ -562,7 +566,9 @@ class Kernel:
             self.state, self.error, self.km = DEAD, f"couldn't start the kernel: {e}", None
             raise NotebookError(self.error)
         self.km, self.kc, self.state = km, kc, IDLE
+        self.last_used = time.monotonic()
         await self._welcome(kc)
+        watch_idle()
         return kc
 
     @staticmethod
@@ -620,6 +626,7 @@ class Kernel:
     async def run(self, index, source):
         """Runs one cell; returns its Run at once: its outputs come on run.queue, None last."""
         await self.ensure()
+        self.last_used = time.monotonic()
         run = Run(index, source)
         gen = self.gen
 
@@ -636,6 +643,7 @@ class Kernel:
                 self.error = run.error
                 run.queue.put_nowait(None)
             finally:
+                self.last_used = time.monotonic()
                 run.done.set()
         asyncio.ensure_future(worker())
         return run
@@ -717,6 +725,54 @@ def kernel(name):
     if key not in KERNELS:
         KERNELS[key] = Kernel(key[:-6])
     return KERNELS[key]
+
+
+# --- Kernels nothing ran on for a while are shut down (their memory back); the next run starts a fresh one ---
+
+STOPPED = {}               # notebook file name -> why its kernel was stopped (told once, to the next run)
+_reaper = None
+
+
+def idle_minutes():
+    cfg = (getattr(nc.st, "config", None) or {}).get("notebooks") or {}
+    value = cfg.get("idle_minutes", IDLE_MINUTES) if isinstance(cfg, dict) else IDLE_MINUTES
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else IDLE_MINUTES
+
+
+async def reap_idle(now=None):
+    """Shuts down the kernels idle for longer than idle_minutes(): not running, nothing waiting to run."""
+    minutes = idle_minutes()
+    if not minutes:
+        return []
+    now = time.monotonic() if now is None else now
+    stopped = []
+    for key, k in list(KERNELS.items()):
+        if k.km is not None and k.state == IDLE and k.active is None and not k.lock.locked() and now - k.last_used >= minutes * 60:
+            KERNELS.pop(key, None)
+            with contextlib.suppress(Exception):
+                await k.shutdown()
+            STOPPED[key] = f"its kernel was shut down after {minutes:g} minutes unused"
+            stopped.append(key[:-6])
+    return stopped
+
+
+def watch_idle():
+    """Starts the check (once, while kernels run): every REAP_EVERY seconds; it ends when none is left."""
+    global _reaper
+    if _reaper is not None and not _reaper.done():
+        return
+
+    async def loop():
+        while KERNELS:
+            await asyncio.sleep(REAP_EVERY)
+            with contextlib.suppress(Exception):
+                await reap_idle()
+    _reaper = asyncio.ensure_future(loop())
+
+
+def stopped_note(name):
+    """Why the kernel a run is about to start is a new one (variables gone), once; None if it isn't."""
+    return STOPPED.pop(safe_name(name), None)
 
 
 async def shutdown_all():
@@ -925,7 +981,8 @@ async def _tool(action, args):          # noqa: C901 (one branch per action)
         if not await nc.allowed("notebook", f"run {len(indices)} cell{'s' * (len(indices) > 1)} of {safe_name(name)}"):
             return nc.DENIED
         _event(safe_name(name)[:-6], change="run", cells=indices)
-        parts = []
+        note = stopped_note(name)
+        parts = [f"[{note}: this is a new one, variables from before are gone; run the cells they come from first]"] if note else []
         for i in indices:
             src = text_of(nb["cells"][i]["source"])
             run = await kernel(name).run(i, src)
