@@ -57,6 +57,8 @@ print(reply.choices[0].message.content)
 | `POST` | `/v1/providers/{name}` | Save a provider's settings: `{"api_key": "…"}` (`""` removes the saved key), `{"base_url": "…"}` (Ollama, LM Studio, custom ones), `{"models": ["a", "b"]}` and `{"label": "…"}` (ones you added). Saved to the config. Refused (`400`) on a read-only API |
 | `POST` | `/v1/providers` | Add an OpenAI-compatible provider: `{"id": "my-proxy", "label": "My proxy", "base_url": "https://…/v1", "api_key": "…", "models": ["big-model"]}` (`id` and `base_url` are needed) |
 | `GET` | `/v1/sessions/{id}/context` | How full a chat's context window is (an estimate: about 4 characters a token): `used_tokens`, `context_length`, `percent`, `model`, `messages`, `cost`, and auto compact (`auto_compact`, whether it applies here, and the `auto_compact_at` percent) |
+| `POST` | `/v1/sessions/{id}/remove` | Remove your message number `message` (counted from 0) and its reply, or with `"following": true` everything from it on (to edit it: then send the new text). `409` while the chat is answering |
+| `GET` | `/v1/images/{name}` · `/v1/uploads/{name}` | A picture or a file sent with a message (a chat's turns name them), to show it again |
 | `POST` | `/v1/sessions/{id}/rename` | A chat's new title: `{"title": "..."}` |
 | `POST` | `/v1/context` | Auto compact on or off for the server: `{"auto_compact": false}` (saved to the config; refused on a read-only API) |
 | `DELETE` | `/v1/providers/{name}` | Remove a provider you added (not the one in use; built-in ones can only lose their key) |

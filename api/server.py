@@ -14,6 +14,7 @@ import binascii
 import contextlib
 import hmac
 import json
+import mimetypes
 import os
 import re
 import secrets
@@ -449,6 +450,17 @@ class ApiServer:
             return await write_json(writer, 200, fork)
         if method == "GET" and parts[:2] == ["v1", "files"] and len(parts) == 3:
             return await self.send_outbox_file(parts[2], writer)
+        if method == "GET" and parts[:2] == ["v1", "images"] and len(parts) == 3:
+            return await self.send_saved_file("images", parts[2], writer)
+        if method == "GET" and parts[:2] == ["v1", "uploads"] and len(parts) == 3:
+            return await self.send_saved_file("uploads", urllib.parse.unquote(parts[2]), writer)
+        if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["remove"]:
+            data = parse_json(body)
+            if not isinstance(data.get("message"), int) or isinstance(data.get("message"), bool) or data["message"] < 0:
+                raise ApiError(400, 'send {"message": <n>} (your messages counted from 0), and "following": true to '
+                                    "remove everything after it too")
+            return await write_json(writer, 200, await self.remove_message(
+                api_session_id(parts[2]), data["message"], data.get("following") is True))
         if method == "GET" and path == "/v1/search":
             return await write_json(writer, 200, await api_search(query.get("q", "")))
         if method == "GET" and path == "/v1/workspace":
@@ -545,6 +557,66 @@ class ApiServer:
         writer.write(http_head(200, mime, {"Content-Disposition": f"{disposition}; filename*=UTF-8''{quoted}",
                                            "Cache-Control": "private, max-age=86400"}, len(data)) + data)
         await writer.drain()
+
+    async def send_saved_file(self, folder, name, writer):
+        """An image sent with a message (.nanocode/images) or a file attached to one (.nanocode/uploads, a long paste
+        too), for the page to show again. Only those two folders, by file name."""
+        name = os.path.basename(str(name or ""))
+        path = nc.project_dir() / folder / name
+        if not name or name.startswith(".") or not path.is_file():
+            raise ApiError(404, f"no {folder[:-1]} '{name}'", "not_found")
+        data = await asyncio.to_thread(path.read_bytes)
+        mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        if mime.startswith("text/") or (b"\0" not in data[:8192] and not mime.startswith(("image/", "application/pdf", "application/zip"))):
+            try:
+                data.decode("utf-8")
+                mime = "text/plain; charset=utf-8"
+            except UnicodeDecodeError:
+                pass
+        quoted = urllib.parse.quote(name)
+        writer.write(http_head(200, mime, {"Content-Disposition": f"inline; filename*=UTF-8''{quoted}",
+                                           "Cache-Control": "private, max-age=86400",
+                                           "X-Content-Type-Options": "nosniff"}, len(data)) + data)
+        await writer.drain()
+
+    async def remove_message(self, session_id, k, following):
+        """Removes your message number k (counted from 0) and its reply, or with `following` everything from it on
+        (an edit: the new text is sent next). On the Claude subscription, Claude Code's conversation can't be changed,
+        so the chat goes on in a new one that gets the chat as it is now with the next message."""
+        if self.chat_busy(session_id):
+            raise ApiError(409, "a reply is being written in that chat: wait for it, or stop it", "conflict")
+        read_session_file(session_id)                # 404 for a chat that isn't saved
+        async with self.chat_locks.setdefault(session_id, asyncio.Lock()):
+            tab = await self.chat_tab(session_id)
+            with nc.for_tab(tab):
+                claude = nc.st.backend == "sdk"
+                if claude:
+                    nc.save_session()
+                    items = nc.saved_turns(read_session_file(session_id))
+                    users = [i for i, t in enumerate(items) if t.get("role") == "user"]
+                else:
+                    items = nc.st.messages
+                    users = [i for i, m in enumerate(items) if m.get("role") == "user" and nc.part_text(m.get("content"))]
+                if k >= len(users):
+                    raise ApiError(404, f"the chat has {len(users)} message{'s' * (len(users) != 1)} from you", "not_found")
+                start = users[k]
+                end = len(items) if following or k + 1 >= len(users) else users[k + 1]
+                removed = end - start
+                del items[start:end]
+                if claude:
+                    nc.st.session.update(turns=items, sdk_session_id=None,
+                                         handoff=nc.history_note(items) if items else None)
+                    if nc.st.client is not None:
+                        try:
+                            await nc.st.client.disconnect()
+                        except Exception as e:
+                            nc.log_error(e)
+                        nc.st.client = None              # a new conversation starts with the next message
+                nc.st.ctx_tokens = 0
+                nc.st.trim_notice = False
+                nc.save_session()
+        return {"object": "nanocode.session", "id": session_id, "removed": removed,
+                "messages": len(users) - (len(users) - k if following else 1)}
 
     async def rename(self, session_id, title):
         """A chat's new title: in its file, and in its tab if it's open (so the tab's next save keeps it)."""

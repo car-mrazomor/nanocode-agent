@@ -60,6 +60,7 @@ The same `"providers"` entry can also change a built-in provider, for example to
 | `api_key` | The key (instead of `"api_keys"` or the environment) |
 | `models` | Models to list in `/model`, besides the ones the API reports |
 | `headers` | Extra HTTP headers |
+| `vision` | `false` for a model that can't see images (they're sent as a note with where they're saved), `true` to send them. Z.AI's GLM models are text-only except the `…v` ones; any other model that refuses an image is remembered and gets the note from then on |
 
 ### More than one of your own
 

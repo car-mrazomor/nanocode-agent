@@ -806,7 +806,7 @@ def record_turn(kind, data):
     if not isinstance(turns, list):
         turns = st.session["turns"] = []
     if kind == "user":
-        turns.append({"role": "user", "text": data["text"]})
+        turns.append({"role": "user", "text": data["text"], **({"images": list(data["images"])} if data.get("images") else {})})
     elif kind == "delta":
         if turns and turns[-1]["role"] == "assistant":
             turns[-1]["text"] += data["text"]
@@ -3229,7 +3229,7 @@ async def make_client(resume=None):
     for var in (COMMAND_OUTPUT, CONFIRMED, QUIET):
         clean.run(var.set, False)
     try:
-        await asyncio.create_task(client.connect(), context=clean)
+        await clean.run(asyncio.ensure_future, client.connect())   # the task copies `clean` (Python 3.10 too)
     except Exception as e:
         if resume and "no conversation found" in str(e).lower():
             # Claude Code no longer has that conversation (cleaned up, or another machine): start a new one,
@@ -3444,8 +3444,9 @@ async def openrouter_stream(system_prompt, messages, use_tools=True):
 
 async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
     text, tool_calls, usage = "", {}, {}
+    see = sees_images()
     payload = {"model": call_model(), "max_tokens": 16000, "stream": True, "usage": {"include": True},
-               "messages": with_cache_marks([{"role": "system", "content": system_prompt}] + with_images(messages))}
+               "messages": with_cache_marks([{"role": "system", "content": system_prompt}] + with_images(messages, see))}
     if use_tools:
         payload["tools"] = api_tools()
     if reasoning:
@@ -3463,6 +3464,9 @@ async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
                     message = api_error(resp.status_code, body, api)
                     if reasoning and rejects_thinking(resp.status_code, message):
                         raise ThinkingUnsupported(message)
+                    if see and any(m.get("images") for m in messages) and rejects_images(resp.status_code, message):
+                        st.no_think.add(("images", call_model()))   # sent as notes from now on, right away
+                        raise RetryableError(message, 0)
                     if resp.status_code == 400 and "cache" in message.lower() and \
                             ("cache", call_model()) not in st.no_think and call_model().startswith("anthropic/"):
                         st.no_think.add(("cache", call_model()))   # sent without cache marks from now on
@@ -3542,17 +3546,39 @@ def with_cache_marks(messages):
     return messages
 
 
-def with_images(messages):
-    """OpenAI-style history for OpenRouter: a user message's saved images become image_url parts."""
+def with_images(messages, see=True):
+    """OpenAI-style history for OpenRouter: a user message's saved images become image_url parts. For a model that
+    can't see images (see=False) they're a note with where they're saved instead: an image part would make the whole
+    request fail, on every later turn too (Z.AI: "messages.content.type is invalid, allowed values: ['text']")."""
     result = []
     for msg in messages:
-        if msg.get("images"):
+        if msg.get("images") and not see:
+            paths = ", ".join(display_path(project_dir() / "images" / Path(n).name) for n in msg["images"])
+            note = (f"[{len(msg['images'])} image{'s' * (len(msg['images']) > 1)} attached, saved at {paths}. The model "
+                    "in use can't see images, so they weren't sent to it: tell the user, and work from their "
+                    "description or the file itself.]")
+            msg = {"role": msg["role"], "content": ((msg.get("content") or "") + "\n\n" + note).strip()}
+        elif msg.get("images"):
             parts = [{"type": "text", "text": msg.get("content") or ""}]
             for mime, data in filter(None, map(load_image, msg["images"])):
                 parts.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}})
             msg = {"role": msg["role"], "content": parts}
         result.append(msg)
     return result
+
+
+def sees_images():
+    """Whether the model in use takes images: not one that refused them already, nor one known to be text-only."""
+    if ("images", call_model()) in st.no_think:
+        return False
+    api = api_endpoint()
+    return api is None or not hasattr(api, "sees_images") or api.sees_images(call_model())
+
+
+def rejects_images(status, error):
+    error = error.lower()
+    return status in (400, 415, 422) and any(word in error for word in (
+        "image", "content.type", "content type", "multimodal", "vision", "allowed values: ['text']"))
 
 
 def to_ollama_messages(messages):
@@ -4047,7 +4073,7 @@ def messages_to_turns(messages):
         role = m.get("role")
         text = part_text(m.get("content"))
         if role == "user" and text:
-            turns.append({"role": "user", "text": text})
+            turns.append({"role": "user", "text": text, **({"images": list(m["images"])} if m.get("images") else {})})
         elif role == "assistant":
             if text.strip():
                 turns.append({"role": "assistant", "text": text})
@@ -4084,7 +4110,7 @@ def turns_to_messages(turns):
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": "(no result)"})
             pending.clear()
         if role == "user":
-            messages.append({"role": "user", "content": t.get("text") or ""})
+            messages.append({"role": "user", "content": t.get("text") or "", **({"images": list(t["images"])} if t.get("images") else {})})
         elif role == "assistant":
             messages.append({"role": "assistant", "content": t.get("text") or ""})
         elif role == "tool":
@@ -5031,7 +5057,7 @@ async def send(text, display=None, images=None):
 
 
 async def _send(text, display=None, images=None):
-    record_turn("user", {"text": (display if display is not None else text)
+    record_turn("user", {"images": images or [], "text": (display if display is not None else text)
                          + (f"\n[{len(images)} image{'s' * (len(images) > 1)}]" if images and display is None else "")})
     if display is not None and not st.headless:
         out(user_block(display))

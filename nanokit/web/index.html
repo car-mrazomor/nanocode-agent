@@ -429,10 +429,51 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .msg .body > :last-child { margin-bottom: 0; }
 .msg .body p:empty { display: none; }
 .msg .text { white-space: pre-wrap; }
-.msg .att { color: var(--hl-builtin); font-size: .9em; margin-top: 4px; overflow-wrap: anywhere; }
+.msg .att { color: var(--hl-builtin); font-size: .9em; margin-top: 4px; overflow-wrap: anywhere; cursor: pointer; width: fit-content; border-radius: 4px; }
+.msg .att:hover, .msg .att:focus-visible { text-decoration: underline; outline: none; }
 .msg .imgs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .msg .imgs:empty { display: none; }
-.msg.user img { display: block; max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--bubble-border, var(--border)); animation: fade-in .3s ease-out; }
+.msg.user img { display: block; max-width: 200px; max-height: 150px; border-radius: 8px; border: 1px solid var(--bubble-border, var(--border)); animation: fade-in .3s ease-out; cursor: zoom-in; }
+.msg .body img { cursor: zoom-in; }
+/* Your message's Edit and Delete, beside Copy; editing happens in the bubble */
+.footer-copy-btn.danger:hover { color: var(--color-error, var(--red)); }
+.msg.user.editing .msg-actions, .msg.user.editing .text { display: none; }
+.edit-box { display: flex; flex-direction: column; gap: 8px; min-width: min(520px, 70vw); }
+.edit-box textarea {
+  width: 100%; min-height: 64px; max-height: 50vh; resize: vertical; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; font: inherit;
+  line-height: 1.5; background: var(--bg); color: var(--fg); border: 1px solid var(--border);
+}
+.edit-box textarea:focus { border-color: var(--red); }
+.edit-box .row { display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+.edit-box .row .hint { margin-right: auto; font-size: .75rem; color: var(--color-muted-alt); }
+.edit-box .row button { font-size: 12px; padding: 4px 12px; border-radius: 6px; }
+.edit-box .row .send { background: color-mix(in srgb, var(--red) 15%, transparent); border-color: color-mix(in srgb, var(--red) 50%, transparent); color: var(--red); }
+/* A file sent with a message, opened again */
+.viewer { margin: 0; max-height: none; white-space: pre-wrap; tab-size: 4; }
+/* ── Gallery: every picture in the chat, full size (Odysseus's lightbox) ── */
+#gallery {
+  position: fixed; inset: 0; z-index: 1068; background: rgba(0, 0, 0, .85); display: flex; align-items: center; justify-content: center;
+  padding: 56px 64px 24px; box-sizing: border-box; cursor: zoom-out; animation: fade-in .12s ease-out;
+}
+#gallery[hidden] { display: none; }
+#gallery .frame { position: relative; display: inline-flex; max-width: 100%; max-height: 100%; cursor: default; }
+#gallery img { max-width: 100%; max-height: calc(100vh - 80px); border-radius: 6px; box-shadow: 0 8px 32px rgba(0, 0, 0, .5); object-fit: contain; background: color-mix(in srgb, #fff 4%, transparent); }
+#gallery .bar { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 12px 16px; color: rgba(255, 255, 255, .85); font-size: 12px; cursor: default; }
+#gallery .bar .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#gallery .bar .count { color: rgba(255, 255, 255, .55); font-variant-numeric: tabular-nums; }
+#gallery .gbtn {
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: rgba(0, 0, 0, .45); color: rgba(255, 255, 255, .85);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: opacity .15s, background .15s; flex: none;
+}
+#gallery .gbtn:hover { background: rgba(0, 0, 0, .7); color: #fff; border: 0; }
+#gallery .gbtn .i { width: 16px; height: 16px; }
+#gallery .nav { position: absolute; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; opacity: .5; }
+#gallery:hover .nav { opacity: .85; }
+#gallery .nav:hover { opacity: 1; }
+#gallery .nav[hidden] { display: none; }
+#gallery .prev { left: 12px; } #gallery .next { right: 12px; }
+#gallery .prev .i { transform: rotate(90deg); } #gallery .next .i { transform: rotate(-90deg); }
+@media (max-width: 768px) { #gallery { padding: 52px 8px 12px; } #gallery .nav { opacity: .8; } }
 /* Markdown */
 .msg .body h1, .msg .body h2, .msg .body h3, .msg .body h4, .msg .body h5, .msg .body h6 { margin: .5em 0 .3em; font-weight: 600; line-height: 1.3; }
 .msg .body h1 { font-size: 1.15em; font-weight: 700; color: var(--md-heading-1, var(--hl-keyword)); }
@@ -691,7 +732,7 @@ main.welcome #composer { margin-bottom: 30vh; }
 
 /* ── Menus ── */
 .pop {
-  position: absolute; z-index: 1000; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
+  position: absolute; z-index: 1065; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3);
   min-width: 170px; max-width: min(380px, calc(100vw - 16px)); max-height: 340px; overflow-y: auto; animation: overflow-menu-pop .08s ease-out; transform-origin: top left;
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
@@ -717,10 +758,10 @@ main.welcome #composer { margin-bottom: 30vh; }
   flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; margin-bottom: 8px; animation: msg-enter .25s ease-out;
   padding: 8px max(12px, calc((100% - var(--chat-max)) / 2 + 12px)) 24px max(0px, calc((100% - var(--chat-max)) / 2));
 }
-#panel h2 { margin: 6px 0 2px; font-size: 1.1em; font-weight: 600; color: var(--md-heading-2); display: flex; align-items: center; gap: 8px; }
-#panel h2 .i { width: 16px; height: 16px; color: var(--red); }
-#panel .desc { color: color-mix(in srgb, var(--fg) 65%, transparent); font-size: .85em; margin: 0 0 14px; line-height: 1.5; }
-#panel .desc code { color: var(--md-inline-code); background: color-mix(in srgb, var(--fg) 6%, transparent); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
+.pagebody h2 { margin: 6px 0 2px; font-size: 1.1em; font-weight: 600; color: var(--md-heading-2); display: flex; align-items: center; gap: 8px; }
+.pagebody h2 .i { width: 16px; height: 16px; color: var(--red); }
+.pagebody .desc { color: color-mix(in srgb, var(--fg) 65%, transparent); font-size: .85em; margin: 0 0 14px; line-height: 1.5; }
+.pagebody .desc code { color: var(--md-inline-code); background: color-mix(in srgb, var(--fg) 6%, transparent); padding: 1px 5px; border-radius: 4px; font-size: .9em; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; align-items: center; }
 .actions form { display: flex; gap: 6px; flex: 1 1 320px; min-width: 0; }
 .actions form input { flex: 1; min-width: 0; border-radius: 6px; padding: 6px 10px; font-size: 13px; }
@@ -771,10 +812,16 @@ main.welcome #composer { margin-bottom: 30vh; }
 .pedit .row .grow { flex: 1; }
 .addprov { margin-top: 10px; border: 1px solid var(--border); border-radius: 8px; padding: 0; overflow: hidden; }
 .addprov .pedit { padding-left: 12px; background: none; }
-#panel .term, .term-block { margin: 0; padding: 10px 14px; background: var(--hl-bg); border: 1px solid var(--border); border-radius: 8px; font-size: .85em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; color: var(--fg); animation: msg-enter .2s ease-out; }
-#panel .term:empty::before { content: "…"; color: var(--color-muted-alt); animation: thinking-dots 1.2s steps(1, end) infinite; display: inline-block; width: 1.2em; }
+.pagebody .term, .term-block { margin: 0; padding: 10px 14px; background: var(--hl-bg); border: 1px solid var(--border); border-radius: 8px; font-size: .85em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow-x: auto; color: var(--fg); animation: msg-enter .2s ease-out; }
+.pagebody .term:empty::before { content: "…"; color: var(--color-muted-alt); animation: thinking-dots 1.2s steps(1, end) infinite; display: inline-block; width: 1.2em; }
 .term-block .b { font-weight: 700; } .term-block .d { opacity: .6; } .term-block .it { font-style: italic; } .term-block .u { text-decoration: underline; }
 .error { color: var(--error); }
+
+/* ── Tool windows: every tool page opens over the chat in a window like the Theme one ── */
+.theme-win.tool-win { width: min(760px, 94vw); max-height: min(88vh, 860px); }
+.tool-win .win-body { display: block; padding: 2px 4px 6px; overscroll-behavior: contain; }
+.tool-win .desc { margin: 0 0 12px; }
+.tool-win .actions:empty { display: none; }
 
 /* ── Theme window ── */
 .modal-wrap { position: fixed; inset: 0; z-index: 1060; }
@@ -950,7 +997,7 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
 .login-card .error { display: block; min-height: 1.2em; margin-top: .75rem; text-align: center; font-size: .8rem; }
 
 /* ── Frosted glass: translucent, blurred panels over the background ── */
-body.frosted #side, body.frosted .pop, body.frosted .theme-win, body.frosted #panel .card, body.frosted .login-card, body.frosted .toast {
+body.frosted #side, body.frosted .pop, body.frosted .theme-win, body.frosted .pagebody .card, body.frosted .login-card, body.frosted .toast {
   background-color: color-mix(in srgb, var(--panel, var(--bg)) 32%, transparent) !important;
   background-image: linear-gradient(180deg, color-mix(in srgb, var(--fg) 14%, transparent) 0%, color-mix(in srgb, var(--fg) 4%, transparent) 26%, transparent 55%) !important;
   backdrop-filter: blur(24px) saturate(170%) !important; -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
@@ -1010,6 +1057,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   #panel { padding-left: 12px; padding-right: 12px; }
   .color-grid, .b-cols, .b-bottom { grid-template-columns: 1fr; }
   .theme-win { top: 12px; left: 8px; translate: none; max-height: calc(100vh - 24px); width: calc(100vw - 16px); }
+  .theme-win.tool-win { width: calc(100vw - 16px); max-height: calc(100vh - 24px); }
 }
 @media (max-height: 650px) {
   #hero { top: 28%; }
@@ -1857,7 +1905,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <main id="main">
   <div id="top"><div id="meta"><span id="title" title="Chat actions">New chat</span><span id="msgCount"></span><span id="cost" title="What this chat has cost"></span><button id="ctxPill" type="button" title="Chat context" hidden></button><button id="moreBtn" type="button" title="More"><svg class="i"><use href="#i-down"/></svg></button></div></div>
   <div id="chat" aria-live="polite"></div>
-  <div id="panel" hidden></div>
+  <div id="panel" class="pagebody" hidden></div>
   <div id="composer">
     <button id="scrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom"><svg class="i"><use href="#i-down"/></svg></button>
     <div id="slash" class="pop up" hidden></div>
@@ -1888,6 +1936,24 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <div id="menuPop" class="pop" hidden></div>
 <div id="toasts"></div>
 
+<div id="gallery" hidden role="dialog" aria-label="Picture">
+  <div class="bar"><span class="name" id="galName"></span><span class="count" id="galCount"></span>
+    <button class="gbtn" id="galDownload" title="Download"><svg class="i"><use href="#i-download"/></svg></button>
+    <button class="gbtn" id="galClose" title="Close (Esc)"><svg class="i"><use href="#i-x"/></svg></button></div>
+  <button class="gbtn nav prev" id="galPrev" title="Previous (←)"><svg class="i"><use href="#i-down"/></svg></button>
+  <div class="frame"><img id="galImg" alt=""></div>
+  <button class="gbtn nav next" id="galNext" title="Next (→)"><svg class="i"><use href="#i-down"/></svg></button>
+</div>
+<div id="toolWrap" class="modal-wrap" hidden>
+  <div class="backdrop" id="toolBackdrop"></div>
+  <div id="toolWin" class="theme-win tool-win" role="dialog" aria-labelledby="toolTitle">
+    <div class="win-head" id="toolHead">
+      <h4 id="toolTitle"><span id="toolIcon"></span><span id="toolName"></span></h4>
+      <span class="win-tools"><button class="win-btn" id="toolClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span>
+    </div>
+    <div class="win-body pagebody" id="toolBody"></div>
+  </div>
+</div>
 <div id="themeWrap" class="modal-wrap" hidden>
   <div class="backdrop" id="themeBackdrop"></div>
   <div id="themeWin" class="theme-win" role="dialog" aria-label="Theme">
@@ -2161,23 +2227,152 @@ function splitFiles(text) {
   text = String(text || "").replace(/\n*<file path="([^"]*)"[^>]*>[\s\S]*?<\/file>/g, (_, p) => { files.push(p); return ""; });
   return { text: text.trim(), files };
 }
-function userMsg(raw, images) {
-  const { text, files } = splitFiles(raw);
+// Your message. images: data: URLs (just sent) or the names the server saved them under (an opened chat).
+// opts.local: the files just attached, by name (opened from here until the chat is opened again); opts.command:
+// a slash command, which isn't part of the chat (no Edit or Delete).
+const fileLabel = (path) => String(path).split("/").pop().replace(/^\d{8}-\d{6}-(\d+-)?/, "");
+function userMsg(raw, images, opts) {
+  opts = opts || {};
+  let { text, files } = splitFiles(raw);
+  if (images && images.length) text = text.replace(/\n?\[\d+ images?\]$/, "").trim();   // the pictures are shown
+  const edit = opts.command ? "" : '<button class="footer-copy-btn" type="button" data-act="edit" title="Edit and send again">' + icon("pencil") + "</button>" +
+    '<button class="footer-copy-btn danger" type="button" data-act="delete" title="Delete this message and its reply">' + icon("trash") + "</button>";
   const el = add("user", '<div class="role">You<span class="role-timestamp"></span></div><div class="body"><div class="text"></div><div class="imgs"></div></div>' +
-    '<div class="msg-footer"><span class="msg-actions"><button class="footer-copy-btn" type="button" title="Copy">' + icon("copy") + "</button></span></div>");
+    '<div class="msg-footer"><span class="msg-actions">' + edit + '<button class="footer-copy-btn" type="button" data-act="copy" title="Copy">' + icon("copy") + "</button></span></div>");
+  if (opts.command) el.dataset.cmd = "1";
   const body = el.querySelector(".body");
   stamp(el);
   el.querySelector(".text").textContent = text;
+  el._text = text; el._files = files; el._images = images || []; el._local = opts.local || {};
   for (const f of files) {
     const line = document.createElement("div");
-    line.className = "att"; line.textContent = "📎 " + f.split("/").pop().replace(/^\d{8}-\d{6}-(\d+-)?/, "");
-    line.title = f;
+    line.className = "att"; line.textContent = "📎 " + fileLabel(f); line.tabIndex = 0; line.setAttribute("role", "button");
+    line.title = "Open " + fileLabel(f);
+    line.onclick = () => openAttachment(f, el._local[f.split("/").pop()]);
+    line.onkeydown = (e) => { if (e.key === "Enter") line.onclick(); };
     body.insertBefore(line, el.querySelector(".imgs"));
   }
-  for (const src of images || []) { const img = document.createElement("img"); img.src = src; img.alt = ""; el.querySelector(".imgs").appendChild(img); }
+  for (const src of images || []) {
+    const img = document.createElement("img"); img.alt = "";
+    if (String(src).startsWith("data:")) img.src = src;
+    else { img.dataset.name = src; savedImage(src).then((url) => { img.src = url; }, () => { img.alt = "(this picture isn't on the server any more)"; }); }
+    el.querySelector(".imgs").appendChild(img);
+  }
   if (!text) el.querySelector(".text").remove();
-  wireCopy(el.querySelector(".footer-copy-btn"), () => text || files.map((f) => f.split("/").pop()).join("\n"));
+  wireCopy(el.querySelector('[data-act="copy"]'), () => text || files.map((f) => f.split("/").pop()).join("\n"));
+  if (!opts.command) {
+    el.querySelector('[data-act="edit"]').onclick = () => editMessage(el);
+    el.querySelector('[data-act="delete"]').onclick = () => deleteMessage(el);
+  }
   return el;
+}
+// Pictures and files saved on the server come with the key, so they're fetched and shown as blob: URLs.
+const blobs = {};
+function authedBlob(path) {
+  if (!blobs[path]) blobs[path] = fetch(path, { headers: { "Authorization": "Bearer " + state.key } }).then((res) => {
+    if (!res.ok) { delete blobs[path]; throw new Error(res.status === 404 ? "it isn't on the server any more" : "can't get it (" + res.status + ")"); }
+    return res.blob();
+  });
+  return blobs[path];
+}
+const savedImage = (name) => authedBlob("/v1/images/" + encodeURIComponent(name)).then((b) => URL.createObjectURL(b));
+// A data: URL as a Blob (the page's Content-Security-Policy doesn't let fetch() read data: URLs).
+function dataUrlBlob(url) {
+  const [head, b64 = ""] = String(url).split(","), bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: (head.match(/^data:([^;,]+)/) || [])[1] || "application/octet-stream" });
+}
+// A file you sent (a long paste too): its text in a window, or the picture in the gallery, or a download.
+async function openAttachment(path, local) {
+  const name = String(path).split("/").pop(), label = fileLabel(path);
+  let blob;
+  try {
+    blob = local ? dataUrlBlob(local) : await authedBlob("/v1/uploads/" + encodeURIComponent(name));
+  } catch (e) { return toast(label + ": " + e.message, "error"); }
+  if (blob.type.startsWith("image/")) return openGallery(null, [{ src: URL.createObjectURL(blob), name: label }]);
+  const text = await blob.text();
+  if (!/^text\/|json|xml|javascript/.test(blob.type) && /[\x00-\x08\x0e-\x1f]/.test(text.slice(0, 4000))) {
+    return downloadBlob(blob, label);                  // a PDF, a zip…: the browser opens or saves it
+  }
+  const lines = text.split("\n").length;
+  showWindow(label, "file", (box) => {
+    box.innerHTML = '<p class="desc"></p><div class="actions"><button data-a="copy">' + icon("copy") + ' Copy</button><button data-a="dl">' + icon("download") +
+      ' Download</button></div><pre class="term-block viewer"></pre>';
+    box.querySelector(".desc").textContent = lines + " line" + (lines === 1 ? "" : "s") + " · " + (blob.size < 1024 ? blob.size + " B" : (blob.size / 1024).toFixed(1) + " KB") + (path.includes("/") ? " · " + path : "");
+    box.querySelector(".viewer").textContent = text;
+    box.querySelector('[data-a="copy"]').onclick = () => navigator.clipboard.writeText(text).then(() => toast("Copied", "success"), () => toast("Can't copy here", "error"));
+    box.querySelector('[data-a="dl"]').onclick = () => downloadBlob(blob, label);
+  });
+}
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+// Which of your messages this is (counted from 0), as the server counts them: slash commands aren't in the chat.
+const userIndex = (el) => [...chat.querySelectorAll(".msg.user:not([data-cmd])")].indexOf(el);
+function canChange(el) {
+  if (state.busy) { toast("Wait for the reply to finish (or stop it)", "warning"); return false; }
+  if (!state.session || userIndex(el) < 0) { toast("This message isn't saved yet", "warning"); return false; }
+  return true;
+}
+async function deleteMessage(el) {
+  if (!canChange(el) || !confirm("Delete this message and its reply? This can't be undone.")) return;
+  try {
+    await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/remove", { message: userIndex(el) });
+  } catch (e) { return toast(e.message, "error"); }
+  toast("Message deleted", "success");
+  await openSession(state.session, true);
+}
+// Edit in the bubble; Send removes this message and everything after it, then sends the new text (with the same
+// files and pictures) as a new message.
+function editMessage(el) {
+  if (!canChange(el) || el.classList.contains("editing")) return;
+  el.classList.add("editing");
+  const box = document.createElement("div");
+  box.className = "edit-box";
+  box.innerHTML = '<textarea></textarea><div class="row"><span class="hint"></span><button type="button" class="cancel">Cancel</button>' +
+    '<button type="button" class="send">Send</button></div>';
+  const ta = box.querySelector("textarea");
+  ta.value = el._text;
+  const kept = el._files.length + el._images.length;
+  box.querySelector(".hint").textContent = (kept ? "keeps the " + kept + " attachment" + (kept > 1 ? "s" : "") + " · " : "") + "replies after this are replaced";
+  el.querySelector(".body").prepend(box);
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const stop = () => { box.remove(); el.classList.remove("editing"); };
+  box.querySelector(".cancel").onclick = stop;
+  ta.onkeydown = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); box.querySelector(".send").click(); }
+  };
+  box.querySelector(".send").onclick = async () => {
+    const text = ta.value.trim();
+    if (!text && !kept) return toast("Write something, or delete the message", "warning");
+    if (!canChange(el)) return;
+    let attached;
+    try { attached = await reattach(el); } catch (e) { return toast("Can't keep an attachment: " + e.message, "error"); }
+    try {
+      await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/remove", { message: userIndex(el), following: true });
+    } catch (e) { return toast(e.message, "error"); }
+    await openSession(state.session, true);
+    state.images.push(...attached); chips();
+    $("input").value = text; resize();
+    submit();
+  };
+}
+// The files and pictures of a message, as attachments again (from this page, or fetched from the server).
+async function reattach(el) {
+  const toData = (blob) => new Promise((ok, fail) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = fail; r.readAsDataURL(blob); });
+  const out = [];
+  for (const f of el._files) {
+    const name = f.split("/").pop(), local = el._local[name];
+    out.push({ name: fileLabel(f), image: false, data: local || await toData(await authedBlob("/v1/uploads/" + encodeURIComponent(name))) });
+  }
+  for (const src of el._images) {
+    const data = String(src).startsWith("data:") ? src : await toData(await authedBlob("/v1/images/" + encodeURIComponent(src)));
+    out.push({ name: "image", image: true, data });
+  }
+  return out;
 }
 const TOOL_ICONS = { read: "file", write: "file", edit: "pencil", bash: "term", glob: "search", grep: "search", web_search: "globe",
                      web_fetch: "link", send_file: "paperclip", task: "bot", lsp: "cpu", browser: "globe" };
@@ -2316,15 +2511,26 @@ function showSent(d, output, isError) {
     fileBlob(id).then((blob) => {
       const url = URL.createObjectURL(blob);
       img.src = url;
-      img.onclick = () => window.open(url, "_blank");
       img.onload = () => { if (stick()) bottom(); };
     }).catch((e) => { d.innerHTML = '<span class="error">⏺ ' + esc(name) + ": " + esc(e.message) + "</span>"; });
   } else {
-    d.innerHTML = '<div class="filecard">' + icon("download") + '<div class="n"><b></b><span></span></div><button>Download</button></div>' +
-      (caption ? '<div class="cap"></div>' : "");
+    const readable = /^text\/|json|xml|javascript|yaml|csv|x-sh|x-python|markdown/.test(mime);
+    d.innerHTML = '<div class="filecard">' + icon("download") + '<div class="n"><b></b><span></span></div>' +
+      (readable ? '<button class="open">Open</button>' : "") + '<button class="dl">Download</button></div>' + (caption ? '<div class="cap"></div>' : "");
     d.querySelector(".n b").textContent = name;
     d.querySelector(".n span").textContent = size + " · " + mime;
-    d.querySelector("button").onclick = async () => {
+    if (readable) d.querySelector(".open").onclick = async () => {
+      try {
+        const blob = await fileBlob(id), text = await blob.text();
+        showWindow(name, "file", (box) => {
+          box.innerHTML = '<p class="desc"></p><div class="actions"><button data-a="copy">' + icon("copy") + ' Copy</button></div><pre class="term-block viewer"></pre>';
+          box.querySelector(".desc").textContent = size + " · " + mime;
+          box.querySelector(".viewer").textContent = text;
+          box.querySelector('[data-a="copy"]').onclick = () => navigator.clipboard.writeText(text).then(() => toast("Copied", "success"), () => toast("Can't copy here", "error"));
+        });
+      } catch (e) { toast(e.message, "error"); }
+    };
+    d.querySelector(".dl").onclick = async () => {
       try {
         const url = URL.createObjectURL(await fileBlob(id));
         const a = document.createElement("a");
@@ -2523,8 +2729,31 @@ function dayLabel(ts) {
 function showChat() {
   state.panel = null;
   $("panel").hidden = true; chat.hidden = false;
-  for (const n of document.querySelectorAll("[data-panel]")) n.classList.remove("active");
+  for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel !== state.tool) n.classList.remove("active");
   scrollBtn();
+}
+// The tool window, for something that isn't a tool (an opened file).
+function showWindow(title, iconName, fill) {
+  closeTheme();
+  if (state.tool) for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel === state.tool) n.classList.remove("active");
+  state.tool = null;
+  const w = $("toolWrap");
+  if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
+  $("toolIcon").innerHTML = icon(iconName);
+  $("toolName").textContent = title;
+  $("toolWin").setAttribute("aria-label", title);
+  const box = $("toolBody");
+  box.scrollTop = 0;
+  fill(box);
+}
+// The tool window: closed with ✕, Esc or a click beside it; what's under it (the chat) stays as it was.
+function closeTool() {
+  const w = $("toolWrap");
+  if (w.hidden) return;
+  w.hidden = true;
+  $("toolBody").innerHTML = "";
+  for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel === state.tool) n.classList.remove("active");
+  state.tool = null;
 }
 // Showing another chat while a reply is being written leaves it running on the server (each chat is answered on
 // its own); the sidebar shows it's answering, and coming back to it picks the reply up where it is.
@@ -2548,7 +2777,7 @@ async function openSession(id, quiet) {
   replaying = true;
   try {
     for (const t of data.turns || []) {
-      if (t.role === "user") userMsg(t.text);
+      if (t.role === "user") userMsg(t.text, t.images);
       else if (t.role === "assistant") aiMsg(markdown(t.text));
       else if (t.role === "tool") tools[t.id] = toolEl(t.name, t.arguments);
       else if (t.role === "tool_result" && tools[t.id]) toolDone(tools[t.id], t.text, t.is_error);
@@ -2925,21 +3154,36 @@ function openPanel(id, arg) {
   const p = id === "search" ? { id: "search", label: "Search", icon: "search", desc: "Every chat in this folder that mentions your words." }
                             : PANELS.find((x) => x.id === id);
   if (!p) return;
-  state.panel = id;
-  chat.hidden = true;
   closeTheme();
-  const panel = $("panel");
-  panel.hidden = false;
   for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
-  for (const n of document.querySelectorAll(".session")) n.classList.remove("active");
-  panel.innerHTML = "<h2>" + icon(p.icon) + "<span></span></h2>" + '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
-  panel.querySelector("h2 span").textContent = p.label;
+  let panel;
+  if (id === "search") {                          // a page in the chat area: its results open chats
+    closeTool();
+    state.panel = id;
+    chat.hidden = true;
+    panel = $("panel");
+    panel.hidden = false;
+    for (const n of document.querySelectorAll(".session")) n.classList.remove("active");
+    panel.innerHTML = "<h2>" + icon(p.icon) + "<span></span></h2>" + '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
+    panel.querySelector("h2 span").textContent = p.label;
+  } else {                                        // a tool: a window over the chat, like Theme
+    state.tool = id;
+    const w = $("toolWrap");
+    if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
+    $("toolIcon").innerHTML = icon(p.icon);
+    $("toolName").textContent = p.label;
+    $("toolWin").setAttribute("aria-label", p.label);
+    panel = $("toolBody");
+    panel.innerHTML = '<p class="desc"></p><div class="actions"></div><div id="out"></div>';
+  }
   panel.querySelector(".desc").textContent = p.desc;
   panel.scrollTop = 0;
   const actions = panel.querySelector(".actions"), out = panel.querySelector("#out");
-  const back = document.createElement("button");
-  back.textContent = "← Chat"; back.onclick = showChat; actions.appendChild(back);
-  if (id === "search") return searchPanel(actions, out, arg);
+  if (id === "search") {
+    const back = document.createElement("button");
+    back.textContent = "← Chat"; back.onclick = showChat; actions.appendChild(back);
+    return searchPanel(actions, out, arg);
+  }
   if (id === "settings") return settingsPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
@@ -3184,6 +3428,7 @@ function formBody(form, p) {
 // --- Theme window: pick a theme, or make one ---
 let themeTabNow = "browse", peek = false;
 function openTheme() {
+  closeTool();
   const w = $("themeWrap");
   if (w.hidden) { w.hidden = false; const s = $("themeWin").style; s.left = s.top = ""; s.translate = ""; }
   for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === "theme");
@@ -3451,11 +3696,22 @@ function renderCustomize() {
 function allCustomName(name) { return Theme.THEMES[name] || Theme.serverThemes[name] ? "" : (name || ""); }
 $("themeReset").onclick = () => { applyTheme(Theme.DEFAULT_THEME, true); toast("Back to the default theme", "success"); renderTheme(); };
 $("themeClose").onclick = closeTheme;
-$("themeBackdrop").onclick = closeTheme;
+$("toolClose").onclick = closeTool;
+// A click beside a window closes it; on the sidebar or the rail it also does what was clicked (another tool, a chat).
+function clickThrough(backdrop, close) {
+  backdrop.onclick = (e) => {
+    close();
+    const under = document.elementFromPoint(e.clientX, e.clientY);
+    const target = under && under.closest("#side [data-panel], #rail button, #side .session, #side .nav, #side .brand");
+    if (target) target.click();
+  };
+}
+clickThrough($("toolBackdrop"), closeTool);
+clickThrough($("themeBackdrop"), closeTheme);
 $("themePeek").onclick = () => setPeek(!peek);
 for (const t of document.querySelectorAll(".win-tab")) t.onclick = () => setThemeTab(t.dataset.tab);
-// The window can be dragged by its title bar.
-(function (win, handle) {
+// The windows can be dragged by their title bars.
+function draggable(win, handle) {
   let sx = 0, sy = 0, ox = 0, oy = 0, dragging = false;
   handle.addEventListener("pointerdown", (e) => {
     if (e.target.closest("button") || e.button) return;
@@ -3472,7 +3728,9 @@ for (const t of document.querySelectorAll(".win-tab")) t.onclick = () => setThem
   const end = () => { dragging = false; };
   handle.addEventListener("pointerup", end);
   handle.addEventListener("pointercancel", end);
-})($("themeWin"), $("themeHead"));
+}
+draggable($("themeWin"), $("themeHead"));
+draggable($("toolWin"), $("toolHead"));
 
 // --- / menu in the box ---
 function updateSlash() {
@@ -3532,7 +3790,7 @@ async function submit() {
     input.value = ""; resize(); sendMode();
     showChat();
     if (word === "/plan" || word === "/build") setMode(word.slice(1), true);
-    userMsg(text); bottom();
+    userMsg(text, null, { command: true }); bottom();
     await command(text);
     return;
   }
@@ -3542,7 +3800,8 @@ async function submit() {
   const attached = state.images.splice(0);
   chips();
   const imgs = attached.filter((a) => a.image), files = attached.filter((a) => !a.image);
-  userMsg(text + files.map((f) => '\n<file path="' + f.name + '"></file>').join(""), imgs.map((a) => a.data)); bottom();
+  userMsg(text + files.map((f) => '\n<file path="' + f.name + '"></file>').join(""), imgs.map((a) => a.data),
+          { local: Object.fromEntries(files.map((f) => [f.name, f.data])) }); bottom();
   const body = attached.length
     ? { input: [{ role: "user", content: [{ type: "input_text", text: text }]
         .concat(imgs.map((a) => ({ type: "input_image", image_url: a.data })))
@@ -3743,6 +4002,51 @@ $("chatsToggle").onclick = (e) => {
   toggleGroup($("chatsToggle"), $("sessions"));
 };
 $("toolsToggle").onclick = () => toggleGroup($("toolsToggle"), $("tools"));
+// --- Gallery: click a picture in the chat; ← → go through all of them ---
+const gal = { items: [], i: 0 };
+function chatPictures() {
+  return [...chat.querySelectorAll(".msg.user .imgs img, .msg.sent img, .msg.ai .body img")].filter((img) => img.src);
+}
+function openGallery(img, items) {
+  if (items) { gal.items = items; gal.i = 0; }
+  else {
+    const all = chatPictures();
+    gal.items = all.map((p) => ({ src: p.src, name: p.alt || p.title || (p.dataset.name ? "your picture" : "picture") }));
+    gal.i = Math.max(0, all.indexOf(img));
+  }
+  if (!gal.items.length) return;
+  $("gallery").hidden = false;
+  showPicture();
+}
+function showPicture() {
+  const it = gal.items[gal.i], many = gal.items.length > 1;
+  $("galImg").src = it.src; $("galImg").alt = it.name;
+  $("galName").textContent = it.name;
+  $("galCount").textContent = many ? gal.i + 1 + " / " + gal.items.length : "";
+  $("galPrev").hidden = $("galNext").hidden = !many;
+}
+function stepPicture(d) { if (gal.items.length > 1) { gal.i = (gal.i + d + gal.items.length) % gal.items.length; showPicture(); } }
+function closeGallery() { $("gallery").hidden = true; $("galImg").removeAttribute("src"); }
+$("gallery").onclick = (e) => { if (e.target === $("gallery") || e.target.classList.contains("bar")) closeGallery(); };
+$("galClose").onclick = closeGallery;
+$("galPrev").onclick = (e) => { e.stopPropagation(); stepPicture(-1); };
+$("galNext").onclick = (e) => { e.stopPropagation(); stepPicture(1); };
+$("galDownload").onclick = async () => {
+  const it = gal.items[gal.i];
+  try { downloadBlob(it.src.startsWith("data:") ? dataUrlBlob(it.src) : await (await fetch(it.src)).blob(), /\.\w{2,4}$/.test(it.name) ? it.name : "picture.png"); }
+  catch (e) { toast("Can't download it: " + e.message, "error"); }
+};
+document.addEventListener("keydown", (e) => {
+  if ($("gallery").hidden) return;
+  if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeGallery(); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); stepPicture(-1); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); stepPicture(1); }
+}, true);
+chat.addEventListener("click", (e) => {
+  const img = e.target.closest("img");
+  if (img && img.src && !img.closest(".edit-box")) { e.preventDefault(); openGallery(img); }
+});
+
 // --- The chat's top bar: More (rename, copy, fork, recap, export, delete) and the context ring ---
 let floating = null;                              // the More menu or the context popup, whichever is open
 function closeFloating() {
@@ -3938,7 +4242,10 @@ chat.addEventListener("click", (e) => {
 });
 document.addEventListener("click", (e) => { if (!$("menuPop").contains(e.target) && !e.target.closest("#modelBtn") && !e.target.closest("#think") && !e.target.closest("#moreBtn") && !e.target.closest("#title") && !e.target.closest("#providerBtn")) closePop(); });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { closePop(); closeTheme(); document.body.classList.remove("menu"); $("backdrop").hidden = true; }
+  if (e.key === "Escape") {                       // the topmost thing first: a menu, then a window
+    if (!$("menuPop").hidden) { closePop(); return; }
+    closeTheme(); closeTool(); document.body.classList.remove("menu"); $("backdrop").hidden = true;
+  }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPanel("search"); }
 });

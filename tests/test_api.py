@@ -33,7 +33,7 @@ def text_reply(text, tokens=(10, 2)):
             {"choices": [], "usage": {"prompt_tokens": tokens[0], "completion_tokens": tokens[1], "cost": 0.001}}]
 
 
-async def request(port, method, path, body=None, key=KEY, headers=None):
+async def request(port, method, path, body=None, key=KEY, headers=None, as_bytes=False):
     """Raw HTTP, so the test client isn't affected by the mocked httpx."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     data = json.dumps(body).encode() if body is not None else b""
@@ -50,7 +50,7 @@ async def request(port, method, path, body=None, key=KEY, headers=None):
     lines = head.decode().split("\r\n")
     status = int(lines[0].split()[1])
     hdrs = {k.lower(): v.strip() for k, _, v in (line.partition(":") for line in lines[1:])}
-    return status, hdrs, payload.decode()
+    return status, hdrs, payload if as_bytes else payload.decode()
 
 
 def sse_events(text):
@@ -462,15 +462,15 @@ def test_tools_run_by_claude_stream_while_the_turn_runs(sandbox, monkeypatch):
         connection = contextvars.Context()          # Claude's connection: the chat's tab, no turn of its own
         connection.run(nc.CURRENT_TAB.set, tab)
         await connection.run(asyncio.ensure_future, nc.run_tool("glob", {"pattern": "*"}))
-        seen_mid_turn.extend(e["event"] for e in api_box[0].runs[run_box[0]].events)
+        running = next(r for r in api_box[0].runs.values() if r.tab is tab)
+        seen_mid_turn.extend(e["event"] for e in running.events)
         nc.emit("delta", text="done")
     monkeypatch.setattr(nc, "send", fake_send)
-    api_box, run_box = [], []
+    api_box = []
 
     async def test(port, api):
         api_box.append(api)
         body = json.loads((await request(port, "POST", "/v1/runs", {"input": "look around", "session_id": "t"}))[2])
-        run_box.append(body["run_id"])
         run = api.runs[body["run_id"]]
         await run.task
         assert run.status == "completed"
@@ -527,7 +527,8 @@ def test_a_claude_connection_made_during_a_turn_streams_the_next_turns_tools(san
         done = asyncio.get_running_loop().create_future()
         await nc.st.client.calls.put(("glob", {"pattern": "*"}, done))
         await done
-        seen.extend(e["event"] for e in boxes[0].runs[boxes[1]].events)
+        running = next(r for r in boxes[0].runs.values() if r.prompt == text)
+        seen.extend(e["event"] for e in running.events)
     monkeypatch.setattr(nc, "send", fake_send)
     boxes = []
 
@@ -535,7 +536,6 @@ def test_a_claude_connection_made_during_a_turn_streams_the_next_turns_tools(san
         boxes.append(api)
         for text in ("first", "second"):
             body = json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "c"}))[2])
-            boxes[1:] = [body["run_id"]]
             await api.runs[body["run_id"]].task
         assert "tool.started" in seen and "tool.completed" in seen        # the second turn got its tool, live
         first = next(r for r in api.runs.values() if r.prompt == "first")
@@ -736,3 +736,129 @@ def test_slow_clients_and_too_many_queued_runs_are_refused(monkeypatch):
     closed, status, body = with_server(test)
     assert closed == b""
     assert status == 429 and "already waiting" in body
+
+
+# --- Images for text-only models, files sent with messages, editing and deleting your messages ---
+
+def test_a_model_that_cant_see_images_gets_a_note_instead(sandbox, monkeypatch):
+    """Z.AI's GLM models take only text: an image part made every request of the chat fail. The first refusal is
+    remembered and the turn goes on at once with a note saying where the image is; a provider known to be
+    text-only gets the note from the start."""
+    from test_nanocode import mock_http, sse
+    sent = []
+
+    def handler(req):
+        body = json.loads(req.content)
+        sent.append(body["messages"])
+        if any(isinstance(m["content"], list) for m in body["messages"]):
+            return httpx.Response(400, json={"error": {"message": "messages.content.type is invalid, allowed values: ['text']"}})
+        return sse(text_reply("I can't see it"))
+    import httpx
+    mock_http(monkeypatch, handler)
+    nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "some/text-model", "k"
+
+    async def test(port, api):
+        body = {"input": [{"role": "user", "content": [{"type": "input_text", "text": "what's this?"},
+                                                        {"type": "input_image", "image_url": f"data:image/png;base64,{b64(PNG)}"}]}],
+                "session_id": "img"}
+        run = api.runs[json.loads((await request(port, "POST", "/v1/runs", body))[2])["run_id"]]
+        await run.task
+        assert run.status == "completed" and run.text == "I can't see it"
+        assert isinstance(sent[0][-1]["content"], list)                       # tried with the image once
+        note = sent[-1][-1]["content"]
+        assert isinstance(note, str) and note.startswith("what's this?") and "can't see images" in note and ".png" in note
+        assert ("images", "some/text-model") in nc.st.no_think
+        # the image is kept with the chat: shown again, and served to the page
+        turns = json.loads((await request(port, "GET", "/v1/sessions/img"))[2])["turns"]
+        name = turns[0]["images"][0]
+        status, headers, data = await request(port, "GET", f"/v1/images/{name}", as_bytes=True)
+        assert status == 200 and data == PNG and headers["content-type"] == "image/png"
+        assert (await request(port, "GET", "/v1/images/..%2F..%2Fconfig.json"))[0] == 404
+        assert (await request(port, "GET", "/v1/images/nope.png"))[0] == 404
+    with_server(test)
+    # a provider that says which of its models are text-only: no failed request first
+    zai = nc.API_PROVIDERS["zai"]
+    assert not zai.sees_images("glm-5.4") and zai.sees_images("glm-5v")
+    nc.st.config["providers"] = {"zai": {"vision": True}}
+    assert zai.sees_images("glm-5.4")                                   # the config wins
+
+
+def test_a_pasted_text_or_file_can_be_opened_again(sandbox, monkeypatch):
+    fake_openrouter(monkeypatch, [text_reply("Read it.")])
+
+    async def test(port, api):
+        body = {"input": [{"role": "user", "content": [{"type": "input_text", "text": "check this log"},
+                                                        {"type": "input_file", "filename": "pasted-text-1.txt",
+                                                         "file_data": "data:text/plain;base64," + b64("line one\nline two ✓".encode())}]}],
+                "session_id": "p"}
+        run = api.runs[json.loads((await request(port, "POST", "/v1/runs", body))[2])["run_id"]]
+        await run.task
+        turns = json.loads((await request(port, "GET", "/v1/sessions/p"))[2])["turns"]
+        path = turns[0]["text"].split('<file path="')[1].split('"')[0]
+        name = path.split("/")[-1]
+        status, headers, data = await request(port, "GET", "/v1/uploads/" + name, as_bytes=True)
+        assert status == 200 and data.decode() == "line one\nline two ✓" and headers["content-type"].startswith("text/plain")
+        assert (await request(port, "GET", "/v1/uploads/..%2Fapi.json"))[0] == 404
+        assert (await request(port, "GET", "/v1/uploads/.hidden"))[0] == 404
+    with_server(test)
+
+
+def test_your_messages_can_be_deleted_or_edited(sandbox, monkeypatch):
+    fake_openrouter(monkeypatch, [text_reply("answer")])
+
+    async def test(port, api):
+        for text in ("one", "two", "three"):
+            run = api.runs[json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "e"}))[2])["run_id"]]
+            await run.task
+        said = lambda: [t["text"] for t in json.loads(_said[0])["turns"] if t["role"] == "user"]   # noqa: E731
+        _said = [None]
+
+        async def users():
+            _said[0] = (await request(port, "GET", "/v1/sessions/e"))[2]
+            return said()
+        # delete "two" and its reply: the others stay, with theirs
+        status, _, body = await request(port, "POST", "/v1/sessions/e/remove", {"message": 1})
+        assert status == 200 and json.loads(body)["messages"] == 2
+        assert await users() == ["one", "three"]
+        assert [m["content"] for m in api.chats["e"].messages] == ["one", "answer", "three", "answer"]
+        # edit "three": it and everything after it go (the page then sends the new text)
+        assert (await request(port, "POST", "/v1/sessions/e/remove", {"message": 1, "following": True}))[0] == 200
+        assert await users() == ["one"]
+        assert (await request(port, "POST", "/v1/sessions/e/remove", {"message": 5}))[0] == 404
+        assert (await request(port, "POST", "/v1/sessions/e/remove", {"message": "1"}))[0] == 400
+        assert (await request(port, "POST", "/v1/sessions/nope/remove", {"message": 0}))[0] == 404
+        api.runs["busy"] = types.SimpleNamespace(done=False, session_id="e", command=False)
+        assert (await request(port, "POST", "/v1/sessions/e/remove", {"message": 0}))[0] == 409
+        del api.runs["busy"]
+    with_server(test)
+
+
+def test_editing_a_claude_chat_goes_on_in_a_new_conversation(sandbox, monkeypatch):
+    """Claude Code's conversation can't be changed: the chat goes on in a new one, which gets the chat as it is now."""
+    disconnected = []
+
+    class FakeClient:
+        async def disconnect(self):
+            disconnected.append(True)
+
+    async def fake_client(resume=None):
+        return FakeClient()
+    monkeypatch.setattr(nc, "make_client", fake_client)
+    monkeypatch.setattr(nc, "sdk", nc.sdk or object())
+    nc.st.backend, nc.st.provider, nc.st.model = "sdk", "claude", "claude-opus-5-5"
+    nc.ensure_project_dir()
+    nc.sessions_dir().mkdir(parents=True, exist_ok=True)
+    turns = [{"role": "user", "text": "first"}, {"role": "assistant", "text": "reply one"},
+             {"role": "user", "text": "second"}, {"role": "tool", "id": "t", "name": "glob", "arguments": {}},
+             {"role": "tool_result", "id": "t", "text": "x"}, {"role": "assistant", "text": "reply two"}]
+    (nc.sessions_dir() / "c.json").write_text(json.dumps({"id": "c", "title": "a Claude chat", "backend": "sdk",
+                                                          "sdk_session_id": "abc", "turns": turns, "messages": []}))
+
+    async def test(port, api):
+        status, _, body = await request(port, "POST", "/v1/sessions/c/remove", {"message": 1})
+        assert status == 200, body
+        saved = json.loads((nc.sessions_dir() / "c.json").read_text())
+        assert [t["text"] for t in saved["turns"] if t["role"] == "user"] == ["first"]
+        assert saved["sdk_session_id"] is None and "reply one" in saved["handoff"] and "second" not in saved["handoff"]
+        assert disconnected and api.chats["c"].client is None
+    with_server(test)

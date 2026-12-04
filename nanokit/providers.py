@@ -4,6 +4,7 @@ here says where to send the request, with which key, which fields it takes, what
 import asyncio
 import getpass
 import os
+import re
 import sys
 import time
 
@@ -31,14 +32,22 @@ class Provider:
     "providers": {"<name>": {"base_url", "api_key", "models": [...], "headers": {...}, "max_tokens", "reasoning"}}"""
 
     def __init__(self, name, label, desc, base_url, env=(), default=None, models=(), keys_url="",
-                 needs_key=True, reasoning=False, max_tokens="max_tokens", usage_option=True, local=False):
+                 needs_key=True, reasoning=False, max_tokens="max_tokens", usage_option=True, local=False, vision=None):
         self.name, self.label, self.desc, self.base_url = name, label, desc, base_url
         self.env, self.default, self.known = tuple(env), default, list(models)
         self.keys_url, self.needs_key, self.reasoning, self.local = keys_url, needs_key, reasoning, local
         self.max_tokens = max_tokens      # "max_tokens", "max_completion_tokens", a cap (int), or None: not sent
         self.usage_option = usage_option  # sends stream_options.include_usage (Mistral rejects unknown fields)
+        self.vision = vision              # model name -> whether it takes images; None: assume it does (or learn)
         self._models = {}                 # (url, key) -> (when, {model: description}, reachable: True/False/None)
         self._fetching = {}               # (url, key) -> the background task asking the API
+
+    def sees_images(self, model):
+        """Whether a model takes images ("vision": true/false in the provider's config wins)."""
+        configured = self.settings().get("vision")
+        if isinstance(configured, bool):
+            return configured
+        return True if self.vision is None else bool(self.vision(model or ""))
 
     def settings(self):
         value = (nc.st.config.get("providers") or {}).get(self.name)
@@ -262,7 +271,8 @@ PROVIDER_LIST = [
              ["CUSTOM_API_KEY"], needs_key=False, max_tokens=None),
     Provider("zai", "Z.AI", "GLM models on the GLM Coding Plan, pay per month", "https://api.z.ai/api/coding/paas/v4",
              ["ZAI_API_KEY"], "glm-5.4", ["glm-5.4", "glm-5.3", "glm-5.3-flash"], "https://z.ai/manage-apikey/apikey-list",
-             reasoning=True, max_tokens=None),
+             reasoning=True, max_tokens=None,
+             vision=lambda model: bool(re.search(r"\dv\b|\dv[-.]|vision", model.lower()))),   # GLM-xV sees; the rest is text
 ]
 
 for _p in PROVIDER_LIST:

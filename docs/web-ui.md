@@ -17,7 +17,7 @@ A sidebar with every nanocode feature, and the chat next to it:
 
 - **Chats:** this project's saved chats; click one to continue it. The `⋯` menu (or a right-click) forks a chat, downloads it as Markdown or JSON, or deletes it. **New chat** is `Ctrl+Shift+O`.
 - **Search** (`Ctrl+K`): every chat in this folder that mentions your words, with the matching part.
-- **Tools**, each a page with its terminal output and buttons for the usual actions:
+- **Tools**, each opening in a window over the chat (like Theme: drag it by its title, close it with ✕, Esc or a click beside it; clicking another tool in the sidebar switches to it), with its terminal output and buttons for the usual actions:
 
 | Page | What you can do there |
 |---|---|
@@ -51,6 +51,8 @@ In the message box:
 - **Bubbles** (Theme → Customize → Bubbles, the same in every theme): for your messages and for the replies, the background, border, name and time, corner rounding and padding; plus the width, the text size, the tokens and cost line, the copy button and a shadow. Start from Bubbles, Compact, Minimal (plain replies) or Flat (like the terminal), then change anything on its own. Tokens and cost after each reply, and a browser notification when a reply finishes in a background tab.
 
 **Several chats at once:** while a reply is being written you can start a new chat or open another one, and send there too. The first one goes on on the server: its chat blinks in the sidebar ("answering…"), opening it shows the reply where it is, and when it finishes you get a notice.
+
+**Your messages:** each has **Edit** (change it and send it again, with the same attachments; the replies after it are replaced) and **Delete** (the message and its reply). On the Claude subscription the chat then goes on in a new Claude conversation, which gets the chat as it is now. Files you attached, a long paste too, open again with a click (📎), and every picture in the chat, yours or the model's, opens in a **gallery** (← → to go through them, Esc to close). A text file the model sends has **Open** besides Download.
 
 Reloading the page (or opening it on another device) keeps everything: every chat shows its whole history, on every provider, and a reply that's still being written is picked up where it is.
 
