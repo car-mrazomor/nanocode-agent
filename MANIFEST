@@ -45,3 +45,4 @@ nanokit/voice.py
 nanokit/web_tools.py
 nanokit/web.py
 nanokit/web/index.html
+nanokit/web/logo.png

@@ -20,22 +20,13 @@ from nanokit import cli
 
 PAGE = Path(__file__).resolve().parent / "web" / "index.html"
 
-ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="512" height="512">
-<title>nanocode</title>
-<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
-<stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/>
-</linearGradient></defs>
-<rect x="1" y="1" width="46" height="46" rx="12" fill="#1b1d21" stroke="#34373d"/>
-<rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#g)"/>
-<path d="M24 17l9 7-9 7" fill="none" stroke="#e6e7ea" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-"""
+LOGO = PAGE.parent / "logo.png"     # the logo (favicon, installed app, the mark beside replies)
 
 MANIFEST = {
     "name": "nanocode", "short_name": "nanocode", "description": "A small coding agent",
     "start_url": "./", "scope": "./", "display": "standalone",
     "background_color": "#0a0a0a", "theme_color": "#0a0a0a",
-    "icons": [{"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}],
+    "icons": [{"src": "logo.png", "sizes": "512x512", "type": "image/png", "purpose": "any"}],
 }
 
 # Makes the page installable; it never caches anything (the chat is always live).
@@ -59,8 +50,11 @@ def static(path):
             return None
     if path == "/manifest.webmanifest":
         return "application/manifest+json", json.dumps(MANIFEST).encode(), {}
-    if path == "/icon.svg":
-        return "image/svg+xml", ICON.encode(), {"Cache-Control": "max-age=86400"}
+    if path == "/logo.png":
+        try:
+            return "image/png", LOGO.read_bytes(), {"Cache-Control": "max-age=86400"}
+        except OSError:
+            return None
     if path == "/sw.js":
         return "text/javascript", SERVICE_WORKER.encode(), {"Cache-Control": "no-cache"}
     return None

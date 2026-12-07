@@ -289,7 +289,8 @@ def test_openrouter_auth_error_is_clear(sandbox, monkeypatch):
     mock_http(monkeypatch, lambda req: httpx.Response(401, json={"error": {"message": "No auth"}}))
     run(nc.run_input("hi"))
     assert "nanocode setup" in nc.st.last_error
-    assert nc.st.messages == [{"role": "user", "content": "hi"}]
+    assert [{k: v for k, v in m.items() if k != "time"} for m in nc.st.messages] == [{"role": "user", "content": "hi"}]
+    assert isinstance(nc.st.messages[0]["time"], float)      # when it was said, kept with the chat
 
 
 def test_ollama_turn(sandbox, monkeypatch):

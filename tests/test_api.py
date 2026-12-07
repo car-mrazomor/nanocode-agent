@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import time
 import sys
 import types
 from pathlib import Path
@@ -895,3 +896,80 @@ def test_an_event_stream_resumes_and_keeps_an_idle_connection_alive(sandbox, mon
         assert [n for n, _ in missed] == [n for n, _ in everything][2:] and missed[0][1]["text"] == "two"
         assert run.status == "completed" and run.text == "one two"
     with_server(test)
+
+
+def test_a_temporary_chat_is_never_saved_and_uses_no_memory(sandbox, monkeypatch):
+    """The web app's temporary chat: answered like any other, but never written, listed or remembered."""
+    nc.global_memory_file().parent.mkdir(parents=True, exist_ok=True)
+    nc.global_memory_file().write_text("The user's name is Secret Person.\n")
+    sent = fake_openrouter(monkeypatch, [text_reply("first"), text_reply("second"), text_reply("saved one")])
+
+    async def test(port, api):
+        status, _, body = await request(port, "POST", "/v1/runs", {"input": "hello there", "temporary": True})
+        assert status == 202
+        run_id = json.loads(body)["run_id"]
+        events = sse_events((await request(port, "GET", f"/v1/runs/{run_id}/events"))[2])
+        sid = next(d for n, d in events if n == "run.started")["session_id"]
+        assert events[-1][0] == "run.completed"
+        # the next message continues it (the page sends its id; no flag needed)
+        run2 = json.loads((await request(port, "POST", "/v1/runs", {"input": "and again", "session_id": sid}))[2])["run_id"]
+        await request(port, "GET", f"/v1/runs/{run2}/events")
+        system = sent[1]["messages"][0]["content"]
+        assert "Secret Person" not in system and "# Temporary chat" in system and "# Learning" not in system
+        assert [m["content"] for m in sent[1]["messages"] if m["role"] == "user"] == ["hello there", "and again"]
+        tools = {t["function"]["name"] for t in sent[1]["tools"]}
+        assert "read" in tools and not tools & nc.TEMPORARY_HIDDEN_TOOLS
+        # nothing on disk, nothing in the list; it lives in its open tab only
+        assert not list(nc.sessions_dir().glob("*.json")) if nc.sessions_dir().is_dir() else True
+        assert json.loads((await request(port, "GET", "/v1/sessions"))[2])["data"] == []
+        assert sid in api.temporary_ids and api.chats[sid].session["temporary"]
+        ctx = await request(port, "GET", f"/v1/sessions/{sid}/context")
+        assert ctx[0] == 200 and json.loads(ctx[2])["messages"] >= 2, ctx
+        # a normal chat beside it still has its memory and is saved
+        run3 = json.loads((await request(port, "POST", "/v1/runs", {"input": "normal", "session_id": "normal-1"}))[2])["run_id"]
+        await request(port, "GET", f"/v1/runs/{run3}/events")
+        assert "Secret Person" in sent[2]["messages"][0]["content"]
+        await api.close_chat("normal-1")
+        assert [s["id"] for s in json.loads((await request(port, "GET", "/v1/sessions"))[2])["data"]] == ["normal-1"]
+        # a saved chat can't be turned temporary
+        bad = json.loads((await request(port, "POST", "/v1/runs", {"input": "x", "session_id": "normal-1", "temporary": True}))[2])["run_id"]
+        await request(port, "GET", f"/v1/runs/{bad}/events")
+        assert api.runs[bad].status == "failed" and "can't become temporary" in api.runs[bad].error
+        # ending it (the page deletes it when you leave): gone, and still nothing written
+        assert (await request(port, "DELETE", f"/v1/sessions/{sid}"))[0] == 200
+        assert sid not in api.chats and sid not in api.temporary_ids
+        assert sorted(p.stem for p in nc.sessions_dir().glob("*.json")) == ["normal-1"]
+
+    with_server(test)
+
+
+def test_messages_keep_their_time_and_it_never_reaches_the_model(sandbox, monkeypatch):
+    """The page shows when each message was said, also in a chat opened again; the model never sees that field."""
+    sent = fake_openrouter(monkeypatch, [text_reply("first answer"), text_reply("second answer")])
+
+    async def test(port, api):
+        before = time.time()
+        for text in ("one", "two"):
+            run = json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "timed"}))[2])["run_id"]
+            await request(port, "GET", f"/v1/runs/{run}/events")
+        assert all("time" not in m for body in sent for m in body["messages"])
+        await api.close_chat("timed")
+        turns = json.loads((await request(port, "GET", "/v1/sessions/timed"))[2])["turns"]
+        said = [(t["role"], t["text"]) for t in turns]
+        assert said == [("user", "one"), ("assistant", "first answer"), ("user", "two"), ("assistant", "second answer")]
+        assert all(before <= t["time"] <= time.time() for t in turns)
+        assert [t["time"] for t in turns] == sorted(t["time"] for t in turns)
+
+    with_server(test)
+
+
+def test_times_survive_a_provider_switch_and_old_chats_have_none(sandbox):
+    msgs = [{"role": "user", "content": "hi", "time": 100.0}, {"role": "assistant", "content": "hello", "time": 101.0},
+            {"role": "user", "content": "old one"}]
+    turns = nc.messages_to_turns(msgs)
+    assert [t.get("time") for t in turns] == [100.0, 101.0, None]
+    assert [m.get("time") for m in nc.turns_to_messages(turns)] == [100.0, 101.0, None]
+    assert all("time" not in m for m in nc.with_images(msgs))
+    assert all("time" not in m for m in nc.to_ollama_messages(msgs))     # Ollama's are built field by field
+    assert nc.transcript_time({"timestamp": "2026-12-07T20:28:30.000Z"}) == {"time": 1796675310.0}
+    assert nc.transcript_time({}) == {}

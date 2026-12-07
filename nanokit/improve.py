@@ -38,7 +38,7 @@ STATE = {"last": 0.0, "running": None}
 
 
 def enabled():
-    return nc.st.config.get("self_improve") is True
+    return nc.st.config.get("self_improve") is True and not nc.is_temporary()   # a temporary chat teaches nothing
 
 
 def prune():

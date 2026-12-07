@@ -111,6 +111,7 @@ curl .../v1/runs/run_…                                                        
 Events: `run.started`, `delta` (reply text), `tool.started`, `tool.completed`, `usage`, then `run.completed`, `run.failed` or `run.cancelled`.
 
 - `"mode": "plan"` (or `"build"`) sets the mode before the turn: in plan mode the model only reads and plans.
+- `"temporary": true` (on a chat's first turn) makes it a temporary chat: never saved or listed in `/v1/sessions`, no memory or skills in its prompt, and no `remember`, `skill`, `save_skill` or `session_search` tools. It lives in the server's memory while it's open; `DELETE /v1/sessions/{id}` ends it (and a server restart does).
 - `"command": true` runs `input` as a slash command, as if typed in the terminal: `{"input": "/stats", "command": true}`. What it prints comes as `output` events (with the terminal's colors as ANSI codes); a command that starts a turn (`/compact`, a skill) also streams it as usual. `/undo`, `/redo` and `/rollback <n>` need `"confirmed": true`, meaning you asked the person first. Commands that need a terminal or change the server (`/tab`, `/editor`, `/provider`, `/update`, `/auto`…) are refused with `400` (the provider is switched with `POST /v1/provider`); `GET /v1/workspace` lists the ones you can run. With a read-only API, only commands that change nothing are allowed.
 
 ## Files from the model

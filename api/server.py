@@ -52,7 +52,8 @@ class ApiError(Exception):
 class ApiRun:
     """One agent turn requested over the API: its events, so clients can stream, poll or attach later."""
 
-    def __init__(self, prompt, session_id=None, images=None, command=False, confirmed=False, mode=None):
+    def __init__(self, prompt, session_id=None, images=None, command=False, confirmed=False, mode=None, temporary=False):
+        self.temporary = temporary  # a temporary chat: never saved, no memory or skills (the web app's)
         self.images = images or []  # [(mime, bytes)] sent with the prompt
         self.command, self.confirmed, self.mode = command, confirmed, mode   # a slash command (see web_command)
         self.id = "run_" + os.urandom(8).hex()
@@ -134,6 +135,7 @@ class ApiServer:
         # Each chat runs in a tab of its own (nanocode's per-chat state, as the terminal's tabs), so several chats
         # can be answered at once. One turn at a time per chat: its lock.
         self.chats = {}              # session id -> nanocode Tab, the most recently used last
+        self.temporary_ids = set()   # temporary chats: only in memory (their tab), never listed or saved
         self.chat_locks = {}         # session id -> asyncio.Lock ("" for commands not about a chat)
         self.runs = {}
         self.responses, self.conversations = self.load()
@@ -164,10 +166,10 @@ class ApiServer:
     # --- running turns ---
 
     def start(self, prompt, session_id=None, instructions=None, images=None, command=False, confirmed=False,
-              mode=None):
+              mode=None, temporary=False):
         if sum(r.status == "queued" for r in self.runs.values()) >= API_MAX_QUEUED:
             raise ApiError(429, f"{API_MAX_QUEUED} turns are already waiting; try again later", "rate_limit_error")
-        run = ApiRun(prompt, session_id, images, command, confirmed, mode)
+        run = ApiRun(prompt, session_id, images, command, confirmed, mode, temporary)
         self.runs[run.id] = run
         while len(self.runs) > 200:  # forget the oldest finished runs
             old = next((r for r in self.runs.values() if r.done), None)
@@ -221,6 +223,12 @@ class ApiServer:
         if run.mode and not lock_free:
             from nanokit import modes
             modes.set_mode(run.mode)
+        if run.temporary and not run.command:
+            if not nc.st.session.get("temporary") and (nc.st.session.get("title") or nc.st.messages):
+                raise ValueError("a saved chat can't become temporary: start a new one")
+            nc.st.session["temporary"] = True          # for as long as it's open; it's gone when it's closed
+        if nc.st.session.get("temporary"):
+            self.temporary_ids.add(nc.st.session["id"])
         run.session_id = nc.st.session["id"]
         if not run.command:   # a Claude chat's transcript is written as the turn runs: its history stops here
             run.asked_before = await asyncio.to_thread(user_turns_saved, run.session_id)
@@ -280,8 +288,15 @@ class ApiServer:
         """Closes a chat's tab (saved first; its Claude connection ends). It's opened again when it's used."""
         tab = self.chats.pop(session_id, None)
         self.chat_locks.pop(session_id, None)
+        self.temporary_ids.discard(session_id)
         if tab is None:
             return
+        if (tab.session or {}).get("temporary"):       # gone for good: Claude Code's own copy too
+            sdk_id = tab.session.get("sdk_session_id")
+            path = nc.claude_transcript(sdk_id) if sdk_id else None
+            if path:
+                with contextlib.suppress(OSError):
+                    path.unlink()
         if tab in nc.st.tabs:
             nc.st.tabs.remove(tab)
         with nc.for_tab(tab):
@@ -299,7 +314,8 @@ class ApiServer:
         for session_id in list(self.chats):
             if len(self.chats) <= keep:
                 break
-            if not self.chat_busy(session_id):
+            temporary = session_id in self.temporary_ids     # closing one ends it: the newest few stay open
+            if not self.chat_busy(session_id) and (not temporary or len(self.temporary_ids) > keep):
                 await self.close_chat(session_id)
 
     async def stop(self, run):
@@ -408,7 +424,7 @@ class ApiServer:
             saved = {c["id"] for c in listed}
             new = [{"id": sid, "title": ((r.tab.session.get("title") if r.tab else None) or r.prompt[:60].strip()),
                     "created": r.created, "updated": r.created, "model": nc.st.model, "running": True}
-                   for sid, r in answering.items() if sid not in saved]     # a new chat's first reply: no file yet
+                   for sid, r in answering.items() if sid not in saved and sid not in self.temporary_ids and not r.temporary]     # a new chat's first reply: no file yet
             return await write_json(writer, 200, {"object": "list", "data": new + listed})
         if method == "GET" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
             return await write_json(writer, 200, await self.session_with_run(parts[2]))
@@ -432,7 +448,11 @@ class ApiServer:
             nc.save_config()
             return await write_json(writer, 200, {"object": "nanocode.context_settings", "auto_compact": data["auto_compact"]})
         if method == "DELETE" and parts[:2] == ["v1", "sessions"] and len(parts) == 3:
-            deleted = await self.delete_sessions([api_session_id(parts[2])])
+            sid = api_session_id(parts[2])
+            temporary = sid in self.temporary_ids            # only in memory: ending it is deleting it
+            deleted = await self.delete_sessions([sid])
+            if temporary:
+                deleted = [sid]
             if not deleted:
                 raise ApiError(404, f"no saved session '{parts[2]}'", "not_found")
             return await write_json(writer, 200, {"object": "list", "deleted": deleted})
@@ -535,7 +555,8 @@ class ApiServer:
                 run = self.start(text, session_id, command=True, confirmed=bool(data.get("confirmed")), mode=mode)
                 return await write_json(writer, 202, {"run_id": run.id, "status": "started"})
             prompt, history, instructions, images = api_prompt(data.get("input"), data.get("instructions"))
-            run = self.start(api_with_history(prompt, history), session_id, instructions, images, mode=mode)
+            run = self.start(api_with_history(prompt, history), session_id, instructions, images, mode=mode,
+                             temporary=data.get("temporary") is True)
             return await write_json(writer, 202, {"run_id": run.id, "status": "started"})
         if parts[:2] == ["v1", "runs"] and len(parts) >= 3:
             run = self.runs.get(parts[2])
@@ -1272,7 +1293,12 @@ async def api_switch_provider(name, model=None):
 def api_context(session_id, tab=None):
     """How full a chat's context window is (estimated as nanocode does: about 4 characters a token), with what the
     page's context popup shows: model, messages, cost, and when auto compact steps in."""
-    data = read_session_file(session_id)
+    try:
+        data = read_session_file(session_id)
+    except ApiError:
+        if tab is None or not (tab.session or {}).get("temporary"):
+            raise
+        data = {"usage": {"cost": tab.usage.get("cost", 0)}}   # a temporary chat: only in its open tab
     if tab is not None and tab.messages:
         messages = list(tab.messages)                # the chat as it is now, mid-turn included
     else:

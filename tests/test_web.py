@@ -21,8 +21,8 @@ def test_page_and_pwa_files_need_no_key(sandbox):
         assert "http://" not in body.replace("http://www.w3.org", "") and "https://cdn" not in body   # no CDN
         status, headers, body = await request(port, "GET", "/manifest.webmanifest", key=None)
         assert status == 200 and json.loads(body)["display"] == "standalone"
-        status, _, body = await request(port, "GET", "/icon.svg", key=None)
-        assert status == 200 and body.startswith("<svg")
+        status, headers, body = await request(port, "GET", "/logo.png", key=None, as_bytes=True)
+        assert status == 200 and headers["content-type"] == "image/png" and body.startswith(b"\x89PNG")
         status, _, body = await request(port, "GET", "/sw.js", key=None)
         assert status == 200 and "fetch" in body
         status, _, _ = await request(port, "GET", "/v1/sessions", key=None)

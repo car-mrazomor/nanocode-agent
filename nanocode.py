@@ -13,6 +13,7 @@ import base64
 import codecs
 import contextvars
 import dataclasses
+import datetime
 import difflib
 import fnmatch
 import getpass
@@ -806,12 +807,12 @@ def record_turn(kind, data):
     if not isinstance(turns, list):
         turns = st.session["turns"] = []
     if kind == "user":
-        turns.append({"role": "user", "text": data["text"], **({"images": list(data["images"])} if data.get("images") else {})})
+        turns.append({"role": "user", "text": data["text"], "time": time.time(), **({"images": list(data["images"])} if data.get("images") else {})})
     elif kind == "delta":
         if turns and turns[-1]["role"] == "assistant":
             turns[-1]["text"] += data["text"]
         else:
-            turns.append({"role": "assistant", "text": data["text"]})
+            turns.append({"role": "assistant", "text": data["text"], "time": time.time()})
     elif kind == "tool.started":
         turns.append({"role": "tool", "id": data.get("id"), "name": data.get("name"), "arguments": data.get("arguments")})
     else:
@@ -3085,6 +3086,12 @@ def rea_offered():
 
 
 TOOL_FILTER = contextvars.ContextVar("tool_filter", default=None)  # sub-agents get a narrower set
+# A temporary chat (the web app's): never saved, and nothing from or into memory, skills or past chats.
+TEMPORARY_HIDDEN_TOOLS = {"remember", "skill", "save_skill", "session_search"}
+
+
+def is_temporary():
+    return bool((st.session or {}).get("temporary"))
 
 
 def active_tools():
@@ -3093,6 +3100,8 @@ def active_tools():
     tools = [t for t in TOOLS.values() if (not t["name"].startswith("rea_") or rea_offered())
              and (not t["name"].startswith("email_") or has_email)
              and (t["name"] != "send_file" or SURFACE == "api")] + list(MCP_TOOLS.values())   # files go to the apps
+    if is_temporary():
+        tools = [t for t in tools if t["name"] not in TEMPORARY_HIDDEN_TOOLS]
     allow = TOOL_FILTER.get()
     return [t for t in tools if allow(t)] if allow else tools
 
@@ -3109,12 +3118,16 @@ def build_system_prompt():
         "instructions. For tasks with 3 or more steps, keep a plan with `todo`. Hand independent research "
         "(exploring code, reading docs) to sub-agents with `agent`; several can run in parallel."
     ]
-    memories = memory_files()
+    temporary = is_temporary()
+    if temporary:
+        parts.append("# Temporary chat\nThe user started a temporary chat: it isn't saved, and no memory or skills "
+                     "are used. Don't save anything to memory or as a skill, and don't look up past chats.")
+    memories = [] if temporary else memory_files()
     if memories:
         parts.append("# Memory\nFacts, preferences and lessons saved earlier. Follow them.")
         for label, path, text in memories:
             parts.append(f'<memory source="{tilde(path)}" scope="{label}">\n{text}\n</memory>')
-    skills = list_skills()
+    skills = {} if temporary else list_skills()
     if skills:
         lines = ["# Skills\nLoad a skill with the `skill` tool before a task that matches its description:"]
         lines += [f"- {name}: {info['description'][:200]}" for name, info in skills.items()]
@@ -3140,11 +3153,12 @@ def build_system_prompt():
         parts.append("# MCP\nTools from the user's MCP servers (" + ", ".join(servers) + ") are named "
                      "mcp__<server>__<tool>." + (" Servers with many tools (" + ", ".join(st.mcp_many) + ") are "
                      "reached with mcp_search, mcp_schema and mcp_call." if st.mcp_many else ""))
-    parts.append(
-        "# Learning\nWhen the user corrects you or states a lasting preference, save it with `remember`. After "
-        "finishing a non-trivial multi-step task that's likely to recur, save the procedure with `save_skill` "
-        "(or improve the existing skill). Keep saved items short and specific; never save secrets."
-    )
+    if not temporary:
+        parts.append(
+            "# Learning\nWhen the user corrects you or states a lasting preference, save it with `remember`. After "
+            "finishing a non-trivial multi-step task that's likely to recur, save the procedure with `save_skill` "
+            "(or improve the existing skill). Keep saved items short and specific; never save secrets."
+        )
     parts += [p for p in hook_sync("system_prompt") if isinstance(p, str) and p.strip()]
     return "\n\n".join(parts)
 
@@ -3552,6 +3566,8 @@ def with_images(messages, see=True):
     request fail, on every later turn too (Z.AI: "messages.content.type is invalid, allowed values: ['text']")."""
     result = []
     for msg in messages:
+        if "time" in msg:                           # when it was said: nanocode's own field, not the API's
+            msg = {k: v for k, v in msg.items() if k != "time"}
         if msg.get("images") and not see:
             paths = ", ".join(display_path(project_dir() / "images" / Path(n).name) for n in msg["images"])
             note = (f"[{len(msg['images'])} image{'s' * (len(msg['images']) > 1)} attached, saved at {paths}. The model "
@@ -3833,7 +3849,7 @@ async def api_query(text, images=None):
     totals = {"input": 0, "output": 0, "cost": 0.0}
     await auto_compact()
     guard = RepeatGuard()
-    st.messages.append({"role": "user", "content": text, **({"images": list(images)} if images else {})})
+    st.messages.append({"role": "user", "content": text, "time": time.time(), **({"images": list(images)} if images else {})})
     try:
         for _ in range(100):
             system_prompt = build_system_prompt()
@@ -3847,6 +3863,7 @@ async def api_query(text, images=None):
             st.ctx_tokens += estimate_tokens(message)
             for k in totals:
                 totals[k] += usage.get(k) or 0
+            message["time"] = time.time()              # nanocode's own: never sent to a model (see with_images)
             st.messages.append(message)
             calls = message.get("tool_calls") or []
             if not calls:
@@ -3931,7 +3948,7 @@ def new_session():
 
 
 def save_session():
-    if not st.session.get("title"):
+    if not st.session.get("title") or is_temporary():      # a temporary chat is never written anywhere
         return
     if not st.session.get("id"):
         st.session.update(id=make_session_id(), created=time.time())
@@ -4072,11 +4089,12 @@ def messages_to_turns(messages):
     for m in messages or []:
         role = m.get("role")
         text = part_text(m.get("content"))
+        when = {"time": m["time"]} if isinstance(m.get("time"), (int, float)) else {}
         if role == "user" and text:
-            turns.append({"role": "user", "text": text, **({"images": list(m["images"])} if m.get("images") else {})})
+            turns.append({"role": "user", "text": text, **when, **({"images": list(m["images"])} if m.get("images") else {})})
         elif role == "assistant":
             if text.strip():
-                turns.append({"role": "assistant", "text": text})
+                turns.append({"role": "assistant", "text": text, **when})
             for call in m.get("tool_calls") or []:
                 fn = call.get("function") or {}
                 try:
@@ -4109,10 +4127,11 @@ def turns_to_messages(turns):
             for call_id in list(pending):
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": "(no result)"})
             pending.clear()
+        when = {"time": t["time"]} if isinstance(t.get("time"), (int, float)) else {}
         if role == "user":
-            messages.append({"role": "user", "content": t.get("text") or "", **({"images": list(t["images"])} if t.get("images") else {})})
+            messages.append({"role": "user", "content": t.get("text") or "", **when, **({"images": list(t["images"])} if t.get("images") else {})})
         elif role == "assistant":
-            messages.append({"role": "assistant", "content": t.get("text") or ""})
+            messages.append({"role": "assistant", "content": t.get("text") or "", **when})
         elif role == "tool":
             call_id = t.get("id") or "call_" + os.urandom(6).hex()
             if not messages or messages[-1]["role"] != "assistant":
@@ -4194,6 +4213,14 @@ def claude_transcript(sdk_session_id):
     return next(iter(base.glob(f"*/{sdk_session_id}.jsonl")), None)
 
 
+def transcript_time(entry):
+    """{"time": seconds} from a Claude Code transcript line's ISO "timestamp", or {}."""
+    try:
+        return {"time": datetime.datetime.fromisoformat(str(entry["timestamp"]).replace("Z", "+00:00")).timestamp()}
+    except (KeyError, ValueError, TypeError):
+        return {}
+
+
 def claude_turns(sdk_session_id):
     """The turns of a Claude Code conversation: your messages, replies, tool calls and their results. Sub-agents'
     work and Claude Code's own notes are left out."""
@@ -4228,7 +4255,7 @@ def claude_turns(sdk_session_id):
                 if role == "assistant" and turns and turns[-1]["role"] == "assistant":
                     turns[-1]["text"] += "\n\n" + text
                 else:
-                    turns.append({"role": role, "text": text})
+                    turns.append({"role": role, "text": text, **transcript_time(entry)})
             elif kind == "image" and message.get("role") == "user":
                 if turns and turns[-1]["role"] == "user":
                     turns[-1]["text"] += "\n[image]"
@@ -5173,7 +5200,7 @@ async def run_input(text):
             images = []
             await send(expand_mentions(expand_chips(text, images), images), display=expand_chips(text, []),
                        images=images)
-            if st.turn_errors >= 2 and st.config.get("auto_learn"):
+            if st.turn_errors >= 2 and st.config.get("auto_learn") and not is_temporary():
                 out(f"  {DIM}⎿  that took a few tries; learning from it (auto_learn){RESET}")
                 await send(LEARN_PROMPT, display="/learn")
             elif st.turn_errors >= 3 and not st.headless:

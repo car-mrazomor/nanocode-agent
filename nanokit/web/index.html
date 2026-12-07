@@ -6,8 +6,8 @@
 <meta name="theme-color" content="#0a0a0a">
 <title>nanocode</title>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml" id="favicon">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="apple-touch-icon" href="logo.png">
 <style>
 /* ══════════════════════════════════════════════════════════════════════════
    nanocode in the browser.
@@ -82,7 +82,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--red); }
 input::placeholder, textarea::placeholder { color: var(--faint); }
 a { color: var(--md-link); }
 svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-svg.mark { width: 16px; height: 16px; flex: none; }
+.mark { width: 16px; height: 16px; flex: none; object-fit: contain; }
 .code { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* ── Background patterns ── Behind everything: a canvas layer the effects draw on, or a CSS pattern. */
@@ -272,7 +272,11 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
   color: var(--hamburger-color); opacity: .5; display: flex; align-items: center; justify-content: center; transition: opacity .15s, transform .2s;
 }
 #menu .i { width: 18px; height: 18px; stroke-width: 2.5; }
-#backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .45); animation: fade-in .2s ease-out; }
+/* The dim layer behind the sidebar on a phone: it follows body.menu (open sidebar) by itself, so whatever closes the
+   sidebar (a chat, a tool, New Chat…) takes it away too, fading out as the sidebar slides away. */
+#backdrop { position: fixed; inset: 0; z-index: 29; background: rgba(0, 0, 0, .45); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity .2s ease-out, visibility 0s linear .2s; }
+@media (max-width: 768px) { body.menu #backdrop { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease-out, visibility 0s; } }
 
 /* ── Icon rail: the mini sidebar while the sidebar is closed. It waits tucked under the chat (margin -48px) and
    slides out as the sidebar narrows, so the left column eases from the sidebar's width to 48px in one motion. ── */
@@ -402,6 +406,27 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .welcome-ro { font-size: .75rem; color: var(--color-warning); margin-top: 10px; max-width: 520px; line-height: 1.5; }
 .welcome-tip { font-size: .75rem; color: var(--fg); opacity: .2; margin-top: 24px; max-width: 340px; line-height: 1.4; transition: opacity .25s ease, max-height .25s ease, margin .25s ease; }
 
+/* Temporary chat (Odysseus's "Nobody"): the pill on the welcome screen, and the marker in the top bar while it's on */
+.temp-btn { pointer-events: auto; background: none; border: 1px solid var(--border); color: var(--fg); opacity: .25; cursor: pointer; padding: 6px 12px;
+  border-radius: 20px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; transition: all .15s; margin-top: 16px; height: auto; min-height: 0; }
+.temp-btn:hover { opacity: .6; background: color-mix(in srgb, var(--fg) 6%, transparent); border-color: var(--border); color: var(--fg); }
+.temp-btn .i { width: 14px; height: 14px; }
+.temp-btn.active { opacity: 1; color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
+.temp-btn .lbl { font-size: 11px; font-weight: 500; letter-spacing: .3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-name .temp-eye { width: 1.8rem; height: 1.8rem; margin-right: 8px; color: var(--brand-color, var(--red)); flex: none; }
+.welcome-tip.temp-note { display: flex; flex-direction: column; gap: 2px; opacity: .5; margin-top: 16px; }
+#tempInd { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); background: color-mix(in srgb, var(--red) 12%, transparent);
+  border: 1px solid var(--red); color: var(--red); cursor: pointer; padding: 4px; width: 26px; height: 26px; min-height: 0; box-sizing: border-box; border-radius: 6px;
+  display: flex; align-items: center; justify-content: center; transition: opacity .15s, background .15s; z-index: 1; opacity: .7; }
+#tempInd[hidden] { display: none; }
+#tempInd:hover { opacity: 1; background: color-mix(in srgb, var(--red) 20%, transparent); }
+#tempInd .i { width: 16px; height: 16px; }
+body.side-closed #tempInd { left: 52px; }
+body.temp #moreBtn { display: none; }
+body.temp #title { cursor: default; }
+@media (max-width: 768px) { #tempInd { left: 52px; } }
+@media (max-width: 340px) { .temp-btn .lbl { display: none; } .temp-btn { width: 30px; height: 30px; padding: 0; border-radius: 999px; } }
+
 /* ── Messages ── */
 .msg { position: relative; display: flex; flex-direction: column; margin: 8px; padding: 10px 12px; line-height: 1.4; overflow-wrap: break-word; overflow: hidden; animation: msg-enter .3s ease-out both; }
 .msg.user, .msg.ai {
@@ -424,8 +449,9 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .msg.user .role { color: color-mix(in srgb, var(--fg) 60%, transparent); }
 .msg.user .role::before { background: color-mix(in srgb, var(--fg) 40%, transparent); }
 .msg.ai .role { color: var(--model-name-color, hsl(32, 55%, 65%)); }
-.role-logo { display: inline-flex; align-items: center; width: 12px; height: 12px; flex: none; }
-.role-logo svg { width: 12px; height: 12px; }
+.role-logo { display: inline-flex; align-items: center; width: 14px; height: 14px; flex: none; }
+.role-logo svg, .role-logo img { width: 14px; height: 14px; }
+.role-logo.provider svg { width: 12px; height: 12px; }     /* Odysseus's size; drawn in the model name's color */
 .role-name { overflow: hidden; text-overflow: ellipsis; }
 .role-timestamp { font-size: .7rem; color: var(--color-muted-alt); font-weight: 400; margin-left: 6px; flex: none; }
 .msg .body { width: 100%; max-width: 100%; min-width: 0; margin: 0; line-height: 1.5; font-size: calc(.95em * var(--b-size)); overflow-wrap: anywhere; overflow: hidden; }
@@ -2098,7 +2124,6 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="logo" viewBox="0 0 48 48"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/></linearGradient></defs><rect x="1" y="1" width="46" height="46" rx="12" fill="#1b1d21" stroke="#34373d"/><rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#logo-g)"/><path d="M24 17l9 7-9 7" fill="none" stroke="#e6e7ea" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-  <symbol id="mark" viewBox="0 0 24 24"><rect x="3" y="4" width="4.6" height="16" rx="2.3" fill="currentColor"/><path d="m12.5 7.5 5.5 4.5-5.5 4.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".55"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
   <symbol id="i-robot" viewBox="0 0 24 24"><circle cx="12" cy="3.6" r="1.9" fill="currentColor" stroke="none"/><rect x="11.25" y="4.8" width="1.5" height="3.6" rx=".6" fill="currentColor" stroke="none"/>
@@ -2134,6 +2159,8 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></symbol>
   <symbol id="i-notebook" viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 3v18M3 7h4M3 12h4M3 17h4M12.5 8h4M12.5 12h4"/></symbol>
   <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></symbol>
+  <symbol id="i-eye-open" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-eye-x" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><line x1="8" y1="16" x2="16" y2="8"/><line x1="8" y1="8" x2="16" y2="16"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 7 5.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
@@ -2163,7 +2190,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-type" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
 </svg>
 
-<div id="backdrop" hidden></div>
+<div id="backdrop"></div>
 <button class="ghost icon" id="menu" aria-label="Sidebar" title="Hide sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
 
 <aside id="side">
@@ -2187,7 +2214,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 
 <nav id="rail" aria-label="Sidebar (closed)"></nav>
 <main id="main">
-  <div id="top"><div id="meta"><span id="title" title="Chat actions">New chat</span><span id="msgCount"></span><span id="cost" title="What this chat has cost"></span><button id="ctxPill" type="button" title="Chat context" hidden></button><button id="moreBtn" type="button" title="More"><svg class="i"><use href="#i-down"/></svg></button></div></div>
+  <div id="top"><button id="tempInd" type="button" hidden title="Temporary chat: nothing is saved. Click to end it" aria-label="End the temporary chat"><svg class="i"><use href="#i-eye-x"/></svg></button><div id="meta"><span id="title" title="Chat actions">New chat</span><span id="msgCount"></span><span id="cost" title="What this chat has cost"></span><button id="ctxPill" type="button" title="Chat context" hidden></button><button id="moreBtn" type="button" title="More"><svg class="i"><use href="#i-down"/></svg></button></div></div>
   <div id="chat" aria-live="polite"></div>
   <div id="panel" class="pagebody" hidden></div>
   <div id="nbView" hidden>
@@ -2346,7 +2373,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 
 <div id="login">
   <form class="login-card" id="loginForm" novalidate>
-    <div class="logo"><svg class="mark" aria-hidden="true"><use href="#mark"/></svg>nanocode</div>
+    <div class="logo"><img class="mark" src="logo.png" alt="">nanocode</div>
     <label for="key">Connect to nanocode</label>
     <p>Paste the API key that <code>nanocode serve</code> printed (or from <code>~/.nanocode/config.json</code>, under "api"). It's kept in this browser only.</p>
     <input id="key" type="password" autocomplete="off" placeholder="API key" required>
@@ -2366,9 +2393,9 @@ const Theme = window.ncTheme;
 const state = { key: null, session: null, title: "", run: null, busy: false, sessions: [], ws: null, mode: "build",
                 images: [], panel: null, slash: [], slashSel: 0, live: null, bubbles: Theme.loadBubbles(),
                 providers: null, providersAt: 0, popKind: "",
-                view: 0, running: {} };  // view: bumped when another chat is shown; running: chat id -> its run
+                view: 0, running: {}, temp: false };  // view: bumped when another chat is shown; running: chat id -> its run
 const icon = (name) => '<svg class="i"><use href="#i-' + name + '"/></svg>';
-const mark = () => '<svg class="mark" aria-hidden="true"><use href="#mark"/></svg>';
+const mark = () => '<img class="mark" src="logo.png" alt="">';
 const main = $("main"), chat = $("chat");
 
 // --- API ---
@@ -2602,7 +2629,6 @@ function ansi(text) {
 function stick() { return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80; }
 function bottom() { chat.scrollTop = chat.scrollHeight; scrollBtn(); }
 function scrollBtn() { $("scrollBtn").classList.toggle("show", !state.panel && chat.scrollHeight - chat.scrollTop - chat.clientHeight > 160); }
-const now = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 function count() {
   const n = chat.querySelectorAll(".msg.user, .msg.ai:not(.typing)").length;
   $("msgCount").textContent = n ? "· " + n + " msg" + (n === 1 ? "" : "s") : "";
@@ -2615,7 +2641,8 @@ function hero() {
   chat.innerHTML = '<div id="hero">' +
     '<div class="welcome-name">nanocode</div>' +
     '<div class="welcome-sub"></div><div class="welcome-ro" hidden></div><div class="welcome-note">Edits and commands run on the machine running <code>nanocode serve</code>.</div>' +
-    '<div class="welcome-tip"></div></div>';
+    '<div class="welcome-tip"></div>' +
+    '<button type="button" class="temp-btn" id="tempBtn"><svg class="i"><use href="#i-eye-open"/></svg><span class="lbl">Temporary chat</span></button></div>';
   const place = (p) => p.length > 44 ? "…/" + p.split("/").filter(Boolean).slice(-2).join("/") : p;   // long paths: the last two folders
   chat.querySelector(".welcome-sub").textContent = ws.folder ? "Working in " + place(ws.folder) : "A small coding agent";
   chat.querySelector(".welcome-sub").title = ws.folder || "";
@@ -2625,7 +2652,55 @@ function hero() {
     ro.textContent = "Read-only: this server doesn't allow edits or commands. Start it with nanocode serve --yes (or set \"api\": {\"permissions\": \"auto\"}) to allow them.";
   }
   chat.querySelector(".welcome-tip").textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  const tb = chat.querySelector("#tempBtn");
+  tb.addEventListener("mousedown", (e) => e.preventDefault());       // the message box keeps the focus
+  tb.onclick = () => setTemporary(!state.temp);
+  if (state.temp) temporaryLook();
   main.classList.add("welcome");
+}
+// --- Temporary chat (Odysseus's "Nobody"): started from the welcome screen (or Ctrl+Alt+I). The server never
+// saves it and gives it no memory or skills; it isn't listed. Leaving it (a new chat, another chat, the marker in
+// the top bar, reloading the page) ends it: the server forgets it.
+const TEMP_IDS = "nanocode.temporary";
+function temporaryLook() {
+  const h = chat.querySelector("#hero");
+  if (!h) return;
+  const name = h.querySelector(".welcome-name"), sub = h.querySelector(".welcome-sub"), tip = h.querySelector(".welcome-tip"), tb = h.querySelector("#tempBtn");
+  tb.classList.toggle("active", state.temp);
+  tb.querySelector("use").setAttribute("href", state.temp ? "#i-eye-x" : "#i-eye-open");
+  tb.title = state.temp ? "Back to a normal chat" : "A temporary chat: no memory or skills, nothing saved (Ctrl+Alt+I)";
+  if (state.temp) {
+    name.innerHTML = '<svg class="i temp-eye"><use href="#i-eye-x"/></svg>Temporary chat';
+    sub.textContent = "Nobody will remember this.";
+    tip.className = "welcome-tip temp-note";
+    tip.innerHTML = "<span>No memory or skill activation.</span><span>Temporary chat — won’t be saved.</span>";
+  }
+  name.style.animation = "none"; void name.offsetHeight; name.style.animation = "";
+  h.style.animation = "none"; void h.offsetHeight; h.style.animation = "";
+}
+function setTemporary(on) {
+  if (on && !chat.querySelector("#hero")) return;           // started from the welcome screen only
+  if (!on && state.temp && state.session) { endTemporary(); newChat(); return; }
+  state.temp = !!on;
+  document.body.classList.toggle("temp", state.temp);
+  $("tempInd").hidden = !state.temp;
+  if (state.temp) temporaryLook(); else hero();
+  $("input").focus();
+}
+// The server forgets it (a reply still being written is stopped first).
+function endTemporary() {
+  if (!state.temp) return;
+  const id = state.session, run = id && state.running[id];
+  state.temp = false;
+  document.body.classList.remove("temp");
+  $("tempInd").hidden = true;
+  if (id) forgetTemporary(id, run);
+}
+async function forgetTemporary(id, run) {
+  if (run) { try { await api("POST", "/v1/runs/" + run + "/stop", {}); } catch (e) {} await sleep(300); }
+  try { await api("DELETE", "/v1/sessions/" + encodeURIComponent(id)); } catch (e) {}
+  const left = JSON.parse(sessionStorage.getItem(TEMP_IDS) || "[]").filter((x) => x !== id);
+  sessionStorage.setItem(TEMP_IDS, JSON.stringify(left));
 }
 const TIPS = ["Tip: type / for commands.", "Tip: Ctrl+K searches your chats.", "Tip: Shift+Tab switches Plan and Build.",
               "Tip: paste or drop images to attach them.", "Tip: Esc stops a reply.", "Tip: Ctrl+Shift+O starts a new chat."];
@@ -2643,17 +2718,34 @@ function add(cls, html) {
   chat.appendChild(el); link(el); count();
   return el;
 }
-let replaying = false;                  // true while a saved chat is drawn again: those messages have no time of their own
-function aiMsg(html) {
-  const el = add("ai", '<div class="role has-logo"><span class="role-logo">' + mark() + '</span><span class="role-name"></span><span class="role-timestamp"></span></div><div class="body"></div>');
+let replaying = false;                  // true while a saved chat is drawn again: each message gets its own time (replayTime)
+let replayTime = null;                  // when the message being drawn again was said (seconds), if the chat kept it
+// A reply: the logo of its model's maker (as in the chat list, as Odysseus does), else nanocode's; then the model.
+// model: the chat's model (a chat opened again), else the one in use now.
+function aiMsg(html, model) {
+  const live = !model;                     // the server's provider is the one answering it
+  model = model || (state.ws && state.ws.model) || "";
+  const logo = providerLogo(model);
+  const el = add("ai", '<div class="role has-logo"><span class="role-logo' + (logo ? " provider" : "") + '">' + (logo || mark()) +
+    '</span><span class="role-name"></span><span class="role-timestamp"></span></div><div class="body"></div>');
   el._body = el.querySelector(".body");
   el._body.innerHTML = html;
-  el.querySelector(".role-name").textContent = short((state.ws && state.ws.model) || "nanocode");
-  el.querySelector(".role-name").title = ((state.ws && state.ws.provider_label) ? state.ws.provider_label + " · " : "") + ((state.ws && state.ws.model) || "");
+  el.querySelector(".role-name").textContent = short(model || "nanocode");
+  el.querySelector(".role-name").title = ((live && state.ws && state.ws.provider_label) ? state.ws.provider_label + " · " : "") + model;
   stamp(el);
   return el;
 }
-function stamp(el) { const ts = el.querySelector(".role-timestamp"); if (replaying) ts.remove(); else ts.textContent = now(); }
+// A message's time: as it comes, now; in a chat opened again, when it was said (older chats didn't keep it: none).
+// Not today: the date too. The full date and time on hover.
+function stamp(el) {
+  const ts = el.querySelector(".role-timestamp");
+  if (replaying && !replayTime) { ts.remove(); return; }
+  const d = replaying ? new Date(replayTime * 1000) : new Date();
+  const today = d.toDateString() === new Date().toDateString();
+  ts.textContent = (today ? "" : d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) }) + ", ") +
+    d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  ts.title = d.toLocaleString();
+}
 // A message as sent can hold attached files (<file path="…">content</file>): shown as one line each.
 function splitFiles(text) {
   const files = [];
@@ -3101,17 +3193,7 @@ function setMode(mode, quiet) {
 function applyTheme(name, save) {
   if (!Theme.themeSource(name)) return false;
   state.live = save ? Theme.pick(name) : Theme.apply(Theme.resolve(name));
-  favicon();
   return true;
-}
-function favicon() {
-  const cs = getComputedStyle(document.documentElement), red = cs.getPropertyValue("--red").trim();
-  if (!/^#[0-9a-f]{6}$/.test(red)) return;
-  const light = Theme.luminance(cs.getPropertyValue("--bg").trim() || "#000") > 0.6;
-  $("favicon").href = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">' +
-    '<rect x="1" y="1" width="46" height="46" rx="12" fill="' + (light ? "#ffffff" : "#1b1d21") + '"/>' +
-    '<rect x="12" y="11" width="5" height="26" rx="2.5" fill="' + red + '"/>' +
-    '<path d="M24 17l9 7-9 7" fill="none" stroke="' + (light ? "#1b1d21" : "#e6e7ea") + '" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>');
 }
 
 // --- Sessions ---
@@ -3289,6 +3371,7 @@ function closeTool() {
 // Showing another chat while a reply is being written leaves it running on the server (each chat is answered on
 // its own); the sidebar shows it's answering, and coming back to it picks the reply up where it is.
 function leaveView() {
+  endTemporary();
   state.view++;
   closeFloating();
   if (state.busy) { state.run = null; setBusy(false); status(""); hideTyping(); }
@@ -3308,13 +3391,14 @@ async function openSession(id, quiet) {
   replaying = true;
   try {
     for (const t of data.turns || []) {
+      replayTime = typeof t.time === "number" ? t.time : null;
       if (t.role === "user") userMsg(t.text, t.images);
-      else if (t.role === "assistant") aiMsg(markdown(t.text));
+      else if (t.role === "assistant") aiMsg(markdown(t.text), data.model);
       else if (t.role === "tool") tools[t.id] = toolEl(t.name, t.arguments);
       else if (t.role === "tool_result" && tools[t.id]) toolDone(tools[t.id], t.text, t.is_error);
       else if (t.role === "screen") { const el = add("screen", ""); el.innerHTML = ansi(t.text); }
     }
-  } finally { replaying = false; }
+  } finally { replaying = false; replayTime = null; }
   count();
   setTitle(data.title || (data.run ? splitFiles(data.run.prompt).text.slice(0, 60) : ""));
   status("");
@@ -4678,7 +4762,6 @@ function persist() {
   const l = state.live;
   Theme.save({ name: l.name, colors: l.colors, font: l.font, density: l.density, bgPattern: l.bgPattern, bgEffectColor: l.effectColor,
     bgEffectIntensity: l.effectIntensity, bgEffectSize: l.effectSize, bgEffectSpeed: l.effectSpeed, frosted: l.frosted });
-  favicon();
   const a = $("autosave");
   a.classList.add("show");
   clearTimeout(a._t);
@@ -4989,6 +5072,7 @@ async function submit() {
     : { input: text };
   body.session_id = state.session || undefined;
   body.mode = state.mode;
+  if (state.temp) body.temporary = true;
   setBusy(true);
   status("sending…", true);
   let runId;
@@ -5026,7 +5110,12 @@ async function followRun(runId, text) {
       if (!shown()) return;                      // another chat is shown: this one goes on in the background
       const follow = stick();
       if (ev.event === "run.started") {
-        state.session = ev.session_id; store.set("nanocode.session", ev.session_id);
+        state.session = ev.session_id;
+        if (state.temp) {                         // not reopened after a reload: it's ended then (see connect)
+          const ids = JSON.parse(sessionStorage.getItem(TEMP_IDS) || "[]");
+          if (!ids.includes(ev.session_id)) sessionStorage.setItem(TEMP_IDS, JSON.stringify(ids.concat([ev.session_id])));
+          setTitle("Temporary chat");
+        } else store.set("nanocode.session", ev.session_id);
         if (!state.title) setTitle(splitFiles(text).text.slice(0, 60));
       } else if (ev.event === "delta") {
         if (!reply) { reply = aiMsg(""); source = ""; hideTyping(); }
@@ -5120,6 +5209,7 @@ async function connect(key) {
     $("login").classList.remove("show");
     await loadWorkspace();
     hero();
+    for (const id of JSON.parse(sessionStorage.getItem(TEMP_IDS) || "[]")) forgetTemporary(id);
     await loadSessions();
     loadNotes();
     const last = store.get("nanocode.session");
@@ -5152,7 +5242,7 @@ function sideClosed(closed) {
   store.set("nanocode.sidebar", closed ? "mini" : null);
 }
 const toggleMenu = () => {
-  if (matchMedia("(max-width: 768px)").matches) { document.body.classList.toggle("menu"); $("backdrop").hidden = !document.body.classList.contains("menu"); }
+  if (matchMedia("(max-width: 768px)").matches) document.body.classList.toggle("menu");
   else sideClosed(!document.body.classList.contains("side-closed"));
 };
 $("menu").onclick = toggleMenu;
@@ -5782,7 +5872,11 @@ function moreMenu() {
   openFloating(menu, $("moreBtn"));
 }
 $("moreBtn").onclick = (e) => { e.stopPropagation(); moreMenu(); };
-$("title").onclick = (e) => { if ($("title").isContentEditable) return; e.stopPropagation(); moreMenu(); };
+$("title").onclick = (e) => { if ($("title").isContentEditable || state.temp) return; e.stopPropagation(); moreMenu(); };
+$("tempInd").onclick = () => {
+  if (state.session && chat.querySelector(".msg") && !confirm("End the temporary chat? It's gone for good.")) return;
+  setTemporary(false);
+};
 // Rename in place: the title becomes editable; Enter saves, Esc puts it back.
 function renameChat() {
   const t = $("title"), before = state.title;
@@ -5907,7 +6001,7 @@ for (const ev of ["dragenter", "dragover"]) box.addEventListener(ev, (e) => { e.
 for (const ev of ["dragleave", "drop"]) box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.remove("drop"); });
 box.addEventListener("drop", (e) => addImages(e.dataTransfer.files));
 chat.addEventListener("click", (e) => {
-  document.body.classList.remove("menu"); $("backdrop").hidden = true;
+  document.body.classList.remove("menu");
   const btn = e.target.closest(".copy");
   if (btn) {
     const code = btn.parentNode.querySelector("code");
@@ -5922,9 +6016,13 @@ document.addEventListener("keydown", (e) => {
     if (!$("drawWrap").hidden) { closeDrawing(); return; }
     if (!$("noteWrap").hidden) { closeNote(); return; }
     if (!$("notesPane").hidden && (!$("toolWrap").hidden || !$("themeWrap").hidden) === false && document.activeElement !== $("input")) { toggleNotes(false); return; }
-    closeTheme(); closeTool(); document.body.classList.remove("menu"); $("backdrop").hidden = true;
+    closeTheme(); closeTool(); document.body.classList.remove("menu");
   }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
+  if (e.ctrlKey && e.altKey && (e.code === "KeyI" || e.key.toLowerCase() === "i")) {
+    e.preventDefault();
+    if (state.temp) $("tempInd").click(); else { if (!chat.querySelector("#hero")) newChat(); setTemporary(true); }
+  }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openPanel("search"); }
 });
 buildNav();
@@ -5955,7 +6053,6 @@ const saved = fromHash || store.get("nanocode.key");
   state.live = s && s.colors ? Theme.fromSaved(s) : Theme.resolve(s ? (Theme.themeSource(s.name) ? s.name : Theme.DEFAULT_THEME) : Theme.DEFAULT_THEME);
   Theme.apply(state.live);
   Theme.applyBubbles(state.bubbles);
-  favicon();
 })();
 if (saved) connect(saved); else askKey("");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

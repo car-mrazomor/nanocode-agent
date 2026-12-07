@@ -16,6 +16,7 @@ nanocode web --no-open        # don't open the browser
 A sidebar with every nanocode feature, and the chat next to it:
 
 - **Chats:** this project's saved chats; click one to continue it. The `⋯` menu (or a right-click) forks a chat, downloads it as Markdown or JSON, or deletes it. **New chat** is `Ctrl+Shift+O`.
+- **Temporary chat** (the eye button under the welcome screen, or `Ctrl+Alt+I`): a chat that's never saved or listed, with no memory or skills (the model can't save to them or look up past chats either). An eye mark at the top left shows it's on; click it to end the chat. Starting a new chat, opening another one or reloading the page ends it too, and the server forgets it
 - **Search** (`Ctrl+K`): a search box over the page; every chat in this folder that mentions your words shows as you type, with the matching part (↑ ↓ and Enter open one).
 - **Settings**: the gear at the bottom of the sidebar, beside the key, always there (and at the bottom of the narrow rail).
 - **Tools**, each opening in a window over the chat (like Theme: drag it by its title, close it with ✕, Esc or a click beside it; clicking another tool in the sidebar switches to it), with its terminal output and buttons for the usual actions:

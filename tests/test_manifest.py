@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parent.parent
 def app_files():
     files = {"nanocode.py"} | {p.relative_to(ROOT).as_posix() for p in (ROOT / "api").glob("*.py")}
     for p in (ROOT / "nanokit").rglob("*"):
-        if p.is_file() and p.suffix in (".py", ".html", ".json", ".js", ".css") and "__pycache__" not in p.parts:
+        if p.is_file() and p.suffix in (".py", ".html", ".json", ".js", ".css", ".png") and "__pycache__" not in p.parts:
             files.add(p.relative_to(ROOT).as_posix())
     return files
 
