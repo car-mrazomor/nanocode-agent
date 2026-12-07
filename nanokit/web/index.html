@@ -413,6 +413,7 @@ main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: tra
 .temp-btn .i { width: 14px; height: 14px; }
 .temp-btn.active { opacity: 1; color: var(--red); border-color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); }
 .temp-btn .lbl { font-size: 11px; font-weight: 500; letter-spacing: .3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.welcome-logo { width: 2.1rem; height: 2.1rem; margin-right: .4rem; flex: none; object-fit: contain; }
 .welcome-name .temp-eye { width: 1.8rem; height: 1.8rem; margin-right: 8px; color: var(--brand-color, var(--red)); flex: none; }
 .welcome-tip.temp-note { display: flex; flex-direction: column; gap: 2px; opacity: .5; margin-top: 16px; }
 #tempInd { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); background: color-mix(in srgb, var(--red) 12%, transparent);
@@ -2639,7 +2640,7 @@ function hero() {
   const ws = state.ws || {};
   hideTyping();
   chat.innerHTML = '<div id="hero">' +
-    '<div class="welcome-name">nanocode</div>' +
+    '<div class="welcome-name"><img class="welcome-logo" src="logo.png" alt="">nanocode</div>' +
     '<div class="welcome-sub"></div><div class="welcome-ro" hidden></div><div class="welcome-note">Edits and commands run on the machine running <code>nanocode serve</code>.</div>' +
     '<div class="welcome-tip"></div>' +
     '<button type="button" class="temp-btn" id="tempBtn"><svg class="i"><use href="#i-eye-open"/></svg><span class="lbl">Temporary chat</span></button></div>';
