@@ -303,11 +303,13 @@ main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: colu
 #top { flex: none; display: flex; align-items: center; justify-content: center; position: relative; padding: 5px 0 0; min-height: 25px; z-index: 2; }
 /* The chat's top bar (Odysseus's): title · messages · cost · context ring · More. */
 #meta {
-  display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; max-width: calc(100% - 88px); overflow: hidden;
+  position: absolute; left: 44px; right: 44px; top: 50%; transform: translateY(calc(-50% - 2px));
+  display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; max-width: calc(100% - 88px); overflow: hidden; pointer-events: none;
   font-size: .75rem; line-height: 1; white-space: nowrap; color: color-mix(in srgb, var(--fg) 70%, transparent); animation: fade-in .3s ease-out;
 }
 #meta:hover { color: color-mix(in srgb, var(--fg) 75%, transparent); }
-#meta > * { flex-shrink: 0; }
+#meta > * { flex-shrink: 0; pointer-events: auto; }
+body.temp #meta { left: 54px; max-width: calc(100% - 98px); }
 #title { display: inline-block; min-width: 0; flex: 0 1 auto; max-width: min(56vw, 520px); overflow: hidden; text-overflow: ellipsis; line-height: 1.25; cursor: pointer; }
 #title[contenteditable="true"] { cursor: text; overflow: visible; text-overflow: clip; outline: 1px solid color-mix(in srgb, var(--red) 55%, transparent); border-radius: 3px; padding: 0 4px; color: var(--fg); }
 #msgCount, #cost { font-size: inherit; color: color-mix(in srgb, var(--fg) 35%, transparent); white-space: nowrap; user-select: none; }
@@ -329,16 +331,26 @@ main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: colu
   transition: color .08s, background .08s;
 }
 #moreBtn .i { width: 13px; height: 13px; stroke-width: 2.5; color: var(--red); }
-#moreBtn:hover, #moreBtn.open { background: color-mix(in srgb, var(--red) 12%, transparent); border: 0; }
+#moreBtn:hover, #moreBtn.open { color: var(--red); background: color-mix(in srgb, var(--red) 12%, transparent); border: 0; }
 .more-menu {
   position: fixed; z-index: 300; min-width: 120px; padding: 4px; border-radius: 8px; background: var(--panel); border: 1px solid var(--border);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .4); color: var(--fg); animation: fade-in .12s ease-out;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .4); color: var(--fg);
 }
 .more-item {
   display: flex; align-items: center; gap: 10px; padding: 6px 8px; font-size: 11px; border-radius: 6px; color: var(--fg); white-space: nowrap; cursor: pointer;
-  transition: background .1s; user-select: none;
+  transition: background-color .14s ease, color .14s ease, transform .14s ease; user-select: none;
 }
-.more-item:hover, .more-item:focus-visible { background: color-mix(in srgb, var(--red) 10%, transparent); outline: none; }
+.more-item:hover, .more-item:focus-visible { color: var(--fg); background: color-mix(in srgb, var(--red) 10%, transparent); transform: translateX(1px); outline: none; }
+.more-item.danger:hover { color: var(--color-error, var(--red)); }
+@media (max-width: 768px) {
+  #meta { left: 50%; right: auto; transform: translate(-50%, -50%); width: min(calc(100vw - 104px), 320px); max-width: calc(100vw - 104px); font-size: .65em; }
+  #moreBtn { min-width: 44px; min-height: 44px; justify-content: center; }
+  .more-menu { min-width: 200px; padding: 6px; border-radius: 10px; }
+  .more-item { padding: 12px 14px; font-size: 14px; gap: 12px; min-height: 44px; }
+  .more-item .ic, .more-item .ic .i { width: 18px; height: 18px; }
+  .more-item .ic { opacity: .7; }
+}
+@media (max-width: 420px) { #msgCount, #cost { display: none !important; } }
 .more-item .ic { width: 14px; height: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; opacity: .5; }
 .more-item .ic .i { width: 14px; height: 14px; }
 .more-item.danger { color: var(--color-error, var(--red)); }
@@ -757,6 +769,43 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
   color: var(--fg); font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); animation: fade-in .2s ease-out;
 }
 #conn[hidden] { display: none; }
+/* nanocode was updated: reload the page (or restart the server first) */
+#updateBar { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 1075; display: flex; align-items: center; gap: 10px;
+  padding: 7px 8px 7px 14px; border-radius: 999px; background: var(--panel); border: 1px solid color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--fg); font-size: 12px; box-shadow: 0 4px 16px rgba(0, 0, 0, .3); animation: fade-in .2s ease-out; max-width: calc(100vw - 24px); }
+#updateBar[hidden] { display: none; }
+.msg.waiting > :not(.wait-note) { opacity: .55; }
+.show-earlier { align-self: center; margin: 4px auto 14px; height: 28px; min-height: 0; padding: 0 14px; border-radius: 999px; font-size: 12px; opacity: .75; }
+.show-earlier:hover { opacity: 1; }
+.msg-action-btn { background: none; border: 0; color: var(--color-muted-alt, color-mix(in srgb, var(--fg) 55%, transparent)); font-size: 1.1rem;
+  cursor: pointer; padding: 2px 6px; border-radius: 4px; transition: color .15s; line-height: 1; height: auto; min-height: 0; display: inline-flex; align-items: center; }
+.msg-action-btn:hover { color: var(--red); background: none; border: 0; }
+.msg-action-btn .resend-message-icon, .footer-copy-btn .resend-message-icon { display: block; width: 13px; height: 13px; transform: translateY(1px); }
+.msg-action-btn[data-action="shorten"] { position: relative; top: -2px; font-size: 1.25rem; }
+.msg-action-btn[data-action="explain"] { position: relative; top: -1px; }
+.msg-delete-btn { position: relative; top: 1px; }
+.msg-delete-btn:hover { color: var(--color-error, var(--red)); }
+.msg-delete-btn .i { width: 14px; height: 14px; }
+.msg-more-btn { font-size: .7rem; letter-spacing: .5px; }
+.msg-overflow-menu { position: fixed; z-index: 300; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .4); min-width: 150px; }
+.msg-overflow-item { display: flex; align-items: center; gap: 6px; width: 100%; background: none; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--border) 40%, transparent);
+  color: var(--fg); font-size: .8rem; padding: 5px 8px; border-radius: 4px; cursor: pointer; text-align: left; font-family: inherit; transition: background .1s; height: auto; min-height: 0; }
+.msg-overflow-item:last-child { border-bottom: 0; }
+.msg-overflow-item:hover { background: color-mix(in srgb, var(--red) 8%, transparent); border-color: color-mix(in srgb, var(--border) 40%, transparent); }
+.overflow-icon { width: 16px; text-align: center; flex-shrink: 0; font-size: 1rem; display: inline-flex; justify-content: center; }
+.overflow-icon .i, .overflow-icon svg { width: 13px; height: 13px; }
+.variant-nav { display: inline-flex; align-items: center; margin-left: auto; font-size: .85em; font-family: inherit; opacity: .6; gap: 0; font-weight: 400; }
+.variant-nav .variant-sep { margin-right: 6px; opacity: .5; }
+.variant-nav .variant-icon { width: 12px; height: 12px; margin-right: 4px; }
+.variant-btn { background: none; border: 0; color: var(--fg); cursor: pointer; padding: 4px 6px; font-size: 1em; font-family: inherit; opacity: .7; line-height: 1; height: auto; min-height: 0; }
+.variant-btn:hover { opacity: 1; color: var(--fg); background: none; border: 0; }
+.variant-btn:disabled { opacity: .3; cursor: default; }
+.retry-btn { margin-left: 8px; height: 24px; min-height: 0; padding: 0 10px; border-radius: 999px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.wait-note { font-size: 11px; color: var(--color-warning, #f59e0b); margin-top: 6px; }
+.wait-note a { color: inherit; text-decoration: underline; cursor: pointer; }
+#updateBar button { height: 26px; min-height: 0; padding: 0 12px; border-radius: 999px; font-size: 12px; flex: none; }
+#updateBar .x { padding: 0 8px; background: none; border: 0; }
 #conn i { width: 8px; height: 8px; border-radius: 50%; background: var(--color-warning, #f59e0b); animation: pulse 1.2s ease-in-out infinite; }
 /* ── Gallery: every picture in the chat, full size (Odysseus's lightbox) ── */
 #gallery {
@@ -852,6 +901,7 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 .msg.typing { width: auto; max-width: var(--b-max); min-width: 0; padding: calc(var(--b-ai-pad) * .8) 14px; border-radius: var(--b-ai-radius); background: var(--ai-bubble-bg, var(--panel)); border: 1px solid var(--bubble-border, var(--border)); }
 .msg.typing .body { display: flex; align-items: center; gap: 8px; width: auto; flex: none; color: color-mix(in srgb, var(--fg) 70%, transparent); font-size: .9em; }
 .msg.typing .body > * { margin: 0; }
+.ai-spinner { color: var(--red); font-family: var(--font-mono, ui-monospace, monospace); white-space: pre; font-size: 12px; letter-spacing: .5px; }
 .typing-text { white-space: nowrap; }
 .whirl { display: inline-flex; flex: none; line-height: 0; }
 @keyframes thinking-dots { 0%, 20% { content: "."; } 40% { content: ".."; } 60%, 100% { content: "..."; } }
@@ -927,6 +977,22 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 .node-output > summary { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: .78em; font-weight: 500; color: var(--red); background: color-mix(in srgb, var(--red) 10%, transparent); cursor: pointer; list-style: none; user-select: none; transition: background .2s; }
 .node.error .node-output > summary { color: var(--color-error); background: color-mix(in srgb, var(--color-error) 10%, transparent); }
 .node-output > summary::-webkit-details-marker { display: none; }
+/* An edit's change (Odysseus's diff box): neutral chrome, the file and +/- counts, green and red lines */
+.node-output.node-diff { background: color-mix(in srgb, var(--fg) 4%, transparent); border-color: color-mix(in srgb, var(--fg) 18%, transparent); }
+.node-output.node-diff > summary { color: var(--fg); background: color-mix(in srgb, var(--fg) 7%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--fg) 12%, transparent); gap: 8px; }
+.node-output.node-diff > summary:hover { background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.node-diff .diff-file { font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.node-diff .diff-stats { margin-left: auto; display: inline-flex; gap: 6px; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 600; flex-shrink: 0; }
+.node-diff .diff-stat-add { color: var(--color-success, #2ecc71); }
+.node-diff .diff-stat-del { color: var(--color-error, #e74c3c); }
+.node-diff .diff-stat-new { color: var(--red); opacity: .85; }
+.node-diff .diff-stat-new:empty { display: none; }
+.diff-pre { margin: 0; padding: 8px 10px; overflow-x: auto; font-family: var(--font-mono, ui-monospace, monospace); font-size: .82em; line-height: 1.45; max-height: 420px; overflow-y: auto; }
+.diff-pre span { display: block; white-space: pre; }
+.diff-pre .diff-add { background: color-mix(in srgb, #2ecc71 22%, transparent); }
+.diff-pre .diff-del { background: color-mix(in srgb, #e74c3c 22%, transparent); }
+.diff-pre .diff-hunk { color: var(--red); opacity: .85; }
+.diff-pre .diff-ctx { opacity: .8; }
 .node-output > summary:hover { background: color-mix(in srgb, var(--red) 12%, transparent); }
 .node-out { margin: 0 0 8px; padding: 10px 14px; background: var(--hl-bg); color: var(--hl-fg); opacity: .85; font-size: .78em; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; max-height: 320px; font-family: inherit; }
 /* What commands and the terminal print: no bubble, a bar on the left */
@@ -2286,6 +2352,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <div id="toasts"></div>
 
 <div id="conn" hidden role="status"><i></i><span></span></div>
+<div id="updateBar" hidden role="status"><span></span><button type="button" id="updateReload">Reload</button><button type="button" class="x" id="updateClose" title="Not now" aria-label="Not now"><svg class="i"><use href="#i-x"/></svg></button></div>
 <div id="searchWrap" class="search-overlay" hidden>
   <div class="search-popup" role="dialog" aria-label="Search chats">
     <input type="text" id="searchInput" placeholder="Search chats…" autocomplete="off" spellcheck="false">
@@ -2394,6 +2461,33 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
+// Errors in this page: a short note once per kind, and the details in nanocode's error log (POST /v1/log, a few per
+// load), so a bug shows itself instead of something just not working. A lost connection isn't one (the banner says it).
+const pageErrors = { sent: 0, seen: new Set() };
+const EXPECTED = /can't reach nanocode|unauthorized|lost the connection|reconnect|AbortError|aborted|NetworkError|Failed to fetch|Load failed/i;
+function reportError(message, stack, where) {
+  const text = String(message || "unknown error").slice(0, 500);
+  if (EXPECTED.test(text) || pageErrors.seen.has(text)) return;
+  pageErrors.seen.add(text);
+  console.error(text, stack || "");
+  try { toast("Something went wrong in the page: " + text.slice(0, 120) + " (it's in nanocode's error log)", "error"); } catch (e) {}
+  let key = null;
+  try { key = state.key; } catch (e) {}
+  if (!key || pageErrors.sent >= 20) return;
+  pageErrors.sent++;
+  let version = "";
+  try { version = (state.ws && state.ws.version) || ""; } catch (e) {}
+  fetch("/v1/log", { method: "POST", headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: text, stack: String(stack || "").slice(0, 6000), where, version, agent: navigator.userAgent }) }).catch(() => {});
+}
+addEventListener("error", (e) => {
+  if (!e.message && !e.error) return;                       // a picture that didn't load, etc.: not the page's code
+  reportError(e.message || String(e.error), e.error && e.error.stack, (e.filename || "") + ":" + (e.lineno || 0) + ":" + (e.colno || 0));
+});
+addEventListener("unhandledrejection", (e) => {
+  const r = e.reason;
+  reportError((r && r.message) || String(r), r && r.stack, "a promise");
+});
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} },
@@ -2402,7 +2496,7 @@ const Theme = window.ncTheme;
 const state = { key: null, session: null, title: "", run: null, busy: false, sessions: [], ws: null, mode: "build",
                 images: [], panel: null, slash: [], slashSel: 0, live: null, bubbles: Theme.loadBubbles(),
                 providers: null, providersAt: 0, popKind: "",
-                view: 0, running: {}, temp: false };  // view: bumped when another chat is shown; running: chat id -> its run
+                view: 0, running: {}, temp: false, chatShow: 150 };  // view: bumped when another chat is shown; running: chat id -> its run; chatShow: see openSession
 const icon = (name) => '<svg class="i"><use href="#i-' + name + '"/></svg>';
 // The logo in the theme's colors (logos/<theme>.png): the favicon, the installed app's icon, the home page, the login
 // card and the replies without a provider logo. A theme without one of its own (yours, or the default): logo.png.
@@ -2507,10 +2601,33 @@ function offline(down, what) {
   bar.hidden = true;
   clearInterval(healthTimer); healthTimer = null;
   loadWorkspace(); loadSessions(); loadContext();  // whatever changed meanwhile
+  flushOutbox();                                   // a message that waited for the connection
 }
 async function checkHealth() {
-  try { if ((await fetch("/health", { cache: "no-store" })).ok) offline(false); } catch (e) {}
+  try {
+    const res = await fetch("/health", { cache: "no-store" });
+    if (res.ok) { offline(false); checkVersion(await res.json().catch(() => ({}))); }
+  } catch (e) {}
 }
+// nanocode was updated: the server restarted with a new version (this page is older: reload it), or the files on
+// disk are newer than the server running (restart it first; reloading now would mix them). Said once each.
+const updates = { pageVersion: null, said: "" };
+function checkVersion(h) {
+  if (!h || !h.version) return;
+  if (!updates.pageVersion) updates.pageVersion = h.version;
+  let text = "", reload = false;
+  if (h.installed && h.installed !== h.version) text = "nanocode " + h.installed + " is installed: restart nanocode web (or serve) to use it";
+  else if (h.version !== updates.pageVersion) { text = "nanocode was updated to " + h.version + ": reload the page to use it"; reload = true; }
+  if (!text || updates.said === text) return;
+  updates.said = text;
+  $("updateBar").querySelector("span").textContent = text;
+  $("updateReload").hidden = !reload;
+  $("updateBar").hidden = false;
+}
+$("updateReload").onclick = () => location.reload();
+$("updateClose").onclick = () => { $("updateBar").hidden = true; };
+setInterval(() => { if (!document.hidden && state.key) checkHealth(); }, 5 * 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.key) checkHealth(); });
 
 // --- Markdown (small, safe: everything is escaped first) ---
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -2647,6 +2764,19 @@ function ansi(text) {
 
 // --- Rendering ---
 function stick() { return chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80; }
+// A reply as it streams: drawn at most once a frame (drawing it on every chunk gets slow on long answers), and at
+// once when it's done (paintNow). Kept at the bottom if it was there.
+function paint(el, src) {
+  el._src = src;
+  if (el._raf) return;
+  const stuck = stick();
+  el._raf = requestAnimationFrame(() => { el._raf = 0; el._body.innerHTML = markdown(el._src); if (stuck) bottom(); });
+}
+function paintNow(el) {
+  if (!el || !el._raf) return;
+  cancelAnimationFrame(el._raf); el._raf = 0;
+  el._body.innerHTML = markdown(el._src);
+}
 function bottom() { chat.scrollTop = chat.scrollHeight; scrollBtn(); }
 function scrollBtn() { $("scrollBtn").classList.toggle("show", !state.panel && chat.scrollHeight - chat.scrollTop - chat.clientHeight > 160); }
 function count() {
@@ -2845,7 +2975,8 @@ function userMsg(raw, images, opts) {
   let { text, files } = splitFiles(raw);
   if (images && images.length) text = text.replace(/\n?\[\d+ images?\]$/, "").trim();   // the pictures are shown
   const edit = opts.command ? "" : '<button class="footer-copy-btn" type="button" data-act="edit" title="Edit and send again">' + icon("pencil") + "</button>" +
-    '<button class="footer-copy-btn danger" type="button" data-act="delete" title="Delete this message and its reply">' + icon("trash") + "</button>";
+    '<button class="footer-copy-btn danger" type="button" data-act="delete" title="Delete this message and its reply">' + icon("trash") + "</button>" +
+    '<button class="footer-copy-btn" type="button" data-act="resend" title="Resend message">' + RESEND_SVG + "</button>";
   const el = add("user", '<div class="role">You<span class="role-timestamp"></span></div><div class="body"><div class="text"></div><div class="imgs"></div></div>' +
     '<div class="msg-footer"><span class="msg-actions">' + edit + '<button class="footer-copy-btn" type="button" data-act="copy" title="Copy">' + icon("copy") + "</button></span></div>");
   if (opts.command) el.dataset.cmd = "1";
@@ -2872,6 +3003,12 @@ function userMsg(raw, images, opts) {
   if (!opts.command) {
     el.querySelector('[data-act="edit"]').onclick = () => editMessage(el);
     el.querySelector('[data-act="delete"]').onclick = () => deleteMessage(el);
+    el.querySelector('[data-act="resend"]').onclick = () => {
+      const later = [...chat.querySelectorAll(".msg:not(.typing)")].filter((m) => el.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+      if (later > 1 && !confirm("Resending this message will also permanently delete the " + (later - 1) + " message" + (later - 1 === 1 ? "" : "s") +
+                                " after its reply. This can't be undone.")) return;
+      resendFrom(el);
+    };
   }
   return el;
 }
@@ -3047,6 +3184,31 @@ function argDiff(oldText, newText) {
   }
   return el;
 }
+// An edit or a write as its change: the file, +added / −removed, and the lines on green and red (no +/- marks: the
+// color says it). Folded until you open it.
+function diffBox(name, args) {
+  if (!args || typeof args !== "object" || typeof args.path !== "string") return null;
+  let lines;
+  if (name === "edit" && typeof args.old === "string") lines = diffLines(args.old, typeof args.new === "string" ? args.new : "");
+  else if (name === "write" && typeof args.content === "string") lines = args.content.replace(/\n$/, "").split("\n").map((l) => ["+", l]);
+  else return null;
+  const added = lines.filter((l) => l[0] === "+").length, removed = lines.filter((l) => l[0] === "-").length;
+  const box = document.createElement("details");
+  box.className = "node-output node-diff";
+  box.innerHTML = '<summary><span class="diff-file"></span><span class="diff-stats">' +
+    (name === "write" ? '<span class="diff-stat-new">write</span>' : "") +
+    (added ? '<span class="diff-stat-add">+' + added + "</span>" : "") + (removed ? '<span class="diff-stat-del">−' + removed + "</span>" : "") +
+    (args.all ? '<span class="diff-stat-new">every occurrence</span>' : "") + '</span></summary><pre class="diff-pre"></pre>';
+  box.querySelector(".diff-file").textContent = args.path;
+  const pre = box.querySelector("pre");
+  for (const [kind, line] of lines) {
+    const row = document.createElement("span");
+    row.className = kind === "+" ? "diff-add" : kind === "-" ? "diff-del" : kind === "…" ? "diff-hunk" : "diff-ctx";
+    row.textContent = line || "\u00a0";
+    pre.appendChild(row);
+  }
+  return box;
+}
 function argsView(args) {
   const box = document.createElement("div");
   box.className = "args";
@@ -3096,7 +3258,8 @@ function toolEl(name, args) {
   d.querySelector(".node-tool").textContent = name;
   d.querySelector(".node-preview").textContent = String(preview).split("\n")[0].slice(0, 140);
   d.querySelector(".node-preview").title = String(preview).slice(0, 400);
-  d.querySelector(".node-content").appendChild(argsView(args));
+  const diff = diffBox(name, args);
+  d.querySelector(".node-content").appendChild(diff || argsView(args));
   const t0 = Date.now(), tick = () => { const s = Math.floor((Date.now() - t0) / 1000); d.querySelector(".node-elapsed").textContent = s < 60 ? "0:" + String(s).padStart(2, "0") : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   tick(); d._timer = setInterval(tick, 1000);
   thread.appendChild(d);
@@ -3181,11 +3344,151 @@ function replyFooter(parts) {
   last.classList.remove("pulse"); void last.offsetWidth; last.classList.add("pulse");   // the bubble lights up as it lands
   const f = document.createElement("div");
   f.className = "msg-footer";
-  f.innerHTML = (parts.length ? '<span class="metrics"></span><span class="divider">|</span>' : "") +
-    '<span class="msg-actions"><button class="footer-copy-btn" type="button" title="Copy">' + icon("copy") + "</button></span>";
+  f.innerHTML = (parts.length ? '<span class="metrics"></span><span class="divider">|</span>' : "") + '<span class="msg-actions"></span>';
   if (parts.length) f.querySelector(".metrics").textContent = parts.join(" · ");
   last.appendChild(f);
-  wireCopy(f.querySelector(".footer-copy-btn"), () => (last._body ? last._body.innerText : last.innerText));
+  replyActions(last, f.querySelector(".msg-actions"));
+  showVariants(last);
+}
+// A reply's actions, as in Odysseus: the two used most recently as buttons, the others under "···".
+const RECENT_ACTIONS = "nanocode.msgActions";
+const RESEND_SVG = '<svg class="resend-message-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 3v5h-5"/></svg>';
+function replyActions(msg, box) {
+  const text = () => (msg._body ? msg._body.innerText : msg.innerText);
+  const all = [
+    { id: "copy", html: icon("copy"), title: "Copy message", cls: "footer-copy-btn" },
+    { id: "regen", html: RESEND_SVG, title: "Regenerate from here", run: () => regenerateFrom(msg) },
+    { id: "shorten", text: "\u2702", title: "Rewrite shorter", run: () => askAbout(msg, "Rewrite your last response to be shorter and more concise. Keep the key information but cut the fluff.") },
+    { id: "explain", text: "?", title: "Explain simpler", run: () => askAbout(msg, "Explain your last response in simpler terms. Use plain language and short sentences.") },
+    { id: "fork", text: "\u2ADD", title: "Fork conversation", run: () => state.session ? forkChat(state.session) : toast("Nothing to fork yet", "warning") },
+    { id: "delete", html: icon("trash"), title: "Delete message", cls: "msg-action-btn msg-delete-btn", run: () => { const u = questionOf(msg); if (u) deleteMessage(u); } },
+  ];
+  let recent = [];
+  try { recent = JSON.parse(store.get(RECENT_ACTIONS) || "[]"); } catch (e) {}
+  const order = recent.length ? recent : ["copy", "delete", "fork"];
+  const sorted = [...all].sort((a, b) => { const ai = order.indexOf(a.id), bi = order.indexOf(b.id);
+    return ai >= 0 && bi >= 0 ? ai - bi : ai >= 0 ? -1 : bi >= 0 ? 1 : 0; });
+  const used = (id) => store.set(RECENT_ACTIONS, JSON.stringify([id, ...order.filter((x) => x !== id)].slice(0, 7)));
+  const button = (a) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = a.cls || "msg-action-btn"; b.title = a.title; b.setAttribute("aria-label", a.title); b.dataset.action = a.id;
+    if (a.html) b.innerHTML = a.html; else b.textContent = a.text;
+    if (a.id === "copy") wireCopy(b, text);                 // its own click (the copied tick); the rest below
+    b.addEventListener("click", (e) => { e.stopPropagation(); used(a.id); if (a.run) a.run(); });
+    return b;
+  };
+  for (const a of sorted.slice(0, 2)) box.appendChild(button(a));
+  const rest = sorted.slice(2);
+  const more = document.createElement("button");
+  more.type = "button"; more.className = "msg-action-btn msg-more-btn"; more.title = "More actions"; more.textContent = "\u00B7\u00B7\u00B7";
+  more.onclick = (e) => {
+    e.stopPropagation();
+    const menu = document.createElement("div");
+    menu.className = "msg-overflow-menu";
+    for (const a of rest) {
+      const it = document.createElement("button");
+      it.type = "button"; it.className = "msg-overflow-item"; it.title = a.title;
+      it.innerHTML = '<span class="overflow-icon"></span> ';
+      if (a.html) it.firstChild.innerHTML = a.html; else it.firstChild.textContent = a.text;
+      it.append(a.title);
+      it.onclick = () => {
+        closeFloating(); used(a.id);
+        if (a.id === "copy") navigator.clipboard.writeText(text()).then(() => toast("Copied", "success"), () => toast("Can't copy here", "error"));
+        else a.run();
+      };
+      menu.appendChild(it);
+    }
+    if (!openFloating(menu, more)) return;
+    const r = more.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px";
+    const top = r.top - menu.offsetHeight - 4;
+    menu.style.top = (top < 8 ? r.bottom + 4 : top) + "px";
+  };
+  box.appendChild(more);
+}
+// The message a reply answers: the last of yours before it.
+function questionOf(reply) {
+  let el = reply.previousElementSibling;
+  while (el && !(el.classList.contains("user") && el.classList.contains("msg") && !el.dataset.cmd)) el = el.previousElementSibling;
+  return el;
+}
+// "Rewrite shorter", "Explain simpler": a new message about the last reply.
+function askAbout(msg, prompt) {
+  if (state.busy) return toast("Wait for the reply to finish (or stop it)", "warning");
+  sendText(prompt);
+}
+// Sends a text as if typed, keeping what's in the message box for later.
+function sendText(text, attached) {
+  const input = $("input"), draft = input.value;
+  if (attached) { state.images.push(...attached); chips(); }
+  input.value = text; resize();
+  submit();
+  input.value = draft; resize(); saveDraft(true);
+}
+// Regenerate (Odysseus's): this reply's question again, the reply and everything after it replaced. The old reply is
+// kept as a variant (‹ 1/2 ›) while the page is open. Asks first when later messages would be lost.
+const variants = {};          // "<chat>:<your message's number>" -> [reply html…]
+async function regenerateFrom(reply) {
+  const q = questionOf(reply);
+  if (!q) return toast("There's no message of yours before this reply", "warning");
+  const later = [...chat.querySelectorAll(".msg:not(.typing)")].filter((m) => reply.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+  if (later && !confirm("Regenerating here will also permanently delete the " + later + " message" + (later === 1 ? "" : "s") +
+                       " after it. This can't be undone. (Fork conversation keeps this chat as it is.)")) return;
+  const key = state.session + ":" + userIndex(q);
+  const list = variants[key] || (variants[key] = []);
+  if (reply._body && !list.includes(reply._body.innerHTML)) list.push(reply._body.innerHTML);
+  resendFrom(q, { keepVariants: key });
+}
+// Your message again: it and everything after it removed, then sent as new (same files and pictures).
+async function resendFrom(el, opts) {
+  if (!canChange(el)) return;
+  let attached;
+  try { attached = await reattach(el); } catch (e) { return toast("Can't keep an attachment: " + e.message, "error"); }
+  try {
+    await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/remove", { message: userIndex(el), following: true });
+  } catch (e) { return toast(e.message, "error"); }
+  state.pendingVariant = opts && opts.keepVariants;
+  await openSession(state.session, true);
+  sendText(el._text, attached);
+}
+// The variants of a reply (after Regenerate): ‹ n/m › in its header, to look at the earlier ones.
+function showVariants(reply) {
+  const q = questionOf(reply);
+  if (!q || !reply._body || !state.session) return;
+  const key = state.session + ":" + userIndex(q), list = variants[key];
+  if (!list || !list.length) return;
+  if (state.pendingVariant === key && !list.includes(reply._body.innerHTML)) { list.push(reply._body.innerHTML); state.pendingVariant = null; }
+  if (list.length < 2) return;
+  const role = reply.querySelector(".role");
+  let nav = role.querySelector(".variant-nav");
+  if (!nav) {
+    nav = document.createElement("span");
+    nav.className = "variant-nav";
+    nav.innerHTML = '<span class="variant-sep">|</span>' + RESEND_SVG.replace('class="resend-message-icon"', 'class="variant-icon"') +
+      '<button type="button" class="variant-btn prev" title="Previous version">&lt;</button><span class="variant-count"></span>' +
+      '<button type="button" class="variant-btn next" title="Next version">&gt;</button>';
+    role.appendChild(nav);
+  }
+  let at = list.indexOf(reply._body.innerHTML);
+  if (at < 0) at = list.length - 1;
+  const show = () => {
+    reply._body.innerHTML = list[at];
+    nav.querySelector(".variant-count").textContent = at + 1 + " / " + list.length;
+    nav.querySelector(".prev").disabled = at === 0; nav.querySelector(".next").disabled = at === list.length - 1;
+  };
+  nav.querySelector(".prev").onclick = (e) => { e.stopPropagation(); if (at > 0) { at--; show(); } };
+  nav.querySelector(".next").onclick = (e) => { e.stopPropagation(); if (at < list.length - 1) { at++; show(); } };
+  show();
+}
+// A reply that failed: what went wrong, and Retry (your last message again, its failed answer replaced).
+function retryLine(error) {
+  const el = add("error", esc("⏺ " + error) + ' <button type="button" class="retry-btn">' + RESEND_SVG + " Retry</button>");
+  el.querySelector(".retry-btn").onclick = () => {
+    const mine = [...chat.querySelectorAll(".msg.user:not([data-cmd])")].pop();
+    if (!mine) return toast("Nothing to retry", "warning");
+    resendFrom(mine);
+  };
+  return el;
 }
 function wireCopy(btn, getText) {
   btn.onclick = () => {
@@ -3193,20 +3496,39 @@ function wireCopy(btn, getText) {
     navigator.clipboard.writeText(getText()).then(() => { done(); toast("Copied", "success"); }, () => toast("Can't copy here", "error"));
   };
 }
-// While the model works: a small bubble with a whirlpool and the current step.
+// While the model works (Odysseus's indicator): a small bubble with what's happening and a wave beside it. Before
+// the first word: how long it's been ("Processing request · 1.2s", then the slower stages); between steps: "Thinking".
 let typing = null;
-function hideTyping() { if (typing) { typing._spin && typing._spin._stop(); typing.remove(); typing = null; } }
+const WAVE = ["▁▂▃", "▂▃▄", "▃▄▅", "▄▅▆", "▅▆▅", "▆▅▄", "▅▄▃", "▄▃▂", "▃▂▁"];
+function waitLabel(s) {
+  const t = s.toFixed(1) + "s";
+  if (s >= 120) return "Still waiting for first token · " + t;
+  if (s >= 60) return "Model pre-filling context · " + t;
+  if (s >= 20) return "Waiting for first token · " + t;
+  return "Processing request · " + t;
+}
+function hideTyping() { if (typing) { clearInterval(typing._tick); typing.remove(); typing = null; } }
 function status(text, busy) {
   if (!busy || !text) { hideTyping(); return; }
   if (!typing || !typing.isConnected) {
-    typing = document.createElement("div");
-    typing.className = "msg ai typing";
-    typing.innerHTML = '<div class="body"><span class="whirl"></span><span class="typing-text"></span></div>';
-    typing._spin = whirlpool(14);
-    typing.querySelector(".whirl").appendChild(typing._spin);
-    chat.appendChild(typing); link(typing);
+    if (typing) clearInterval(typing._tick);
+    const el = typing = document.createElement("div");
+    el.className = "msg ai typing agent-thinking-dots";
+    el.innerHTML = '<div class="body"><span class="ai-spinner"></span></div>';
+    const spin = el.querySelector(".ai-spinner");
+    let frame = 0;
+    el._draw = () => {
+      if (el._since) el._label = waitLabel((performance.now() - el._since) / 1000);
+      spin.textContent = el._label + " " + WAVE[frame++ % WAVE.length];
+    };
+    el._tick = setInterval(el._draw, 120);
+    chat.appendChild(el); link(el);
   }
-  typing.querySelector(".typing-text").textContent = text.replace(/…$/, "");
+  const waiting = /^(sending|waiting)/i.test(text);
+  typing._since = waiting ? (typing._since || performance.now()) : 0;
+  const label = text.replace(/…$/, "");
+  typing._label = label.charAt(0).toUpperCase() + label.slice(1);
+  typing._draw();
   if (stick()) bottom();
 }
 // The whirlpool: a spiral turning in on itself, in the theme's accent and border colors.
@@ -3249,6 +3571,7 @@ const short = (id) => { id = String(id || ""); return id.length > 18 && id.inclu
 // --- Workspace: model, thinking, mode, themes, commands ---
 async function loadWorkspace() {
   try { state.ws = await api("GET", "/v1/workspace"); } catch (e) { return; }
+  if (!updates.pageVersion) { updates.pageVersion = state.ws.version; checkHealth(); }
   const ws = state.ws;
   $("modelName").textContent = short(ws.model || "model");
   $("modelBtn").title = "Model: " + (ws.model || "") + (ws.provider_label ? " (" + ws.provider_label + ")" : "");
@@ -3462,6 +3785,7 @@ function leaveView() {
 }
 async function openSession(id, quiet) {
   let data;
+  if (id !== state.session) state.chatShow = 150;      // entries drawn when a chat opens (a long one: its last part)
   status("opening…", true);
   try { data = await api("GET", "/v1/sessions/" + encodeURIComponent(id)); }
   catch (e) { status(""); if (!quiet) toast(e.message, "error"); else store.set("nanocode.session", null); return; }
@@ -3469,12 +3793,25 @@ async function openSession(id, quiet) {
   leaveView();
   state.session = id;
   store.set("nanocode.session", id);
+  restoreDraft();
   chat.innerHTML = "";
   typing = null;
   const tools = {};
+  const turns = data.turns || [], from = turns.length > state.chatShow ? turns.length - state.chatShow : 0;
+  if (from) {                                           // a long chat: its last part, the rest when asked for
+    const more = document.createElement("button");
+    more.type = "button"; more.className = "show-earlier";
+    more.textContent = "Show earlier messages (" + from + ")";
+    more.onclick = () => {
+      const before = chat.scrollHeight - chat.scrollTop;            // stay where you are while it grows above
+      state.chatShow = Infinity;
+      openSession(id, true).then(() => { chat.scrollTop = chat.scrollHeight - before; });
+    };
+    chat.appendChild(more);
+  }
   replaying = true;
   try {
-    for (const t of data.turns || []) {
+    for (const t of turns.slice(from)) {
       replayTime = typeof t.time === "number" ? t.time : null;
       if (t.role === "user") userMsg(t.text, t.images);
       else if (t.role === "assistant") aiMsg(markdown(t.text), data.model);
@@ -3483,6 +3820,7 @@ async function openSession(id, quiet) {
       else if (t.role === "screen") { const el = add("screen", ""); el.innerHTML = ansi(t.text); }
     }
   } finally { replaying = false; replayTime = null; }
+  for (const r of chat.querySelectorAll(".msg.ai:not(.typing)")) showVariants(r);
   count();
   setTitle(data.title || (data.run ? splitFiles(data.run.prompt).text.slice(0, 60) : ""));
   status("");
@@ -3501,6 +3839,7 @@ function newChat() {
   showChat();
   leaveView();
   state.session = null;
+  restoreDraft();
   loadContext();
   store.set("nanocode.session", null);
   setTitle("");
@@ -3763,9 +4102,9 @@ async function command(text, opts) {
       else if (ev.event === "output") { output += ev.text; if (target) target.innerHTML = ansi(output.replace(/\n+$/, "")); }
       else if (ev.event === "delta" && !opts.panel) {          // a command that starts a turn: /compact, a skill...
         if (!reply) { reply = aiMsg(""); source = ""; }
-        source += ev.text; reply._body.innerHTML = markdown(source); hideTyping();
-      } else if (ev.event === "text_end") { reply = null; hideTyping(); }
-      else if (ev.event === "tool.started" && !opts.panel) { reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
+        source += ev.text; paint(reply, source); hideTyping();
+      } else if (ev.event === "text_end") { paintNow(reply); reply = null; hideTyping(); }
+      else if (ev.event === "tool.started" && !opts.panel) { paintNow(reply); reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
       else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); }
       else if (ev.event === "run.failed") failed = ev.error;
       if (follow && !opts.panel) bottom();
@@ -3773,6 +4112,7 @@ async function command(text, opts) {
   } catch (e) {
     failed = e.message;
   } finally {
+    paintNow(reply);
     if (own && shown()) { state.run = null; setBusy(false); status(""); settleTools(); loadContext(); }
   }
   if (failed && failed !== "unauthorized") {
@@ -5119,9 +5459,63 @@ function pickSlash(n) {
 }
 
 // --- Sending ---
+// What you're writing, kept for each chat (in this browser) as you type: a reload, a crash or a phone closing the tab
+// doesn't lose it, and each chat has its own. Sent: gone. A temporary chat's isn't kept.
+const DRAFTS = "nanocode.drafts";
+const draftKey = () => state.session || "new";
+function drafts() { try { return JSON.parse(store.get(DRAFTS) || "{}") || {}; } catch (e) { return {}; } }
+let draftTimer = null;
+function saveDraft(now) {
+  clearTimeout(draftTimer);
+  const save = () => {
+    if (state.temp) return;
+    const all = drafts(), text = $("input").value;
+    if (text.trim()) all[draftKey()] = { text, at: Date.now() }; else delete all[draftKey()];
+    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 40);     // the newest 40
+    store.set(DRAFTS, keep.length ? JSON.stringify(Object.fromEntries(keep)) : null);
+  };
+  if (now) save(); else draftTimer = setTimeout(save, 300);
+}
+function restoreDraft() {
+  clearTimeout(draftTimer);
+  const d = state.temp ? null : drafts()[draftKey()];
+  $("input").value = d ? d.text : "";
+  resize(); main.classList.toggle("typing", !!$("input").value);
+}
+// A message sent while nanocode can't be reached waits (shown faded) and goes as soon as it's back. One at a time.
+const outbox = { item: null };
+function holdMessage(item) {
+  outbox.item = item;
+  item.bubble.classList.add("waiting");
+  const note = document.createElement("div");
+  note.className = "wait-note";
+  note.innerHTML = "<span>Waiting for the connection: it's sent when nanocode is back · </span><a href=\"#\">Cancel</a>";
+  note.querySelector("a").onclick = (e) => {
+    e.preventDefault();
+    if (outbox.item !== item) return;
+    outbox.item = null;
+    item.bubble.remove();
+    if (!$("input").value.trim()) { $("input").value = item.text; resize(); saveDraft(true); }
+    state.images.unshift(...item.attached); chips();
+    if (!chat.querySelector(".msg")) hero();
+  };
+  item.bubble.appendChild(note);
+  item.note = note;
+}
+async function flushOutbox() {
+  const item = outbox.item;
+  if (!item || state.busy) return;
+  let runId;
+  try { runId = (await api("POST", "/v1/runs", item.body)).run_id; } catch (e) { return; }   // still down: next time
+  if (outbox.item !== item) return;
+  outbox.item = null;
+  item.bubble.classList.remove("waiting"); item.note.remove();
+  await followRun(runId, item.text);
+}
 async function submit() {
   const input = $("input"), text = input.value.trim();
   if ((!text && !state.images.length) || state.busy) return;
+  if (outbox.item) { toast("A message is already waiting for the connection", "warning"); return; }
   $("slash").hidden = true;
   if (/^[\/#]/.test(text) && !state.images.length) {
     const [word, ...rest] = text.split(/\s+/), arg = rest.join(" ");
@@ -5134,14 +5528,14 @@ async function submit() {
     if (local[word]) { input.value = ""; resize(); local[word](); return; }
     if (word === "/plan" && !arg) { input.value = ""; resize(); setMode("plan"); return; }
     if (word === "/build" && !arg) { input.value = ""; resize(); setMode("build"); return; }
-    input.value = ""; resize();
+    input.value = ""; resize(); saveDraft(true);
     showChat();
     if (word === "/plan" || word === "/build") setMode(word.slice(1), true);
     userMsg(text, null, { command: true }); bottom();
     await command(text);
     return;
   }
-  input.value = ""; $("send").classList.add("launch"); resize();
+  input.value = ""; $("send").classList.add("launch"); resize(); saveDraft(true);
   showChat();
   try { if ("Notification" in window && Notification.permission === "default") Notification.requestPermission(); } catch (e) {}
   const attached = state.images.splice(0);
@@ -5164,8 +5558,9 @@ async function submit() {
     runId = (await api("POST", "/v1/runs", body)).run_id;
   } catch (e) {
     setBusy(false); status("");
+    if (/can't reach nanocode/.test(e.message)) { holdMessage({ body, text, bubble, attached }); return; }   // goes when it's back
     bubble.remove();                              // not sent: the text and attachments go back to the box
-    if (!$("input").value.trim()) { $("input").value = text; resize(); }
+    if (!$("input").value.trim()) { $("input").value = text; resize(); saveDraft(true); }
     state.images.unshift(...attached); chips();
     if (e.message !== "unauthorized") toast("Not sent: " + e.message, "error");
     if (!chat.querySelector(".msg")) hero();
@@ -5178,7 +5573,7 @@ async function submit() {
 // running (the page was reloaded mid-reply): its events so far come first.
 async function followRun(runId, text) {
   setBusy(true);
-  status("thinking…", true);
+  status("waiting…", true);
   let reply = null, source = "", sid = state.session, title = state.title, ended = null, reopen = null;
   const runTools = {}, view = state.view, shown = () => state.view === view;
   if (sid) { state.running[sid] = runId; }
@@ -5203,11 +5598,11 @@ async function followRun(runId, text) {
         if (!state.title) setTitle(splitFiles(text).text.slice(0, 60));
       } else if (ev.event === "delta") {
         if (!reply) { reply = aiMsg(""); source = ""; hideTyping(); }
-        source += ev.text; reply._body.innerHTML = markdown(source);
+        source += ev.text; paint(reply, source);
       } else if (ev.event === "text_end") {
-        reply = null;
+        paintNow(reply); reply = null;
       } else if (ev.event === "tool.started") {
-        reply = null;
+        paintNow(reply); reply = null;
         runTools[ev.id] = toolEl(ev.name, ev.arguments);
       } else if (ev.event === "tool.completed") {
         if (runTools[ev.id]) toolDone(runTools[ev.id], ev.output, ev.is_error);
@@ -5221,8 +5616,9 @@ async function followRun(runId, text) {
         if (u.input_tokens) parts.push(fmtTokens(u.input_tokens) + " in · " + fmtTokens(u.output_tokens) + " out");
         if (u.cost) parts.push("$" + u.cost.toFixed(4));
         hideTyping();
+        paintNow(reply);
         replyFooter(parts);
-        if (ev.error) add("error", esc("⏺ " + ev.error));
+        if (ev.error) retryLine(ev.error);
       }
       if (follow) bottom();
     });
@@ -5232,6 +5628,7 @@ async function followRun(runId, text) {
       reopen = sid;
     } else if (e.message !== "unauthorized" && shown()) add("error", esc("⏺ " + e.message));
   } finally {
+    paintNow(reply);
     if (sid && state.running[sid] === runId) delete state.running[sid];
     if (shown()) {
       state.run = null;
@@ -5298,6 +5695,7 @@ async function connect(key) {
     loadNotes();
     const last = store.get("nanocode.session");
     if (last) await openSession(last, true);
+    if (!state.session) restoreDraft();             // a new chat: what you were writing in it
     focusInput();
   } catch (e) {
     if (e.message !== "unauthorized") askKey("Can't reach nanocode: " + e.message);
@@ -5932,7 +6330,7 @@ function needChat(what) {
   toast("Nothing to " + what + " yet: send a message first", "warning");
   return false;
 }
-function moreMenu() {
+function moreMenu(from) {
   const menu = document.createElement("div");
   menu.className = "more-menu"; menu.setAttribute("role", "menu");
   const items = [
@@ -5953,10 +6351,16 @@ function moreMenu() {
     it.onkeydown = (e) => { if (e.key === "Enter") it.onclick(); };
     menu.appendChild(it);
   }
-  openFloating(menu, $("moreBtn"));
+  // As in Odysseus: under the chevron, its right edge on the chevron's; opened from the title, under the title's start
+  if (!openFloating(menu, $("moreBtn"))) return;
+  const r = (from || $("moreBtn")).getBoundingClientRect();
+  menu.style.top = Math.round(r.bottom + 4) + "px";
+  menu.style.left = Math.round(from ? Math.max(8, r.left) : Math.max(8, r.right - menu.offsetWidth)) + "px";
+  const m = menu.getBoundingClientRect();
+  if (m.right > innerWidth - 8) menu.style.left = Math.max(8, innerWidth - m.width - 8) + "px";
 }
 $("moreBtn").onclick = (e) => { e.stopPropagation(); moreMenu(); };
-$("title").onclick = (e) => { if ($("title").isContentEditable || state.temp) return; e.stopPropagation(); moreMenu(); };
+$("title").onclick = (e) => { if ($("title").isContentEditable || state.temp) return; e.stopPropagation(); moreMenu($("title")); };
 $("tempInd").onclick = () => {
   if (state.session && chat.querySelector(".msg") && !confirm("End the temporary chat? It's gone for good.")) return;
   setTemporary(false);
@@ -6058,7 +6462,7 @@ for (const b of $("mode").children) b.onclick = () => { if (b.dataset.mode !== s
 $("attach").onclick = () => $("file").click();
 $("file").onchange = (e) => { addImages(e.target.files); e.target.value = ""; };
 $("slashBtn").onclick = () => { const i = $("input"); if (!i.value.startsWith("/")) i.value = "/" + i.value; i.focus(); updateSlash(); };
-$("input").addEventListener("input", () => { resize(); state.slashSel = 0; updateSlash(); main.classList.toggle("typing", !!$("input").value); });
+$("input").addEventListener("input", () => { resize(); state.slashSel = 0; updateSlash(); main.classList.toggle("typing", !!$("input").value); saveDraft(); });
 $("input").addEventListener("blur", () => setTimeout(() => { if (document.activeElement !== $("input")) $("slash").hidden = true; }, 120));   // unless it has the focus again
 $("input").addEventListener("paste", (e) => {
   const files = [...(e.clipboardData || {}).items || []].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter(Boolean);

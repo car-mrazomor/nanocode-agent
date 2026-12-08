@@ -498,6 +498,19 @@ def log_error(exc):
         pass
 
 
+def log_text(title, detail=""):
+    """A line (and its details) in the error log, for errors that aren't Python exceptions (the web app's)."""
+    try:
+        path = log_file()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if path.exists() and path.stat().st_size > 1_000_000:
+            path.replace(path.with_suffix(".log.old"))
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} nanocode {__version__}\n{title}\n{detail}\n")
+    except OSError:
+        pass
+
+
 def tilde(path):
     path, home = str(path), str(Path.home())
     return "~" + path[len(home):] if path.startswith(home) else path

@@ -541,6 +541,7 @@ def run_tool(args):
 SHARE_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Shared note · nanocode</title>
+<link rel="icon" href="/logo.png" type="image/png">
 <style>
 :root { --bg: #0f1115; --panel: #171a21; --fg: #e6e7ea; --muted: #9aa0aa; --border: #2a2f3a; --accent: #e5534b; color-scheme: dark; }
 @media (prefers-color-scheme: light) { :root { --bg: #f6f7f9; --panel: #fff; --fg: #1b1d21; --muted: #5d6470; --border: #dde1e7; --accent: #d1342b; color-scheme: light; } }

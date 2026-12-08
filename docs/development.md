@@ -19,6 +19,13 @@ python -m pytest -q tests
 
 The suite in `tests/test_nanocode.py` covers the tools, providers, sessions, config, CLI, the interface (scrolling, selection, wrapping), thinking, updates, MCP, web, compare, sub-agents and email (against a fake IMAP server). CI runs it on Linux, macOS and Windows.
 
+The web app has its own tests in a real browser, `tests/test_webapp.py`: the page served by the API server (in a sandbox, with a scripted model), driven with Playwright. They cover the chat (streaming, tools, reloads), drafts, a message waiting for the connection, error reporting, update notices, long chats, the phone layout, temporary chats, themes, edits' diffs, regenerate and retry, the top bar, and that only the page's own scripts run. They're skipped where Playwright isn't installed; to run them:
+
+```sh
+pip install playwright && python -m playwright install chromium
+python -m pytest -q tests/test_webapp.py
+```
+
 ## Layout
 
 ```

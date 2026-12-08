@@ -21,6 +21,7 @@ import secrets
 import sys
 import time
 import urllib.parse
+from pathlib import Path
 
 nc = None  # the nanocode module, set by serve()
 
@@ -394,7 +395,8 @@ class ApiServer:
         path = path.rstrip("/") or "/"
         query = dict(urllib.parse.parse_qsl(query))
         if path in ("/health", "/v1/health"):
-            return await write_json(writer, 200, {"status": "ok", "version": nc.__version__})
+            # "installed": the version on disk (after nanocode update, before this server is restarted it differs)
+            return await write_json(writer, 200, {"status": "ok", "version": nc.__version__, "installed": installed_version()})
         if path.startswith("/n/"):                # a shared note: its secret link is the key, to that note only
             return await self.shared_note(method, path.split("/")[2:], body, writer)
         page = web_page(path) if method == "GET" else None
@@ -434,6 +436,17 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["rename"]:
             return await write_json(writer, 200, await self.rename(api_session_id(parts[2]), parse_json(body).get("title")))
+        if method == "POST" and path == "/v1/log":
+            # An error in the web app (or another client): into nanocode's error log, so it can be found and
+            # reported (nanocode doctor, bug reports). Text only, cut short; read-only servers take it too.
+            data = parse_json(body)
+            fields = {k: str(data.get(k) or "")[:limit] for k, limit in
+                      (("message", 2000), ("stack", 6000), ("where", 500), ("version", 40), ("agent", 300))}
+            if not fields["message"]:
+                raise ApiError(400, 'send {"message": "..."}')
+            await asyncio.to_thread(nc.log_text, "web app error: " + fields["message"],
+                                    "\n".join(f"{k}: {v}" for k, v in fields.items() if v and k != "message"))
+            return await write_json(writer, 200, {"object": "log", "logged": True})
         if method == "POST" and path == "/v1/context":
             if not nc.st.auto_approve:
                 raise ApiError(400, "this changes the server's settings, and this API is read-only "
@@ -817,7 +830,7 @@ class ApiServer:
         saving changes and ticking items too. Nothing else is reachable this way."""
         try:
             from nanokit import notes
-            from nanokit.web import CSP
+            from nanokit.web import csp_for
         except ImportError:
             raise ApiError(404, "no shared notes here", "not_found") from None
         token = rest[0] if rest else ""
@@ -825,7 +838,7 @@ class ApiServer:
         if method == "GET" and len(rest) == 1:
             page = notes.SHARE_PAGE.encode()
             writer.write(http_head(200 if note else 404, "text/html; charset=utf-8",
-                                   {"Content-Security-Policy": CSP, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+                                   {"Content-Security-Policy": csp_for(page), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
                                     "X-Content-Type-Options": "nosniff"}, len(page)) + page)
             return await writer.drain()
         if note is None:
@@ -1095,6 +1108,23 @@ def api_session(session_id):
     return {"object": "nanocode.session", "id": data.get("id"), "title": data.get("title"),
             "created": data.get("created"), "updated": data.get("updated"), "model": data.get("model"),
             "backend": data.get("backend"), "turns": turns}
+
+
+_INSTALLED = {}
+
+
+def installed_version():
+    """The version of nanocode.py on disk now: after `nanocode update` it's newer than the one this server runs, and
+    the page says to restart (a reload would get a page newer than the server)."""
+    path = Path(nc.__file__)
+    try:
+        stamp = path.stat().st_mtime
+        if _INSTALLED.get("stamp") != stamp:
+            found = re.search(r'^__version__ = "([^"]+)"', path.read_text(encoding="utf-8"), re.M)
+            _INSTALLED.update(stamp=stamp, version=found.group(1) if found else nc.__version__)
+        return _INSTALLED["version"]
+    except OSError:
+        return nc.__version__
 
 
 def api_session_id(value):

@@ -21,6 +21,18 @@ jobs:
       - run: python -m pyflakes nanocode.py api tests
       - run: python -m pytest -q tests
 
+  web:
+    # The web app in a real browser (tests/test_webapp.py): the page, served by the API server, driven by Playwright.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q tests/test_webapp.py
+
   install-unix:
     strategy:
       fail-fast: false

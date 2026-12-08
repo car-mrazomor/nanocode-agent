@@ -1,0 +1,383 @@
+"""The web app in a real browser: the page served by the real API server (in a sandbox, with a scripted model),
+driven with Playwright. Skipped where Playwright or a browser isn't installed (CI has a job that installs them:
+pip install playwright && python -m playwright install chromium)."""
+import asyncio
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+import httpx
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import nanocode as nc  # noqa: E402
+from api import server  # noqa: E402
+from test_nanocode import mock_http, sse, tool_call_chunk  # noqa: E402
+
+# The sandbox moves HOME, where Playwright keeps its browsers: their real place, found before it does.
+if not os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+    _home = Path.home()
+    _cache = (_home / "Library" / "Caches" if sys.platform == "darwin"
+              else Path(os.environ.get("LOCALAPPDATA", _home / "AppData" / "Local")) if os.name == "nt"
+              else Path(os.environ.get("XDG_CACHE_HOME", _home / ".cache")))
+    os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(_cache / "ms-playwright")
+
+sync_api = pytest.importorskip("playwright.sync_api")
+KEY = "browser-key-123456"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except Exception:
+            try:
+                b = p.chromium.launch(channel="chrome")
+            except Exception as e:
+                pytest.skip(f"no browser for Playwright: {e}")
+        yield b
+        b.close()
+
+
+def text_chunks(text, size=6):
+    return [{"choices": [{"delta": {"content": text[i:i + size]}}]} for i in range(0, len(text), size)] + \
+        [{"choices": [], "usage": {"prompt_tokens": 100, "completion_tokens": 20, "cost": 0.001}}]
+
+
+@pytest.fixture
+def app(sandbox, monkeypatch):
+    """The API server on a free port, in its own thread; model replies come from app.replies (a list of chunk lists,
+    the last one repeated). app.url opens the page with the key."""
+    state = types_ns(replies=[text_chunks("Hello from the model.")], requests=[])
+
+    def handler(req):
+        state.requests.append(json.loads(req.content))
+        reply = state.replies[min(len(state.requests), len(state.replies)) - 1]
+        return reply if isinstance(reply, httpx.Response) else sse(reply)
+    mock_http(monkeypatch, handler)
+    nc.st.backend, nc.st.model, nc.st.openrouter_key, nc.st.provider = "api", "qwen/qwen3-coder", "k", "openrouter"
+    ready, loop_box = threading.Event(), {}
+
+    def serve():
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        server.nc = nc
+        nc.st.headless = nc.st.serving = True
+        nc.new_session()
+        state.api = server.ApiServer(KEY)
+        srv = loop.run_until_complete(asyncio.start_server(state.api.handle, "127.0.0.1", 0))
+        state.port = srv.sockets[0].getsockname()[1]
+        loop_box["loop"], loop_box["srv"] = loop, srv
+        ready.set()
+        loop.run_forever()
+        srv.close()
+        loop.run_until_complete(srv.wait_closed())
+        loop.close()
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    assert ready.wait(10)
+    state.url = f"http://127.0.0.1:{state.port}/#key={KEY}"
+    yield state
+    loop_box["loop"].call_soon_threadsafe(loop_box["loop"].stop)
+    thread.join(10)
+
+
+class types_ns:
+    def __init__(self, **kw):
+        self.__dict__.update(kw)
+
+
+def open_page(browser, app, phone=False, **ctx):
+    size = {"width": 390, "height": 844} if phone else {"width": 1280, "height": 800}
+    context = browser.new_context(viewport=size, is_mobile=phone, has_touch=phone, **ctx)
+    page = context.new_page()
+    page.errors = []
+    page.on("pageerror", lambda e: page.errors.append(str(e)))
+    page.on("console", lambda m: page.errors.append("console: " + m.text) if m.type == "error" and "Content Security Policy" in m.text else None)
+    page.goto(app.url)
+    until(page, "!!document.querySelector('#hero') || !!document.querySelector('.msg')")
+    return page
+
+
+def until(page, expr, timeout=15):
+    end = time.time() + timeout
+    while time.time() < end:
+        if page.evaluate(expr):
+            return
+        page.wait_for_timeout(100)
+    raise AssertionError(f"timed out waiting for: {expr}")
+
+
+def send(page, text):
+    page.fill("#input", text)
+    page.press("#input", "Enter")
+    until(page, "!state.busy && document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+
+
+# --- the tests ---
+
+def test_the_page_loads_and_only_its_own_scripts_run(browser, app):
+    page = open_page(browser, app)
+    assert page.errors == []
+    # an injected handler or script (HTML that got into the page some other way) doesn't run: the policy allows
+    # only the page's own scripts, by their hash
+    page.evaluate("""() => {
+        document.body.insertAdjacentHTML('beforeend', '<img src="x" onerror="window.pwned = 1"><svg onload="window.pwned = 2"></svg>');
+        const s = document.createElement('script'); s.textContent = 'window.pwned = 3'; document.body.appendChild(s);
+    }""")
+    page.wait_for_timeout(300)
+    assert page.evaluate("window.pwned") is None
+    # the Markdown renderer escapes everything and only links http(s)
+    html = page.evaluate("""() => markdown('<script>x()</script> <img src=x onerror=y> [a](javascript:alert(1)) **b** `<i>c</i>`')""")
+    assert "<script" not in html and "<img" not in html and "javascript:" not in html.replace("javascript:alert(1))", "") \
+        and "&lt;script&gt;" in html and "<b>b</b>" in html and "&lt;i&gt;" in html
+    assert 'href="javascript' not in html
+    page.context.close()
+
+
+def test_a_reply_streams_shows_its_tools_and_comes_back_after_a_reload(browser, app):
+    Path("app.py").write_text("x = 1\n")
+    app.replies = [[tool_call_chunk("c1", "read", {"path": "app.py"})], text_chunks("Read it: **one** line.")]
+    page = open_page(browser, app)
+    send(page, "read app.py")
+    until(page, "document.querySelector('.msg.ai .body') && document.querySelector('.msg.ai .body').textContent.includes('one line')")
+    assert page.evaluate("document.querySelectorAll('.node').length") >= 1          # the tool call, shown
+    assert "<b>one</b>" in page.evaluate("document.querySelector('.msg.ai .body').innerHTML")
+    page.reload()
+    until(page, "document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    assert "one line" in page.evaluate("document.querySelector('.msg.ai .body').textContent")
+    assert page.evaluate("document.querySelector('.msg.user .role-timestamp').textContent") != ""   # times kept
+    assert page.errors == []
+    page.context.close()
+
+
+def test_a_draft_is_kept_per_chat_and_sending_clears_it(browser, app):
+    page = open_page(browser, app)
+    page.fill("#input", "half a thought")
+    page.dispatch_event("#input", "input")
+    page.wait_for_timeout(500)
+    page.reload()
+    until(page, "!!document.querySelector('#hero')")
+    assert page.input_value("#input") == "half a thought"
+    page.press("#input", "Enter")
+    until(page, "!state.busy && document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    page.wait_for_timeout(200)
+    page.reload()
+    until(page, "document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    assert page.input_value("#input") == ""
+    page.context.close()
+
+
+def test_a_message_sent_while_offline_waits_and_goes_when_back(browser, app):
+    page = open_page(browser, app)
+    blocked = {"on": True}
+    page.route("**/v1/runs", lambda route: route.abort() if blocked["on"] and route.request.method == "POST" else route.continue_())
+    page.route("**/health", lambda route: route.abort() if blocked["on"] else route.continue_())
+    page.fill("#input", "are you there?")
+    page.press("#input", "Enter")
+    until(page, "!!document.querySelector('.msg.user.waiting .wait-note')")
+    assert page.evaluate("document.querySelectorAll('.msg.ai').length") == 0
+    blocked["on"] = False
+    page.evaluate("checkHealth()")
+    until(page, "!document.querySelector('.msg.waiting') && document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    assert app.requests and app.requests[-1]["messages"][-1]["content"] == "are you there?"
+    page.context.close()
+
+
+def test_errors_in_the_page_are_shown_and_logged(browser, app):
+    page = open_page(browser, app)
+    page.evaluate("setTimeout(() => { throw new Error('boom from a test'); }, 0)")
+    until(page, "[...document.querySelectorAll('.toast')].some(t => t.textContent.includes('boom from a test'))")
+    page.wait_for_timeout(500)
+    logged = nc.log_file().read_text()
+    assert "web app error:" in logged and "boom from a test" in logged and "stack: Error: boom from a test" in logged
+    page.evaluate("() => { Promise.reject(new Error(\"can't reach nanocode (is it still running?)\")); }")   # expected: not one
+    page.wait_for_timeout(300)
+    assert "can't reach" not in nc.log_file().read_text()
+    page.context.close()
+
+
+def test_an_update_is_noticed(browser, app, monkeypatch):
+    page = open_page(browser, app)
+    monkeypatch.setattr(server, "installed_version", lambda: "99.0.0")       # nanocode update ran, not restarted
+    page.evaluate("checkHealth()")
+    until(page, "!$('updateBar').hidden")
+    assert "restart" in page.inner_text("#updateBar") and not page.is_visible("#updateReload")
+    monkeypatch.setattr(server, "installed_version", lambda: "99.0.0")
+    monkeypatch.setattr(nc, "__version__", "99.0.0")                           # restarted with it: this page is old
+    page.evaluate("checkHealth()")
+    until(page, "$('updateBar').textContent.includes('reload')")
+    assert page.is_visible("#updateReload")
+    page.context.close()
+
+
+def test_a_long_chat_shows_its_last_part_and_the_rest_when_asked(browser, app):
+    sessions = nc.sessions_dir()
+    sessions.mkdir(parents=True)
+    messages = []
+    for i in range(200):
+        messages += [{"role": "user", "content": f"question {i}"}, {"role": "assistant", "content": f"answer {i}"}]
+    (sessions / "long-1.json").write_text(json.dumps({"id": "long-1", "title": "Long", "created": time.time(), "updated": time.time(),
+                                                      "model": "x", "backend": "api", "messages": messages}))
+    page = open_page(browser, app)
+    page.evaluate("openSession('long-1')")
+    until(page, "!!document.querySelector('.show-earlier')")
+    assert page.evaluate("document.querySelectorAll('.msg').length") == 150
+    assert "answer 199" in page.evaluate("document.querySelector('.msg.ai:last-of-type').textContent")
+    page.click(".show-earlier")
+    until(page, "document.querySelectorAll('.msg').length === 400")
+    assert not page.evaluate("!!document.querySelector('.show-earlier')")
+    page.context.close()
+
+
+def test_phones_welcome_screen_never_overlaps_and_the_keyboard_doesnt_open_by_itself(browser, app):
+    page = open_page(browser, app, phone=True)
+    overlap = """(() => { const c = $('composer').getBoundingClientRect(), t = $('top').getBoundingClientRect();
+        return [...$('hero').children].filter(e => e.offsetHeight).some(e => { const r = e.getBoundingClientRect();
+          return r.bottom > c.top + 1 || r.top < t.bottom - 1; }); })()"""
+    assert page.evaluate("document.activeElement !== $('input')")                # no keyboard popping up
+    page.evaluate("state.ws.permissions = 'read-only'; hero()")                   # the long read-only note
+    page.wait_for_timeout(400)
+    assert not page.evaluate(overlap)
+    page.tap("#input")
+    page.set_viewport_size({"width": 390, "height": 500})                        # the keyboard open
+    page.wait_for_timeout(400)
+    assert not page.evaluate(overlap)
+    assert page.evaluate("$('composer').getBoundingClientRect().bottom <= innerHeight + 1")
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.tap("#menu")
+    page.wait_for_timeout(400)
+    page.tap("#newBtn")
+    page.wait_for_timeout(500)
+    assert page.evaluate("document.activeElement !== $('input')")
+    assert page.evaluate("getComputedStyle($('backdrop')).visibility") == "hidden"   # the sidebar's dim layer goes
+    page.context.close()
+
+
+def test_a_temporary_chat_isnt_listed_and_ends(browser, app):
+    page = open_page(browser, app)
+    page.on("dialog", lambda d: d.accept())                                       # "End the temporary chat?"
+    page.click("#tempBtn")
+    send(page, "a secret")
+    assert page.inner_text("#title") == "Temporary chat"
+    assert page.evaluate("state.sessions.length") == 0
+    sid = page.evaluate("state.session")
+    page.click("#tempInd")
+    until(page, "!!document.querySelector('#hero') && !state.temp")
+    page.wait_for_timeout(500)
+    assert sid not in app.api.chats
+    page.context.close()
+
+
+def test_the_logo_follows_the_theme(browser, app):
+    page = open_page(browser, app)
+    assert page.get_attribute('link[rel="icon"]', "href") == "logo.png"
+    page.evaluate("applyTheme('forest', true)")
+    assert page.get_attribute('link[rel="icon"]', "href") == "logos/forest.png"
+    assert page.get_attribute(".welcome-logo", "src") == "logos/forest.png"
+    page.reload()
+    until(page, "!!document.querySelector('#hero')")
+    assert page.get_attribute('link[rel="icon"]', "href") == "logos/forest.png"
+    page.context.close()
+
+
+def test_the_thinking_indicator_counts_then_says_thinking(browser, app):
+    page = open_page(browser, app)
+    page.evaluate("status('waiting…', true)")
+    page.wait_for_timeout(350)
+    first = page.inner_text(".msg.typing .ai-spinner")
+    assert first.startswith("Processing request · 0.") and first.endswith(("▁▂▃", "▂▃▄", "▃▄▅", "▄▅▆", "▅▆▅", "▆▅▄", "▅▄▃", "▄▃▂", "▃▂▁"))
+    page.wait_for_timeout(300)
+    assert page.inner_text(".msg.typing .ai-spinner") != first                 # the time and the wave move
+    page.evaluate("status('thinking…', true)")
+    assert page.inner_text(".msg.typing .ai-spinner").startswith("Thinking ")
+    page.evaluate("status('')")
+    assert page.evaluate("!document.querySelector('.msg.typing')")
+    page.context.close()
+
+
+def test_an_edit_shows_its_diff_only_when_opened(browser, app):
+    Path("app.py").write_text("def add(a, b):\n    return a + b\n")
+    app.replies = [[tool_call_chunk("c1", "read", {"path": "app.py"})],
+                   [tool_call_chunk("c2", "edit", {"path": "app.py", "old": "    return a + b\n", "new": "    return a + b  # sum\n    # done\n"})],
+                   text_chunks("Edited.")]
+    page = open_page(browser, app)
+    send(page, "change app.py")
+    until(page, "document.querySelectorAll('.node.done').length === 2")
+    node = page.locator(".node", has=page.locator(".node-tool", has_text="edit"))
+    assert node.evaluate("n => !n.open") and node.locator(".node-diff").evaluate("d => !d.open")   # folded
+    assert "app.py" in node.locator(".node-diff summary").text_content()
+    assert node.locator(".diff-stat-add").text_content() == "+2" and node.locator(".diff-stat-del").text_content() == "−1"
+    node.locator("summary.node-head").click()
+    assert node.evaluate("n => n.open") and node.locator(".node-diff").evaluate("d => !d.open")      # still: one more click
+    node.locator(".node-diff > summary").click()
+    assert node.locator(".diff-pre .diff-add").count() == 2 and node.locator(".diff-pre .diff-del").count() == 1
+    assert not node.locator(".args").count()                                       # the raw old/new: not shown twice
+    page.reload()                                                                  # the same when the chat is opened again
+    until(page, "document.querySelectorAll('.node-diff').length === 1")
+    page.context.close()
+
+
+def test_regenerate_keeps_the_old_reply_as_a_variant(browser, app):
+    app.replies = [text_chunks("Answer one."), text_chunks("Answer two.")]
+    page = open_page(browser, app)
+    send(page, "a question")
+    page.click(".msg.ai:not(.typing) .msg-more-btn")
+    page.click(".msg-overflow-item[title='Regenerate from here']")
+    until(page, "!state.busy && document.querySelector('.msg.ai:not(.typing) .body') && document.querySelector('.msg.ai:not(.typing) .body').textContent.includes('Answer two')")
+    until(page, "!!document.querySelector('.variant-nav')")
+    assert page.inner_text(".variant-count") == "2 / 2"
+    assert page.evaluate("document.querySelectorAll('.msg.user').length") == 1 and len(app.requests) == 2
+    assert [m["content"] for m in app.requests[1]["messages"] if m["role"] == "user"] == ["a question"]   # not twice
+    page.click(".variant-btn.prev")
+    assert "Answer one" in page.inner_text(".msg.ai:not(.typing) .body") and page.inner_text(".variant-count") == "1 / 2"
+    page.context.close()
+
+
+def test_a_failed_reply_can_be_retried(browser, app):
+    app.replies = [httpx.Response(400, json={"error": {"message": "the model fell over"}}), text_chunks("Works now.")]   # 400: no retrying
+    page = open_page(browser, app)
+    page.fill("#input", "try this")
+    page.press("#input", "Enter")
+    until(page, "!state.busy && !!document.querySelector('.retry-btn')")
+    page.click(".retry-btn")
+    until(page, "!state.busy && document.querySelector('.msg.ai:not(.typing) .body') && document.querySelector('.msg.ai:not(.typing) .body').textContent.includes('Works now')")
+    assert page.evaluate("document.querySelectorAll('.msg.user').length") == 1 and not page.evaluate("!!document.querySelector('.retry-btn')")
+    page.context.close()
+
+
+def test_the_top_bar_and_its_menu(browser, app):
+    page = open_page(browser, app)
+    send(page, "hello")
+    assert page.evaluate("getComputedStyle($('meta')).position") == "absolute"
+    assert "msg" in page.inner_text("#msgCount")
+    page.click("#moreBtn")
+    box, btn = page.locator(".more-menu").bounding_box(), page.locator("#moreBtn").bounding_box()
+    assert abs((box["x"] + box["width"]) - (btn["x"] + btn["width"])) <= 1 and abs(box["y"] - (btn["y"] + btn["height"] + 4)) <= 1
+    assert [t.strip() for t in page.locator(".more-item").all_inner_texts()][:2] == ["Rename", "Copy chat"]
+    page.keyboard.press("Escape")
+    page.click("#title")                                                           # from the title: under its start
+    box, title = page.locator(".more-menu").bounding_box(), page.locator("#title").bounding_box()
+    assert abs(box["x"] - title["x"]) <= 1
+    page.context.close()
+
+
+def test_a_shared_note_page_works_under_the_strict_policy(browser, app):
+    page = open_page(browser, app)
+    note = page.evaluate("api('POST', '/v1/notes', {title: 'Trip', content: '- [ ] passport'})")
+    token = page.evaluate(f"api('POST', '/v1/notes/{note['id']}/share', {{mode: 'view'}}).then(n => n.share.token)")
+    shared = page.context.new_page()
+    errors = []
+    shared.on("pageerror", lambda e: errors.append(str(e)))
+    shared.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+    shared.on("response", lambda r: errors.append(f"{r.status} {r.url}") if r.status >= 400 else None)
+    shared.goto(f"http://127.0.0.1:{app.port}/n/{token}")
+    until(shared, "document.body.textContent.includes('passport')")
+    shared.wait_for_timeout(500)
+    assert "Trip" in shared.evaluate("document.body.innerText + ' ' + [...document.querySelectorAll('input')].map(i => i.value).join(' ')")
+    assert errors == []
+    page.context.close()

@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
+import hashlib
 import json
-import re
 import os
+import re
 import sys
 import webbrowser
 from pathlib import Path
@@ -37,17 +39,30 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch", () => {});
 """
 
-CSP = ("default-src 'none'; script-src 'unsafe-inline' 'self'; style-src 'unsafe-inline'; connect-src 'self'; "
+CSP = ("default-src 'none'; script-src {scripts} 'self'; style-src 'unsafe-inline'; connect-src 'self'; "
        "img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'none'")
+_CSP_CACHE = {}
+
+
+def csp_for(page):
+    """The page's security policy: only its own scripts run (each allowed by its SHA-256), never one that got in
+    some other way (a chat or a tool output that slipped HTML through), nor inline event handlers."""
+    key = hashlib.sha256(page).hexdigest()
+    if key not in _CSP_CACHE:
+        hashes = ["'sha256-" + base64.b64encode(hashlib.sha256(m.encode()).digest()).decode() + "'"
+                  for m in re.findall(r"<script>(.*?)</script>", page.decode("utf-8"), re.S)]
+        _CSP_CACHE.clear()
+        _CSP_CACHE[key] = CSP.format(scripts=" ".join(hashes) or "'none'")
+    return _CSP_CACHE[key]
 
 
 def static(path):
     """(content type, bytes, extra headers) of one of the page's files, or None. No key needed: they hold no data."""
     if path in ("/", "/index.html"):
         try:
-            return "text/html; charset=utf-8", PAGE.read_bytes(), {"Content-Security-Policy": CSP,
-                                                                   "Cache-Control": "no-cache"}
+            page = PAGE.read_bytes()
+            return "text/html; charset=utf-8", page, {"Content-Security-Policy": csp_for(page), "Cache-Control": "no-cache"}
         except OSError:
             return None
     if path == "/manifest.webmanifest":

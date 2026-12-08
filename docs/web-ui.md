@@ -44,6 +44,12 @@ Above the chat: its title, how many messages, what it has cost, and a **context 
 
 The menu button at the top left closes the sidebar to a narrow **icon rail** (search, new chat, every tool, settings at the bottom) and opens it again; the page remembers which you left it in. Clicking **Chats** or **Tools** folds that section away. On a phone the sidebar slides over the chat instead.
 
+While a reply is on its way, a small line with a wave says what's happening: "Processing request · 1.2s" until the first word (then "Waiting for first token", "Model pre-filling context" for slow models), and "Thinking" between steps. A tool call opens with a click; an edit (or a write) shows its change there as a diff, folded until you open it: the file, `+added −removed`, and the lines in green and red.
+
+Under a reply: copy, delete and `···` (the two you used last are shown; the rest are under `···`): **Regenerate from here** (the question again; the old answer is kept, `‹ 1/2 ›` beside the model's name switches between them while the page is open), **Rewrite shorter**, **Explain simpler**, **Fork conversation**. Under your messages: edit, delete, **Resend** and copy. A reply that failed has **Retry**.
+
+What you're writing is kept for each chat in the browser: a reload or a closed tab doesn't lose it. A message sent while nanocode can't be reached waits (faded, "Waiting for the connection") and is sent when it's back. When nanocode is updated, a note at the bottom says to reload the page (or, if the server wasn't restarted yet, to restart it). An error in the page shows a short note and goes to nanocode's error log. A long chat opens with its last 150 entries, and **Show earlier messages** at the top shows the rest.
+
 In the message box:
 
 - **`/` opens the command menu**: the same commands as in the terminal (`/compact`, `/init`, `/recap`, `/undo`, `/rollback`, `/think`, your skills and custom commands…), with ↑ ↓ and Tab. Their output shows in the chat, colored as in the terminal. `# note` saves to memory.
