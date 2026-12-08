@@ -394,6 +394,7 @@ main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: colu
   text-align: center; pointer-events: none; animation: welcome-enter .4s ease-out both; width: max-content; max-width: calc(100% - 32px);
   transition: top .35s cubic-bezier(.34, 1.56, .64, 1), opacity .3s ease, transform .3s ease;
 }
+#hero .squeezed { display: none !important; }
 main.typing #hero, #hero.gone { opacity: 0; pointer-events: none; transform: translate(-50%, -50%); transition: opacity .16s ease; }
 .welcome-name {
   font-size: 2.2rem; font-weight: 700; letter-spacing: .03em; margin-bottom: 10px; display: flex; align-items: center; transform-origin: left center;
@@ -2656,7 +2657,7 @@ function hero() {
     '<div class="welcome-sub"></div><div class="welcome-ro" hidden></div><div class="welcome-note">Edits and commands run on the machine running <code>nanocode serve</code>.</div>' +
     '<div class="welcome-tip"></div>' +
     '<button type="button" class="temp-btn" id="tempBtn"><svg class="i"><use href="#i-eye-open"/></svg><span class="lbl">Temporary chat</span></button></div>';
-  const place = (p) => p.length > 44 ? "…/" + p.split("/").filter(Boolean).slice(-2).join("/") : p;   // long paths: the last two folders
+  const place = (p) => p.length > (innerWidth < 500 ? 28 : 44) ? "…/" + p.split("/").filter(Boolean).slice(-2).join("/") : p;   // long paths: the last two folders
   chat.querySelector(".welcome-sub").textContent = ws.folder ? "Working in " + place(ws.folder) : "A small coding agent";
   chat.querySelector(".welcome-sub").title = ws.folder || "";
   if (ws.permissions && ws.permissions !== "auto") {
@@ -2670,6 +2671,7 @@ function hero() {
   tb.onclick = () => setTemporary(!state.temp);
   if (state.temp) temporaryLook();
   main.classList.add("welcome");
+  fitHero();
 }
 // --- Temporary chat (Odysseus's "Nobody"): started from the welcome screen (or Ctrl+Alt+I). The server never
 // saves it and gives it no memory or skills; it isn't listed. Leaving it (a new chat, another chat, the marker in
@@ -2690,7 +2692,43 @@ function temporaryLook() {
   }
   name.style.animation = "none"; void name.offsetHeight; name.style.animation = "";
   h.style.animation = "none"; void h.offsetHeight; h.style.animation = "";
+  fitHero();
 }
+// The welcome screen fits between the top bar and the message box (a phone, the keyboard open, the read-only note):
+// when it doesn't, the least needed lines go (the tip, the note, the folder) and the rest is centered in the room
+// there is. Where it fits it stays as designed.
+function fitHero() {
+  const h = $("hero");
+  if (!h) return;
+  for (const el of h.querySelectorAll(".squeezed")) el.classList.remove("squeezed");
+  const ro = h.querySelector(".welcome-ro");
+  if (ro && ro.dataset.full) { ro.textContent = ro.dataset.full; delete ro.dataset.full; ro.title = ""; }
+  h.style.top = "";
+  const room = () => [$("top").getBoundingClientRect().bottom + 8, $("composer").getBoundingClientRect().top - 12];
+  const parentTop = () => (h.offsetParent ? h.offsetParent.getBoundingClientRect().top : 0);
+  const fits = () => {                       // from its layout (not its rect: it may be mid-animation)
+    const y = parentTop() + h.offsetTop - h.offsetHeight / 2, [top, bottom] = room();
+    return y >= top && y + h.offsetHeight <= bottom;
+  };
+  if (fits()) return;
+  const [top, bottom] = room();
+  for (const sel of [".welcome-tip", ".welcome-note", ".welcome-sub"]) {
+    if (h.offsetHeight <= bottom - top) break;
+    const el = h.querySelector(sel);
+    if (el) el.classList.add("squeezed");
+  }
+  if (h.offsetHeight > bottom - top && ro && !ro.hidden) {     // still too tall: the read-only note in short
+    ro.dataset.full = ro.textContent; ro.title = ro.textContent;
+    ro.textContent = "Read-only: this server doesn't allow edits or commands.";
+  }
+  const y = top + Math.max(0, (bottom - top - h.offsetHeight) / 2);          // its top, centered in the room
+  h.style.top = y - parentTop() + h.offsetHeight / 2 + "px";                 // (it's placed by its middle)
+}
+let fitTimer = null;
+const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitHero, 60); };
+addEventListener("resize", refit);
+if (window.visualViewport) visualViewport.addEventListener("resize", refit);   // a phone's keyboard opening
+$("composer").addEventListener("transitionend", (e) => { if (e.target === $("composer")) refit(); });   // it moved into place
 function setTemporary(on) {
   if (on && !chat.querySelector("#hero")) return;           // started from the welcome screen only
   if (!on && state.temp && state.session) { endTemporary(); newChat(); return; }
