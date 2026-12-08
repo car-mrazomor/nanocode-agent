@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import os
 import sys
 import webbrowser
@@ -20,7 +21,8 @@ from nanokit import cli
 
 PAGE = Path(__file__).resolve().parent / "web" / "index.html"
 
-LOGO = PAGE.parent / "logo.png"     # the logo (favicon, installed app, the mark beside replies)
+LOGO = PAGE.parent / "logo.png"     # the logo (favicon, installed app, the mark beside replies): the default theme's
+LOGOS = PAGE.parent / "logos"       # the logo in each theme's colors: logos/<theme>.png
 
 MANIFEST = {
     "name": "nanocode", "short_name": "nanocode", "description": "A small coding agent",
@@ -50,11 +52,12 @@ def static(path):
             return None
     if path == "/manifest.webmanifest":
         return "application/manifest+json", json.dumps(MANIFEST).encode(), {}
-    if path == "/logo.png":
+    if path == "/logo.png" or re.fullmatch(r"/logos/[a-z0-9-]{1,40}\.png", path):
         try:
-            return "image/png", LOGO.read_bytes(), {"Cache-Control": "max-age=86400"}
+            data = (LOGO if path == "/logo.png" else LOGOS / path.rsplit("/", 1)[1]).read_bytes()
         except OSError:
             return None
+        return "image/png", data, {"Cache-Control": "max-age=86400"}
     if path == "/sw.js":
         return "text/javascript", SERVICE_WORKER.encode(), {"Cache-Control": "no-cache"}
     return None

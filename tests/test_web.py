@@ -23,6 +23,10 @@ def test_page_and_pwa_files_need_no_key(sandbox):
         assert status == 200 and json.loads(body)["display"] == "standalone"
         status, headers, body = await request(port, "GET", "/logo.png", key=None, as_bytes=True)
         assert status == 200 and headers["content-type"] == "image/png" and body.startswith(b"\x89PNG")
+        status, headers, body = await request(port, "GET", "/logos/forest.png", key=None, as_bytes=True)
+        assert status == 200 and headers["content-type"] == "image/png" and body.startswith(b"\x89PNG")   # a theme's logo
+        for bad in ("/logos/nope.png", "/logos/../logo.png", "/logos/%2e%2e%2flogo.png", "/logos/forest.svg"):
+            assert (await request(port, "GET", bad, key=None))[0] in (401, 404), bad
         status, _, body = await request(port, "GET", "/sw.js", key=None)
         assert status == 200 and "fetch" in body
         status, _, _ = await request(port, "GET", "/v1/sessions", key=None)

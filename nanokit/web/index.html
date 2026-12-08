@@ -1987,6 +1987,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     applyFontDensity(t.font, t.density);
     applyEffect({ effectColor: t.effectColor, effectIntensity: t.effectIntensity, effectSize: t.effectSize, effectSpeed: t.effectSpeed, frosted: t.frosted });
     applyBgPattern(t.bgPattern);
+    root.document.dispatchEvent(new CustomEvent('nanocode-theme', { detail: t.name || '' }));   // the logo follows it
     return t;
   }
   function save(theme) { try { localStorage.setItem(LS_THEME, JSON.stringify(theme)); } catch (e) {} }
@@ -2396,7 +2397,18 @@ const state = { key: null, session: null, title: "", run: null, busy: false, ses
                 providers: null, providersAt: 0, popKind: "",
                 view: 0, running: {}, temp: false };  // view: bumped when another chat is shown; running: chat id -> its run
 const icon = (name) => '<svg class="i"><use href="#i-' + name + '"/></svg>';
-const mark = () => '<img class="mark" src="logo.png" alt="">';
+// The logo in the theme's colors (logos/<theme>.png): the favicon, the installed app's icon, the home page, the login
+// card and the replies without a provider logo. A theme without one of its own (yours, or the default): logo.png.
+const THEME_LOGOS = new Set(["arcade", "blueprint", "catppuccin", "claude", "cute", "cyberpunk", "dark", "dracula", "eclipse", "everforest", "forest", "github-light", "gpt", "gruvbox", "kanagawa", "light", "monolith", "nanocode", "nord", "ocean", "one-dark", "opencode", "organs", "porcelain", "retrowave", "rosepine", "solarized-dark", "terminal", "tokyonight", "ume", "yoyo"]);
+let logoUrl = "logo.png";
+const mark = () => '<img class="mark" src="' + logoUrl + '" alt="">';
+document.addEventListener("nanocode-theme", (e) => {
+  const url = THEME_LOGOS.has(e.detail) ? "logos/" + e.detail + ".png" : "logo.png";
+  if (url === logoUrl) return;
+  logoUrl = url;
+  for (const el of document.querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"]')) el.href = url;
+  for (const img of document.querySelectorAll("img.mark, img.welcome-logo")) img.src = url;
+});
 const main = $("main"), chat = $("chat");
 
 // --- API ---
@@ -2640,7 +2652,7 @@ function hero() {
   const ws = state.ws || {};
   hideTyping();
   chat.innerHTML = '<div id="hero">' +
-    '<div class="welcome-name"><img class="welcome-logo" src="logo.png" alt="">nanocode</div>' +
+    '<div class="welcome-name"><img class="welcome-logo" src="' + logoUrl + '" alt="">nanocode</div>' +
     '<div class="welcome-sub"></div><div class="welcome-ro" hidden></div><div class="welcome-note">Edits and commands run on the machine running <code>nanocode serve</code>.</div>' +
     '<div class="welcome-tip"></div>' +
     '<button type="button" class="temp-btn" id="tempBtn"><svg class="i"><use href="#i-eye-open"/></svg><span class="lbl">Temporary chat</span></button></div>';
