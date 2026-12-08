@@ -185,6 +185,12 @@ nanocode -c                                                   # continue the las
 nanocode --provider ollama -m qwen3 -p "summarize README.md"  # one-off provider and model
 ```
 
+## In your browser
+
+`nanocode web` opens the same agent as a workspace in your browser: chats with their tool calls, the chat list, notes, Python notebooks on Jupyter, memory, skills, tasks and 30+ themes. It can be installed as an app, and works on a phone too ([more](docs/web-ui.md)).
+
+<p align="center"><img src="assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" width="900"></p>
+
 ## Agents and planning
 
 nanocode chats over many turns and works through tasks on its own: it plans, calls tools, checks the results and keeps going until it's done.
