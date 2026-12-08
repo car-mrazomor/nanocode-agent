@@ -942,7 +942,7 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 
 /* ── Composer ── */
 #composer { flex: none; display: flex; flex-direction: column; width: 100%; max-width: var(--chat-max); margin: 0 auto; position: relative; z-index: 20; transition: margin-bottom .3s ease;
-  padding-bottom: max(11px, env(safe-area-inset-bottom)); }   /* room below the box (an iPhone's home bar too) */
+  padding-bottom: env(safe-area-inset-bottom); }   /* only an iPhone's home bar: no gap anywhere else */
 main.welcome #composer { margin-bottom: 30vh; }
 #box {
   width: 100%; background: var(--input-bg, var(--panel)); border: 1px solid var(--input-border, var(--border)); border-radius: 16px; padding: 10px 12px;
