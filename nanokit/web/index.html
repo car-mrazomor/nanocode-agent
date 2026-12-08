@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0a0a0a">
 <title>nanocode</title>
 <link rel="manifest" href="manifest.webmanifest">
@@ -55,11 +55,11 @@
 /* ── Base ── */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+html, body { height: var(--app-h, 100%); margin: 0; overflow: hidden; overscroll-behavior: none; }
 html { scrollbar-color: var(--red) transparent; scrollbar-width: thin; }
 body {
   background: var(--bg); color: var(--fg); font: 1rem/1.4 var(--font-family);
-  display: flex; height: 100%; overflow: hidden; -webkit-font-smoothing: antialiased;
+  display: flex; height: var(--app-h, 100%); overflow: hidden; -webkit-font-smoothing: antialiased;
   transition: background-color .25s ease, color .25s ease;
 }
 ::selection { background: color-mix(in srgb, var(--red) 35%, transparent); }
@@ -941,10 +941,11 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 .term .b { font-weight: 700; } .term .d { opacity: .6; } .term .it { font-style: italic; } .term .u { text-decoration: underline; }
 
 /* ── Composer ── */
-#composer { flex: none; display: flex; flex-direction: column; width: 100%; max-width: var(--chat-max); margin: 0 auto; position: relative; z-index: 20; transition: margin-bottom .3s ease; }
+#composer { flex: none; display: flex; flex-direction: column; width: 100%; max-width: var(--chat-max); margin: 0 auto; position: relative; z-index: 20; transition: margin-bottom .3s ease;
+  padding-bottom: max(11px, env(safe-area-inset-bottom)); }   /* room below the box (an iPhone's home bar too) */
 main.welcome #composer { margin-bottom: 30vh; }
 #box {
-  width: 100%; background: var(--input-bg, var(--panel)); border: 1px solid var(--input-border, var(--border)); border-radius: 16px; padding: 10px 12px; bottom: 11px;
+  width: 100%; background: var(--input-bg, var(--panel)); border: 1px solid var(--input-border, var(--border)); border-radius: 16px; padding: 10px 12px;
   display: flex; flex-direction: column; gap: 8px; transition: border-color .16s ease, background .16s ease; position: relative;
 }
 #box.plan { border-style: dashed; border-color: color-mix(in srgb, var(--red) 55%, transparent); background: color-mix(in srgb, var(--red) 8%, var(--input-bg, var(--panel))); }
@@ -1308,6 +1309,7 @@ body.frosted .theme-win { box-shadow: 0 14px 36px rgba(0, 0, 0, .5), inset 0 1px
 body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel) 10%, transparent) !important; background-image: none !important; backdrop-filter: none !important; }
 
 /* ── Motion ── */
+@keyframes welcome-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes welcome-enter { from { opacity: 0; transform: translate(-50%, -45%); } to { opacity: 1; transform: translate(-50%, -50%); } }
 @keyframes welcome-name-reveal { from { clip-path: inset(0 100% 0 0); transform: scaleX(.96); opacity: .5; } to { clip-path: inset(0); transform: scaleX(1); opacity: 1; } }
 @keyframes msg-enter { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -1340,10 +1342,14 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   body.side-closed #side { width: min(82vw, 320px); opacity: 1; visibility: visible; padding: 0; margin: 0; border-width: 1px; transform: translateX(-100%); }
   body.menu.side-closed #side { transform: none; }
   #rail { display: none; }
-  #hero { top: 42%; }
+  /* The welcome screen sits in the chat area (not over it), centered in the room above the message box, which stays
+     at the bottom: they can't overlap whatever the screen, the keyboard or the text. Too tall: the area scrolls. */
+  #hero, main.typing #hero, #hero.gone { position: static; transform: none; margin: auto; width: auto; max-width: 100%; padding: 12px 0;
+    animation: welcome-fade .3s ease-out both; transition: opacity .2s ease; }
+  main.typing #hero, #hero.gone { animation: none; opacity: 0; }
   .welcome-name { font-size: 1.8rem; margin-bottom: 2px; }
   .welcome-sub { margin-bottom: 0; }
-  main.welcome #composer { margin-bottom: 22vh; }
+  main.welcome #composer { margin-bottom: 8px; }
   #input { max-height: min(34vh, 150px); font-size: 16px; }
   #modelName { max-width: 96px; }
   .icon.think .t { display: none; }
@@ -2704,6 +2710,19 @@ function fitHero() {
   const ro = h.querySelector(".welcome-ro");
   if (ro && ro.dataset.full) { ro.textContent = ro.dataset.full; delete ro.dataset.full; ro.title = ""; }
   h.style.top = "";
+  if (phoneLayout()) {                     // a phone: it's in the flow of the chat area; only lines go when it's short
+    const avail = chat.clientHeight - 24;
+    for (const sel of [".welcome-tip", ".welcome-note", ".welcome-sub"]) {
+      if (h.offsetHeight <= avail) break;
+      const el = h.querySelector(sel);
+      if (el) el.classList.add("squeezed");
+    }
+    if (h.offsetHeight > avail && ro && !ro.hidden) {
+      ro.dataset.full = ro.textContent; ro.title = ro.textContent;
+      ro.textContent = "Read-only: this server doesn't allow edits or commands.";
+    }
+    return;
+  }
   const room = () => [$("top").getBoundingClientRect().bottom + 8, $("composer").getBoundingClientRect().top - 12];
   const parentTop = () => (h.offsetParent ? h.offsetParent.getBoundingClientRect().top : 0);
   const fits = () => {                       // from its layout (not its rect: it may be mid-animation)
@@ -2724,6 +2743,20 @@ function fitHero() {
   const y = top + Math.max(0, (bottom - top - h.offsetHeight) / 2);          // its top, centered in the room
   h.style.top = y - parentTop() + h.offsetHeight / 2 + "px";                 // (it's placed by its middle)
 }
+// Phones and tablets: the message box isn't focused on its own (that would pop the keyboard up over the page);
+// it is when you tap it. Elsewhere it's focused so you can just type.
+const phoneLayout = () => matchMedia("(max-width: 768px)").matches;
+const touchLayout = () => phoneLayout() || matchMedia("(hover: none) and (pointer: coarse)").matches;
+function focusInput() { if (!touchLayout()) $("input").focus(); }
+// The page is as tall as what can be seen: on a phone the keyboard and the browser's bars take part of the screen, and
+// the message box stays above them (not behind the keyboard, nor pushed off the top). Not while zoomed in.
+function fitViewport() {
+  const vv = window.visualViewport;
+  if (!vv || Math.abs(vv.scale - 1) > 0.01) return;
+  document.documentElement.style.setProperty("--app-h", Math.round(vv.height) + "px");
+  if (window.scrollY || vv.offsetTop) window.scrollTo(0, 0);           // iOS slides the page up for the keyboard
+}
+if (window.visualViewport) { visualViewport.addEventListener("resize", fitViewport); visualViewport.addEventListener("scroll", fitViewport); fitViewport(); }
 let fitTimer = null;
 const refit = () => { clearTimeout(fitTimer); fitTimer = setTimeout(fitHero, 60); };
 addEventListener("resize", refit);
@@ -2736,7 +2769,7 @@ function setTemporary(on) {
   document.body.classList.toggle("temp", state.temp);
   $("tempInd").hidden = !state.temp;
   if (state.temp) temporaryLook(); else hero();
-  $("input").focus();
+  focusInput();
 }
 // The server forgets it (a reply still being written is stopped first).
 function endTemporary() {
@@ -3476,7 +3509,7 @@ function newChat() {
   status("");
   count();
   loadSessions();
-  $("input").focus();
+  focusInput();
   document.body.classList.remove("menu");
 }
 async function forkChat(id) {
@@ -4121,7 +4154,7 @@ function sendNotesToChat(list) {
   chips();
   toast(list.length === 1 ? "The note goes with your next message" : list.length + " notes go with your next message", "success");
   if (matchMedia("(max-width: 768px)").matches) toggleNotes(false);
-  $("input").focus();
+  focusInput();
 }
 $("npArchive").onclick = () => { notes.archive = !notes.archive; notes.select = null; renderNotes(); };
 $("npView").onclick = () => { notes.view = notes.view === "list" ? "grid" : "list"; store.set("nanocode.notes.view", notes.view); renderNotes(); };
@@ -5265,7 +5298,7 @@ async function connect(key) {
     loadNotes();
     const last = store.get("nanocode.session");
     if (last) await openSession(last, true);
-    $("input").focus();
+    focusInput();
   } catch (e) {
     if (e.message !== "unauthorized") askKey("Can't reach nanocode: " + e.message);
   } finally {
