@@ -381,3 +381,91 @@ def test_a_shared_note_page_works_under_the_strict_policy(browser, app):
     assert "Trip" in shared.evaluate("document.body.innerText + ' ' + [...document.querySelectorAll('input')].map(i => i.value).join(' ')")
     assert errors == []
     page.context.close()
+
+
+def test_the_line_under_a_reply_is_there_after_a_reload(browser, app):
+    page = open_page(browser, app)
+    send(page, "hello")
+    until(page, "!!document.querySelector('.msg.ai:not(.typing) .msg-footer .metrics')")
+    live = page.inner_text(".msg.ai:not(.typing) .msg-footer .metrics")
+    assert "100 in · 20 out" in live and "$0.0010" in live
+    page.reload()
+    until(page, "!!document.querySelector('.msg.ai:not(.typing) .msg-footer')")
+    assert page.inner_text(".msg.ai:not(.typing) .msg-footer .metrics") == live
+    assert page.locator(".msg.ai:not(.typing) .msg-footer .msg-more-btn").count() == 1          # and its actions
+    page.context.close()
+
+
+def overflow(page, reply, title):
+    reply.locator(".msg-more-btn").click()
+    page.click(f".msg-overflow-item[title='{title}']")
+
+
+def test_a_reply_can_be_edited_and_stays_edited(browser, app):
+    app.replies = [text_chunks("The capital is Lyon.")]
+    page = open_page(browser, app)
+    send(page, "capital of France?")
+    reply = page.locator(".msg.ai:not(.typing)").last
+    overflow(page, reply, "Edit")
+    assert page.input_value(".msg.ai.editing textarea") == "The capital is Lyon."
+    page.fill(".msg.ai.editing textarea", "The capital is **Paris**.")
+    page.click(".msg.ai.editing .send")
+    until(page, "!document.querySelector('.msg.ai.editing')")
+    assert "<b>Paris</b>" in reply.locator(".body").inner_html()
+    page.reload()
+    until(page, "document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    assert "Paris" in page.inner_text(".msg.ai:not(.typing) .body")
+    page.context.close()
+
+
+def test_regenerated_versions_are_there_after_a_reload(browser, app):
+    app.replies = [text_chunks("Answer one."), text_chunks("Answer two.")]
+    page = open_page(browser, app)
+    send(page, "a question")
+    overflow(page, page.locator(".msg.ai:not(.typing)").last, "Regenerate from here")
+    until(page, "!state.busy && !!document.querySelector('.variant-nav')")
+    page.reload()
+    until(page, "!!document.querySelector('.variant-nav')")
+    assert page.inner_text(".variant-count") == "2 / 2" and "Answer two" in page.inner_text(".msg.ai:not(.typing) .body")
+    page.click(".variant-btn.prev")
+    assert "Answer one" in page.inner_text(".msg.ai:not(.typing) .body")
+    page.context.close()
+
+
+def test_fork_from_here_leaves_the_chat_as_it_is(browser, app):
+    app.replies = [text_chunks("First answer."), text_chunks("Second answer."), text_chunks("Answer in the fork.")]
+    page = open_page(browser, app)
+    send(page, "first question")
+    send(page, "second question")
+    until(page, "document.querySelectorAll('.msg.ai:not(.typing)').length === 2")
+    original = page.evaluate("state.session")
+    overflow(page, page.locator(".msg.ai:not(.typing)").first, "Regenerate from here")
+    until(page, "!!document.querySelector('.choice-card')")
+    assert [b.strip() for b in page.locator(".choice-row button").all_inner_texts()] == ["Delete and regenerate", "Fork from here", "Cancel"]
+    page.click(".choice-row button:has-text('Fork from here')")
+    until(page, "state.session !== " + json.dumps(original) + " && !state.busy && document.querySelectorAll('.msg.ai:not(.typing)').length === 1")
+    assert page.evaluate("[...document.querySelectorAll('.msg.user .text')].map(e => e.textContent)") == ["first question"]
+    assert "Answer in the fork" in page.inner_text(".msg.ai:not(.typing) .body")
+    page.evaluate(f"openSession({json.dumps(original)})")                          # the original: untouched
+    until(page, "document.querySelectorAll('.msg.ai:not(.typing)').length === 2")
+    assert "Second answer" in page.inner_text(".msg.ai:not(.typing):last-of-type .body")
+    page.context.close()
+
+
+def test_deleting_in_a_long_chat_removes_the_right_message(browser, app):
+    sessions = nc.sessions_dir()
+    sessions.mkdir(parents=True)
+    messages = []
+    for i in range(200):
+        messages += [{"role": "user", "content": f"question {i}"}, {"role": "assistant", "content": f"answer {i}"}]
+    (sessions / "long-2.json").write_text(json.dumps({"id": "long-2", "title": "Long", "created": time.time(), "updated": time.time(),
+                                                      "model": "x", "backend": "api", "messages": messages}))
+    page = open_page(browser, app)
+    page.on("dialog", lambda d: d.accept())
+    page.evaluate("openSession('long-2')")
+    until(page, "!!document.querySelector('.show-earlier')")
+    page.locator(".msg.user").last.locator("[data-act='delete']").click()          # "question 199", not number 74
+    until(page, "!document.body.textContent.includes('question 199')")
+    turns = page.evaluate("api('GET', '/v1/sessions/long-2').then(d => d.turns.map(t => t.text))")
+    assert "question 199" not in turns and "question 74" in turns and len(turns) == 398
+    page.context.close()

@@ -973,3 +973,87 @@ def test_times_survive_a_provider_switch_and_old_chats_have_none(sandbox):
     assert all("time" not in m for m in nc.to_ollama_messages(msgs))     # Ollama's are built field by field
     assert nc.transcript_time({"timestamp": "2026-12-07T20:28:30.000Z"}) == {"time": 1796675310.0}
     assert nc.transcript_time({}) == {}
+
+
+def test_a_reply_keeps_its_numbers_and_model(sandbox, monkeypatch):
+    """The line under a reply (tokens, cost) and which model wrote it: saved with it, for the web app to show again."""
+    sent = fake_openrouter(monkeypatch, [text_reply("first", tokens=(1200, 40)), text_reply("second", tokens=(1300, 50))])
+
+    async def test(port, api):
+        for text in ("one", "two"):
+            run = json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "numbers"}))[2])["run_id"]
+            await request(port, "GET", f"/v1/runs/{run}/events")
+        assert all("stats" not in m for body in sent for m in body["messages"])      # never to the model
+        await api.close_chat("numbers")
+        turns = json.loads((await request(port, "GET", "/v1/sessions/numbers"))[2])["turns"]
+        replies = [t for t in turns if t["role"] == "assistant"]
+        assert [(r["stats"]["in"], r["stats"]["out"], r["stats"]["model"]) for r in replies] == [(1200, 40, "z-ai/glm-5.3"), (1300, 50, "z-ai/glm-5.3")]
+        assert replies[0]["stats"]["cost"] == 0.001
+
+    with_server(test)
+
+
+def test_a_reply_can_be_edited_regenerated_with_its_earlier_versions_and_forked(sandbox, monkeypatch):
+    sent = fake_openrouter(monkeypatch, [text_reply("first answer"), text_reply("second answer"),
+                                         text_reply("after the edit"), text_reply("regenerated")])
+
+    async def test(port, api):
+        async def say(text):
+            run = api.runs[json.loads((await request(port, "POST", "/v1/runs", {"input": text, "session_id": "v"}))[2])["run_id"]]
+            await run.task
+
+        async def turns(sid="v"):
+            return json.loads((await request(port, "GET", f"/v1/sessions/{sid}"))[2])["turns"]
+        await say("one")
+        await say("two")
+        # edit the first reply: saved, and the model gets the edited text from the next message on
+        status, _, body = await request(port, "POST", "/v1/sessions/v/edit-reply", {"message": 0, "part": 0, "text": "an EDITED answer"})
+        assert status == 200, body
+        assert [t["text"] for t in await turns() if t["role"] == "assistant"] == ["an EDITED answer", "second answer"]
+        await say("three")
+        assert "an EDITED answer" in [m["content"] for m in sent[-1]["messages"] if m["role"] == "assistant"]
+        assert (await request(port, "POST", "/v1/sessions/v/edit-reply", {"message": 0, "part": 1, "text": "x"}))[0] == 404
+        assert (await request(port, "POST", "/v1/sessions/v/edit-reply", {"message": 0, "part": 0}))[0] == 400
+        # regenerate the last reply: the old one is kept with the new one, as its earlier version
+        assert (await request(port, "POST", "/v1/sessions/v/remove", {"message": 2, "following": True, "keep_reply": True}))[0] == 200
+        await say("three")
+        last = [t for t in await turns() if t["role"] == "assistant"][-1]
+        assert last["text"] == "regenerated" and [v["text"] for v in last["variants"]] == ["after the edit"]
+        assert all("variants" not in m and "stats" not in m for body in sent for m in body["messages"])   # not to the model
+        # forks: before a message (it and what follows aren't copied), and through one (up to its reply)
+        before = json.loads((await request(port, "POST", "/v1/sessions/v/fork", {"before": 1}))[2])["id"]
+        assert [t["text"] for t in await turns(before)] == ["one", "an EDITED answer"]
+        through = json.loads((await request(port, "POST", "/v1/sessions/v/fork", {"through": 1}))[2])["id"]
+        assert [t["text"] for t in await turns(through) if t["role"] == "user"] == ["one", "two"]
+        whole = json.loads((await request(port, "POST", "/v1/sessions/v/fork", {}))[2])["id"]
+        assert len(await turns(whole)) == len(await turns())
+    with_server(test)
+
+
+def test_editing_a_claude_reply_hands_the_edited_chat_to_a_new_conversation(sandbox, monkeypatch):
+    disconnected = []
+
+    class FakeClient:
+        async def disconnect(self):
+            disconnected.append(True)
+
+    async def fake_client(resume=None):
+        return FakeClient()
+    monkeypatch.setattr(nc, "make_client", fake_client)
+    monkeypatch.setattr(nc, "sdk", nc.sdk or object())
+    nc.st.backend, nc.st.provider, nc.st.model = "sdk", "claude", "claude-opus-5-5"
+    nc.ensure_project_dir()
+    nc.sessions_dir().mkdir(parents=True, exist_ok=True)
+    turns = [{"role": "user", "text": "first"}, {"role": "assistant", "text": "reply one"},
+             {"role": "user", "text": "second"}, {"role": "assistant", "text": "reply two"}]
+    (nc.sessions_dir() / "c.json").write_text(json.dumps({"id": "c", "title": "a Claude chat", "backend": "sdk",
+                                                          "sdk_session_id": "abc", "turns": turns, "messages": []}))
+
+    async def test(port, api):
+        status, _, body = await request(port, "POST", "/v1/sessions/c/edit-reply", {"message": 0, "part": 0, "text": "reply ONE, edited"})
+        assert status == 200, body
+        saved = json.loads((nc.sessions_dir() / "c.json").read_text())
+        assert [t["text"] for t in saved["turns"]] == ["first", "reply ONE, edited", "second", "reply two"]
+        assert saved["sdk_session_id"] is None and "reply ONE, edited" in saved["handoff"]   # Claude gets it next time
+        assert disconnected
+    with_server(test)

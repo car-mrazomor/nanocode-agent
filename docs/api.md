@@ -47,7 +47,7 @@ print(reply.choices[0].message.content)
 | `GET` | `/v1/sessions` | This folder's saved chats (id, title, dates, model), newest first |
 | `GET` | `/v1/sessions/{id}` | One saved chat: its turns (your messages, replies, tool calls and results), on every provider, and `run` when a turn is still running in it (follow it with `/v1/runs/{id}/events`) |
 | `GET` | `/v1/sessions/{id}/export?format=md` | A chat as Markdown (or `json`): `{"filename", "content"}` |
-| `POST` | `/v1/sessions/{id}/fork` | A copy of a chat under a new id, to try another direction |
+| `POST` | `/v1/sessions/{id}/fork` | A copy of a chat under a new id, to try another direction; `{"before": n}` copies only what came before your message n (from 0), `{"through": n}` up to that message's reply |
 | `DELETE` | `/v1/sessions/{id}` | Delete a chat (`409` while a reply is being written in it) |
 | `POST` | `/v1/sessions/delete` | Delete several: `{"ids": [...]}`, or every chat in the folder: `{"all": true}` |
 | `GET` | `/v1/files/{id}` | A file the model sent you (`send_file`) |
@@ -57,7 +57,8 @@ print(reply.choices[0].message.content)
 | `POST` | `/v1/providers/{name}` | Save a provider's settings: `{"api_key": "…"}` (`""` removes the saved key), `{"base_url": "…"}` (Ollama, LM Studio, custom ones), `{"models": ["a", "b"]}` and `{"label": "…"}` (ones you added). Saved to the config. Refused (`400`) on a read-only API |
 | `POST` | `/v1/providers` | Add an OpenAI-compatible provider: `{"id": "my-proxy", "label": "My proxy", "base_url": "https://…/v1", "api_key": "…", "models": ["big-model"]}` (`id` and `base_url` are needed) |
 | `GET` | `/v1/sessions/{id}/context` | How full a chat's context window is (an estimate: about 4 characters a token): `used_tokens`, `context_length`, `percent`, `model`, `messages`, `cost`, and auto compact (`auto_compact`, whether it applies here, and the `auto_compact_at` percent) |
-| `POST` | `/v1/sessions/{id}/remove` | Remove your message number `message` (counted from 0) and its reply, or with `"following": true` everything from it on (to edit it: then send the new text). `409` while the chat is answering |
+| `POST` | `/v1/sessions/{id}/remove` | Remove your message number `message` (counted from 0) and its reply, or with `"following": true` everything from it on (to edit it: then send the new text); with `"keep_reply": true` its reply is kept as an earlier version of the next reply (regenerate: a reply's `variants`). `409` while the chat is answering |
+| `POST` | `/v1/sessions/{id}/edit-reply` | Rewrite a reply: `{"message": n, "part": p, "text": "…"}`, reply number p (from 0: a reply in steps has several) after your message n. The model gets the new text from the next message on (on the Claude subscription, a new conversation starts with the chat as it is now) |
 | `GET` · `POST` | `/v1/notes` | Your notes (`?archived=1` for the archive): each note with `title`, `content` (Markdown; `- [ ]` lines are its checklist, also given as `items`), `color`, `pinned`, `archived`, `due_date`, `repeat`. POST adds one |
 | `PUT` · `DELETE` | `/v1/notes/{id}` | Change a note (any of those fields; with `base_updated_at`, `409` if it changed since) or delete it |
 | `POST` · `GET` | `/v1/notes/files` · `/v1/notes/files/{name}` | Upload a picture or drawing for a note (`{"data": "data:image/png;base64,…"}` → its `name`, then put it in the note's `images`), and get it |

@@ -481,8 +481,10 @@ class ApiServer:
         if method == "GET" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["export"]:
             return await write_json(writer, 200, api_export(parts[2], query.get("format", "md")))
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["fork"]:
+            data = parse_json(body) if body else {}
+            cut = {k: data[k] for k in ("before", "through") if isinstance(data.get(k), int) and not isinstance(data[k], bool) and data[k] >= 0}
             async with self.chat_locks.setdefault(parts[2], asyncio.Lock()):   # not while a turn writes that chat
-                fork = api_fork(parts[2])
+                fork = api_fork(parts[2], **cut)
             return await write_json(writer, 200, fork)
         if method == "GET" and parts[:2] == ["v1", "files"] and len(parts) == 3:
             return await self.send_outbox_file(parts[2], writer)
@@ -496,7 +498,16 @@ class ApiServer:
                 raise ApiError(400, 'send {"message": <n>} (your messages counted from 0), and "following": true to '
                                     "remove everything after it too")
             return await write_json(writer, 200, await self.remove_message(
-                api_session_id(parts[2]), data["message"], data.get("following") is True))
+                api_session_id(parts[2]), data["message"], data.get("following") is True, data.get("keep_reply") is True))
+        if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["edit-reply"]:
+            data = parse_json(body)
+            numbers = [data.get(k) for k in ("message", "part")]
+            if not all(isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in numbers) or not isinstance(data.get("text"), str):
+                raise ApiError(400, 'send {"message": <n>, "part": <n>, "text": "..."}: your message n (from 0), its reply '
+                                    "number part (from 0: a reply in steps has several), and the new text")
+            if len(data["text"]) > 500_000:
+                raise ApiError(400, "that's too long for a reply")
+            return await write_json(writer, 200, await self.edit_reply(api_session_id(parts[2]), *numbers, data["text"]))
         if method == "GET" and path == "/v1/search":
             return await write_json(writer, 200, await api_search(query.get("q", "")))
         if method == "GET" and path == "/v1/workspace":
@@ -624,7 +635,7 @@ class ApiServer:
                                            "X-Content-Type-Options": "nosniff"}, len(data)) + data)
         await writer.drain()
 
-    async def remove_message(self, session_id, k, following):
+    async def remove_message(self, session_id, k, following, keep_reply=False):
         """Removes your message number k (counted from 0) and its reply, or with `following` everything from it on
         (an edit: the new text is sent next). On the Claude subscription, Claude Code's conversation can't be changed,
         so the chat goes on in a new one that gets the chat as it is now with the next message."""
@@ -647,6 +658,13 @@ class ApiServer:
                 start = users[k]
                 end = len(items) if following or k + 1 >= len(users) else users[k + 1]
                 removed = end - start
+                if keep_reply:                           # Regenerate: the old reply (and its own earlier ones) goes
+                    reply = nc.last_reply(items[start:users[k + 1] if k + 1 < len(users) else len(items)])
+                    if reply is not None:                # to the next reply, as its earlier versions
+                        text = reply.get("text") if claude else nc.part_text(reply.get("content"))
+                        if text:
+                            nc.st.session["pending_variants"] = list(reply.get("variants") or []) + \
+                                [{"text": text, **({"stats": reply["stats"]} if isinstance(reply.get("stats"), dict) else {})}]
                 del items[start:end]
                 if claude:
                     nc.st.session.update(turns=items, sdk_session_id=None,
@@ -662,6 +680,44 @@ class ApiServer:
                 nc.save_session()
         return {"object": "nanocode.session", "id": session_id, "removed": removed,
                 "messages": len(users) - (len(users) - k if following else 1)}
+
+    async def edit_reply(self, session_id, k, part, text):
+        """Rewrites a reply: the one number `part` (from 0) after your message k. The model sees the new text from the
+        next message on (on the Claude subscription, a new Claude conversation starts with the chat as it is now)."""
+        if self.chat_busy(session_id):
+            raise ApiError(409, "a reply is being written in that chat: wait for it, or stop it", "conflict")
+        read_session_file(session_id)
+        async with self.chat_locks.setdefault(session_id, asyncio.Lock()):
+            tab = await self.chat_tab(session_id)
+            with nc.for_tab(tab):
+                claude = nc.st.backend == "sdk"
+                if claude:
+                    nc.save_session()
+                    items = nc.saved_turns(read_session_file(session_id))
+                    users = [i for i, t in enumerate(items) if t.get("role") == "user"]
+                    said = lambda t: t.get("role") == "assistant" and (t.get("text") or "").strip()     # noqa: E731
+                else:
+                    items = nc.st.messages
+                    users = [i for i, m in enumerate(items) if m.get("role") == "user" and nc.part_text(m.get("content"))]
+                    said = lambda m: m.get("role") == "assistant" and nc.part_text(m.get("content")).strip()   # noqa: E731
+                if k >= len(users):
+                    raise ApiError(404, f"the chat has {len(users)} message{'s' * (len(users) != 1)} from you", "not_found")
+                replies = [it for it in items[users[k] + 1:users[k + 1] if k + 1 < len(users) else len(items)] if said(it)]
+                if part >= len(replies):
+                    raise ApiError(404, f"that message has {len(replies)} repl{'ies' if len(replies) != 1 else 'y'}", "not_found")
+                if claude:
+                    replies[part]["text"] = text
+                    nc.st.session.update(turns=items, sdk_session_id=None, handoff=nc.history_note(items))
+                    if nc.st.client is not None:
+                        try:
+                            await nc.st.client.disconnect()
+                        except Exception as e:
+                            nc.log_error(e)
+                        nc.st.client = None              # the next message: a new conversation, with the edited chat
+                else:
+                    replies[part]["content"] = text
+                nc.save_session()
+        return {"object": "nanocode.session", "id": session_id, "edited": True}
 
     async def notebooks(self, method, rest, query, body, writer):
         """The project's Python notebooks (nanokit/notebooks.py). Reading them needs the key; changing or running them
@@ -1437,19 +1493,32 @@ def api_export(session_id, kind):
     return {"filename": f"{share.slug(data.get('title'))}.{kind}", "content": content}
 
 
-def api_fork(session_id):
+def api_fork(session_id, before=None, through=None):
     """A copy of a chat under a new id, to try another direction (like /fork). A Claude chat's copy starts a new
-    Claude conversation, which gets the chat so far with its first message."""
+    Claude conversation, which gets the chat so far with its first message. `before`: only what came before your
+    message number n (from 0); `through`: up to that message's reply (everything after it isn't copied)."""
     from nanokit import sessions
     data = read_session_file(session_id)
     title = data.get("title") or "chat"
     now = time.time()
     fork = {**data, "id": nc.make_session_id(), "title": nc.short_title(f"fork of {title}"), "created": now,
             "updated": now, "sdk_session_id": None, "usage": {"input": 0, "output": 0, "cost": 0.0}}
+    fork.pop("pending_variants", None)
+    if before is not None or through is not None:
+        fork["screen"] = ""                              # the terminal's view of the whole chat: not part of the copy
+
+    def cut(items, is_user):
+        if before is None and through is None:
+            return items
+        users = [i for i, it in enumerate(items) if is_user(it)]
+        n = before if before is not None else through + 1
+        return items[:users[n]] if n < len(users) else items
+    if data.get("messages"):
+        fork["messages"] = cut(data["messages"], lambda m: m.get("role") == "user" and nc.part_text(m.get("content")))
     if data.get("backend") == "sdk":
-        turns = nc.saved_turns(data)
+        turns = cut(nc.saved_turns(data), lambda t: t.get("role") == "user")
         fork["turns"] = turns
-        fork["handoff"] = nc.history_note(turns) if turns else \
+        fork["handoff"] = nc.history_note(turns) if turns else None if (before is not None or through is not None) else \
             sessions.screen_text(data.get("screen") or "")[-sessions.FORK_NOTE_LIMIT:]
     path = nc.sessions_dir() / f"{fork['id']}.json"
     try:

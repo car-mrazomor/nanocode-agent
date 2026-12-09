@@ -802,6 +802,15 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
 .variant-btn:hover { opacity: 1; color: var(--fg); background: none; border: 0; }
 .variant-btn:disabled { opacity: .3; cursor: default; }
 .retry-btn { margin-left: 8px; height: 24px; min-height: 0; padding: 0 10px; border-radius: 999px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; vertical-align: middle; }
+.choice-wrap { z-index: 1090; display: flex; align-items: flex-start; justify-content: center; padding: 18vh 16px 16px; }
+.choice-card { position: relative; width: min(440px, 100%); background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, .45); padding: 16px; animation: modal-enter .18s ease-out; }
+.choice-card p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--fg); }
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.choice-row button { height: 30px; min-height: 0; padding: 0 12px; border-radius: 6px; font-size: 12px; }
+.choice-row button.danger { color: var(--color-error, var(--red)); border-color: color-mix(in srgb, var(--color-error, var(--red)) 45%, var(--border)); }
+.msg.ai.editing .edit-box { margin-top: 4px; }
+.msg.ai.editing .edit-box textarea { min-height: 140px; }
 .wait-note { font-size: 11px; color: var(--color-warning, #f59e0b); margin-top: 6px; }
 .wait-note a { color: inherit; text-decoration: underline; cursor: pointer; }
 #updateBar button { height: 26px; min-height: 0; padding: 0 12px; border-radius: 999px; font-size: 12px; flex: none; }
@@ -3003,11 +3012,10 @@ function userMsg(raw, images, opts) {
   if (!opts.command) {
     el.querySelector('[data-act="edit"]').onclick = () => editMessage(el);
     el.querySelector('[data-act="delete"]').onclick = () => deleteMessage(el);
-    el.querySelector('[data-act="resend"]').onclick = () => {
-      const later = [...chat.querySelectorAll(".msg:not(.typing)")].filter((m) => el.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).length;
-      if (later > 1 && !confirm("Resending this message will also permanently delete the " + (later - 1) + " message" + (later - 1 === 1 ? "" : "s") +
-                                " after its reply. This can't be undone.")) return;
-      resendFrom(el);
+    el.querySelector('[data-act="resend"]').onclick = async () => {
+      const choice = await confirmTruncate(laterThan(el), "Resending this message", "Delete and resend");
+      if (choice === "fork") return forkAndSend(el);
+      if (choice) resendFrom(el);
     };
   }
   return el;
@@ -3056,7 +3064,10 @@ function downloadBlob(blob, name) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 // Which of your messages this is (counted from 0), as the server counts them: slash commands aren't in the chat.
-const userIndex = (el) => [...chat.querySelectorAll(".msg.user:not([data-cmd])")].indexOf(el);
+const userIndex = (el) => {
+  const i = [...chat.querySelectorAll(".msg.user:not([data-cmd])")].indexOf(el);
+  return i < 0 ? i : i + (state.hiddenUsers || 0);        // a long chat opens with its last part: the rest count too
+};
 function canChange(el) {
   if (state.busy) { toast("Wait for the reply to finish (or stop it)", "warning"); return false; }
   if (!state.session || userIndex(el) < 0) { toast("This message isn't saved yet", "warning"); return false; }
@@ -3342,6 +3353,17 @@ function replyFooter(parts) {
   const last = [...chat.querySelectorAll(".msg.ai:not(.typing)")].pop();
   if (!last || last.querySelector(".msg-footer")) return add("meta", '<span class="mark">▣</span> ' + esc(parts.join(" · ")));
   last.classList.remove("pulse"); void last.offsetWidth; last.classList.add("pulse");   // the bubble lights up as it lands
+  footerOn(last, parts);
+}
+// A reply's numbers (as saved with it) the way its line shows them.
+function statsParts(st) {
+  const parts = [];
+  if (st && (st.in || st.out)) parts.push(fmtTokens(st.in || 0) + " in · " + fmtTokens(st.out || 0) + " out");
+  if (st && st.cost) parts.push("$" + Number(st.cost).toFixed(4));
+  return parts;
+}
+// The line under a reply: its numbers, then its actions (the same live and when a chat is opened again).
+function footerOn(last, parts) {
   const f = document.createElement("div");
   f.className = "msg-footer";
   f.innerHTML = (parts.length ? '<span class="metrics"></span><span class="divider">|</span>' : "") + '<span class="msg-actions"></span>';
@@ -3357,10 +3379,11 @@ function replyActions(msg, box) {
   const text = () => (msg._body ? msg._body.innerText : msg.innerText);
   const all = [
     { id: "copy", html: icon("copy"), title: "Copy message", cls: "footer-copy-btn" },
+    { id: "edit", text: "\u270E", title: "Edit", run: () => editReply(msg) },
     { id: "regen", html: RESEND_SVG, title: "Regenerate from here", run: () => regenerateFrom(msg) },
     { id: "shorten", text: "\u2702", title: "Rewrite shorter", run: () => askAbout(msg, "Rewrite your last response to be shorter and more concise. Keep the key information but cut the fluff.") },
     { id: "explain", text: "?", title: "Explain simpler", run: () => askAbout(msg, "Explain your last response in simpler terms. Use plain language and short sentences.") },
-    { id: "fork", text: "\u2ADD", title: "Fork conversation", run: () => state.session ? forkChat(state.session) : toast("Nothing to fork yet", "warning") },
+    { id: "fork", text: "\u2ADD", title: "Fork conversation", run: () => forkFrom(msg) },
     { id: "delete", html: icon("trash"), title: "Delete message", cls: "msg-action-btn msg-delete-btn", run: () => { const u = questionOf(msg); if (u) deleteMessage(u); } },
   ];
   let recent = [];
@@ -3431,13 +3454,98 @@ const variants = {};          // "<chat>:<your message's number>" -> [reply html
 async function regenerateFrom(reply) {
   const q = questionOf(reply);
   if (!q) return toast("There's no message of yours before this reply", "warning");
-  const later = [...chat.querySelectorAll(".msg:not(.typing)")].filter((m) => reply.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).length;
-  if (later && !confirm("Regenerating here will also permanently delete the " + later + " message" + (later === 1 ? "" : "s") +
-                       " after it. This can't be undone. (Fork conversation keeps this chat as it is.)")) return;
+  const choice = await confirmTruncate(laterThan(reply), "Regenerating here", "Delete and regenerate");
+  if (!choice) return;
+  if (choice === "fork") return forkAndSend(q);
   const key = state.session + ":" + userIndex(q);
-  const list = variants[key] || (variants[key] = []);
+  const list = variants[key] || (variants[key] = (reply._variants || []).slice());
   if (reply._body && !list.includes(reply._body.innerHTML)) list.push(reply._body.innerHTML);
   resendFrom(q, { keepVariants: key });
+}
+// How many messages come after this one (deleted by regenerate, resend…).
+const laterThan = (el) => [...chat.querySelectorAll(".msg:not(.typing)")].filter((m) => el.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING).length;
+// Later messages would be deleted: ask, with "Fork from here" to leave this chat as it is and go on in a copy.
+async function confirmTruncate(count, lead, confirmText) {
+  if (count <= 0) return "proceed";
+  return choose(lead + " will also permanently delete the " + count + " message" + (count === 1 ? "" : "s") + " after it. This can't be undone. " +
+    "Fork from here keeps this chat as it is and continues in a new one instead.",
+    [{ key: "proceed", label: confirmText, danger: true }, { key: "fork", label: "Fork from here" }, { key: null, label: "Cancel" }]);
+}
+// A small dialog with a few choices; resolves with the chosen key (null: cancelled, also with Esc or a click beside it).
+function choose(text, buttons) {
+  return new Promise((done) => {
+    const wrap = document.createElement("div");
+    wrap.className = "modal-wrap choice-wrap";
+    wrap.innerHTML = '<div class="backdrop"></div><div class="choice-card" role="dialog" aria-modal="true"><p></p><div class="choice-row"></div></div>';
+    wrap.querySelector("p").textContent = text;
+    const close = (key) => { document.removeEventListener("keydown", onKey, true); wrap.remove(); done(key); };
+    const onKey = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(null); } };
+    for (const b of buttons) {
+      const btn = document.createElement("button");
+      btn.type = "button"; btn.textContent = b.label; btn.className = b.danger ? "danger" : "";
+      btn.onclick = () => close(b.key);
+      wrap.querySelector(".choice-row").appendChild(btn);
+    }
+    wrap.querySelector(".backdrop").onclick = () => close(null);
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(wrap);
+    wrap.querySelector(".choice-row button").focus();
+  });
+}
+// A copy of the chat with what came before your message, where it's sent again (this chat stays as it is).
+async function forkAndSend(q) {
+  if (!canChange(q)) return;
+  let attached;
+  try { attached = await reattach(q); } catch (e) { return toast("Can't keep an attachment: " + e.message, "error"); }
+  let fork;
+  try { fork = await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/fork", { before: userIndex(q) }); }
+  catch (e) { return toast(e.message, "error"); }
+  toast("Forked: " + fork.title, "success");
+  await openSession(fork.id);
+  sendText(q._text, attached);
+}
+// "Fork conversation" on a reply: a copy of the chat up to this reply.
+async function forkFrom(reply) {
+  if (!state.session) return toast("Nothing to fork yet", "warning");
+  const q = questionOf(reply);
+  if (state.running[state.session]) return toast("Wait for the reply to finish (or stop it)", "warning");
+  try {
+    const fork = await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/fork", q ? { through: userIndex(q) } : {});
+    toast("Forked: " + fork.title, "success");
+    await openSession(fork.id);
+  } catch (e) { toast(e.message, "error"); }
+}
+// Edit a reply's text in its bubble; saved in the chat, so the model sees your version from the next message on.
+function editReply(reply) {
+  const q = questionOf(reply);
+  if (!q || !canChange(q) || reply.classList.contains("editing")) return;
+  const replies = [...chat.querySelectorAll(".msg.ai:not(.typing)")].filter((m) => questionOf(m) === q && (m._raw || m._src || "").trim());
+  const part = replies.indexOf(reply);
+  if (part < 0) return toast("This reply can't be edited", "warning");
+  reply.classList.add("editing");
+  const box = document.createElement("div");
+  box.className = "edit-box";
+  box.innerHTML = '<textarea></textarea><div class="row"><span class="hint">the model sees your version from the next message on</span>' +
+    '<button type="button" class="cancel">Cancel</button><button type="button" class="send">Save</button></div>';
+  const ta = box.querySelector("textarea");
+  ta.value = reply._raw || reply._src || reply._body.innerText;
+  reply._body.hidden = true;
+  reply._body.after(box);
+  ta.focus();
+  const stop = () => { box.remove(); reply._body.hidden = false; reply.classList.remove("editing"); };
+  box.querySelector(".cancel").onclick = stop;
+  ta.onkeydown = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); stop(); } };
+  box.querySelector(".send").onclick = async () => {
+    const text = ta.value;
+    if (!text.trim()) return toast("A reply can't be empty: delete it instead", "warning");
+    try {
+      await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/edit-reply", { message: userIndex(q), part, text });
+    } catch (e) { return toast(e.message, "error"); }
+    reply._raw = text; reply._src = text;
+    reply._body.innerHTML = markdown(text);
+    stop();
+    toast("Reply edited", "success");
+  };
 }
 // Your message again: it and everything after it removed, then sent as new (same files and pictures).
 async function resendFrom(el, opts) {
@@ -3445,7 +3553,8 @@ async function resendFrom(el, opts) {
   let attached;
   try { attached = await reattach(el); } catch (e) { return toast("Can't keep an attachment: " + e.message, "error"); }
   try {
-    await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/remove", { message: userIndex(el), following: true });
+    await api("POST", "/v1/sessions/" + encodeURIComponent(state.session) + "/remove",
+              { message: userIndex(el), following: true, keep_reply: !!(opts && opts.keepVariants) });
   } catch (e) { return toast(e.message, "error"); }
   state.pendingVariant = opts && opts.keepVariants;
   await openSession(state.session, true);
@@ -3455,7 +3564,9 @@ async function resendFrom(el, opts) {
 function showVariants(reply) {
   const q = questionOf(reply);
   if (!q || !reply._body || !state.session) return;
-  const key = state.session + ":" + userIndex(q), list = variants[key];
+  const key = state.session + ":" + userIndex(q);
+  if (reply._variants && !variants[key]) variants[key] = reply._variants.slice();      // from the chat file
+  const list = variants[key];
   if (!list || !list.length) return;
   if (state.pendingVariant === key && !list.includes(reply._body.innerHTML)) { list.push(reply._body.innerHTML); state.pendingVariant = null; }
   if (list.length < 2) return;
@@ -3798,6 +3909,7 @@ async function openSession(id, quiet) {
   typing = null;
   const tools = {};
   const turns = data.turns || [], from = turns.length > state.chatShow ? turns.length - state.chatShow : 0;
+  state.hiddenUsers = turns.slice(0, from).filter((t) => t.role === "user").length;
   if (from) {                                           // a long chat: its last part, the rest when asked for
     const more = document.createElement("button");
     more.type = "button"; more.className = "show-earlier";
@@ -3810,11 +3922,22 @@ async function openSession(id, quiet) {
     chat.appendChild(more);
   }
   replaying = true;
+  const shown = turns.slice(from);
+  // a turn's last reply (before your next message, or the end): the one with the line of numbers and actions
+  const lastOfTurn = new Set();
+  let lastAi = -1;
+  shown.forEach((t, i) => { if (t.role === "assistant") lastAi = i; else if (t.role === "user" && lastAi >= 0) { lastOfTurn.add(lastAi); lastAi = -1; } });
+  if (lastAi >= 0 && !data.run) lastOfTurn.add(lastAi);                 // (a turn still running gets it when it ends)
   try {
-    for (const t of turns.slice(from)) {
+    for (const [i, t] of shown.entries()) {
       replayTime = typeof t.time === "number" ? t.time : null;
       if (t.role === "user") userMsg(t.text, t.images);
-      else if (t.role === "assistant") aiMsg(markdown(t.text), data.model);
+      else if (t.role === "assistant") {
+        const el = aiMsg(markdown(t.text), (t.stats && t.stats.model) || data.model);
+        el._raw = t.text;
+        if (Array.isArray(t.variants) && t.variants.length) el._variants = t.variants.map((v) => markdown(String(v.text || ""))).concat([el._body.innerHTML]);
+        if (lastOfTurn.has(i)) footerOn(el, statsParts(t.stats));
+      }
       else if (t.role === "tool") tools[t.id] = toolEl(t.name, t.arguments);
       else if (t.role === "tool_result" && tools[t.id]) toolDone(tools[t.id], t.text, t.is_error);
       else if (t.role === "screen") { const el = add("screen", ""); el.innerHTML = ansi(t.text); }
@@ -3839,6 +3962,7 @@ function newChat() {
   showChat();
   leaveView();
   state.session = null;
+  state.hiddenUsers = 0;
   restoreDraft();
   loadContext();
   store.set("nanocode.session", null);

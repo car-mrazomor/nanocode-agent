@@ -1514,8 +1514,12 @@ def log_usage(tokens_in, tokens_out, cost, seconds):
         log_error(e)
 
 
-def show_usage(tokens_in, tokens_out, cost, seconds):
-    """The dim line after every response: time, tokens and cost."""
+def show_usage(tokens_in, tokens_out, cost, seconds, reply=True):
+    """The dim line after every response: time, tokens and cost. reply: it was a reply in the chat; then its numbers
+    and model are kept with it (the web app shows them under it when the chat is opened again)."""
+    if reply:
+        keep_reply_stats({"in": int(tokens_in or 0), "out": int(tokens_out or 0), "cost": round(float(cost or 0), 6),
+                          "seconds": round(float(seconds or 0), 1), "model": st.model})
     st.usage["input"] += tokens_in
     st.usage["output"] += tokens_out
     st.usage["cost"] += cost or 0
@@ -1525,6 +1529,31 @@ def show_usage(tokens_in, tokens_out, cost, seconds):
     parts = [f"{verb} for {fmt_duration(seconds)}", pretty_model(st.model), f"{fmt_tokens(tokens_in)} in",
              f"{fmt_tokens(tokens_out)} out", fmt_cost(cost), time.strftime('%H:%M')]
     out(f"\n   {fg('accent2')}▣{RESET} {fg('muted')}{' · '.join(parts)}{RESET}")
+
+
+def keep_reply_stats(stats):
+    """On the reply just finished: in its message (OpenRouter, Ollama), or in nanocode's copy of a Claude chat. A
+    regenerated reply also gets the earlier versions of it (kept when the old one was removed: pending_variants)."""
+    earlier = st.session.pop("pending_variants", None)
+    reply = last_reply(st.messages) if st.messages else last_reply(st.session.get("turns"))
+    if reply is not None:
+        reply["stats"] = stats
+        if earlier:
+            reply["variants"] = earlier
+
+
+def last_reply(items):
+    """The reply after the last message of yours (a message, or a turn), or None if there's none yet."""
+    for item in reversed(items or []):
+        if isinstance(item, dict) and item.get("role") == "assistant":
+            return item
+        if isinstance(item, dict) and item.get("role") == "user":
+            return None
+    return None
+
+
+# nanocode's own fields on a message (when it was said, a reply's numbers, its earlier versions): never sent to a model
+OWN_FIELDS = ("time", "stats", "variants")
 
 
 # --- Permissions ---
@@ -3579,8 +3608,8 @@ def with_images(messages, see=True):
     request fail, on every later turn too (Z.AI: "messages.content.type is invalid, allowed values: ['text']")."""
     result = []
     for msg in messages:
-        if "time" in msg:                           # when it was said: nanocode's own field, not the API's
-            msg = {k: v for k, v in msg.items() if k != "time"}
+        if any(k in msg for k in OWN_FIELDS):      # nanocode's own fields, not the API's
+            msg = {k: v for k, v in msg.items() if k not in OWN_FIELDS}
         if msg.get("images") and not see:
             paths = ", ".join(display_path(project_dir() / "images" / Path(n).name) for n in msg["images"])
             note = (f"[{len(msg['images'])} image{'s' * (len(msg['images']) > 1)} attached, saved at {paths}. The model "
@@ -3943,12 +3972,12 @@ async def recap():
     history, _ = fit_history(st.messages + [{"role": "user", "content": RECAP_PROMPT}],
                              context_budget(build_system_prompt()))
     _, usage = await model_call(build_system_prompt(), history, use_tools=False)
-    show_usage(usage.get("input") or 0, usage.get("output") or 0, usage.get("cost"), time.time() - started)
+    show_usage(usage.get("input") or 0, usage.get("output") or 0, usage.get("cost"), time.time() - started, reply=False)
 
 
 # --- Sessions: .nanocode/sessions/<id>.json ---
 
-SESSION_KEYS = ("id", "title", "created", "sdk_session_id", "turns", "handoff")
+SESSION_KEYS = ("id", "title", "created", "sdk_session_id", "turns", "handoff", "pending_variants")
 
 
 def make_session_id():
@@ -4103,6 +4132,8 @@ def messages_to_turns(messages):
         role = m.get("role")
         text = part_text(m.get("content"))
         when = {"time": m["time"]} if isinstance(m.get("time"), (int, float)) else {}
+        if role == "assistant":
+            when.update({k: m[k] for k in ("stats", "variants") if isinstance(m.get(k), (dict, list))})
         if role == "user" and text:
             turns.append({"role": "user", "text": text, **when, **({"images": list(m["images"])} if m.get("images") else {})})
         elif role == "assistant":
@@ -4141,6 +4172,8 @@ def turns_to_messages(turns):
                 messages.append({"role": "tool", "tool_call_id": call_id, "content": "(no result)"})
             pending.clear()
         when = {"time": t["time"]} if isinstance(t.get("time"), (int, float)) else {}
+        if role == "assistant":
+            when.update({k: t[k] for k in ("stats", "variants") if isinstance(t.get(k), (dict, list))})
         if role == "user":
             messages.append({"role": "user", "content": t.get("text") or "", **when, **({"images": list(t["images"])} if t.get("images") else {})})
         elif role == "assistant":
