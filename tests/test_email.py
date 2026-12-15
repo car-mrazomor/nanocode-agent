@@ -71,6 +71,8 @@ class FakeIMAP:
         if cmd == "SEARCH":
             uids = [u for u in box if "UNSEEN" not in args or "\\Seen" not in self.flags.get(u, "")]
             literal, self.literal = getattr(self, "literal", None), None
+            if "HEADER" in args:                         # HEADER Message-ID "<id>"
+                uids = [u for u in uids if args[-1].strip('"').encode() in box[u]]
             if "TEXT" in args:
                 needle = literal if args[-1] == "TEXT" else args[-1].strip('"').encode()
                 uids = [u for u in uids if needle in box[u]]
@@ -203,7 +205,7 @@ def test_the_page_marks_moves_writes_drafts_and_sends(sandbox, mailbox):
         with pytest.raises(mail.EmailError):
             mail.api_tag(bad)
     out = mail.api_draft({"to": "ana@x.com", "subject": "Friday", "body": "Noon it is.", "cc": "bo@x.com"})
-    assert out["saved"] and FakeIMAP.boxes["Drafts"] and FakeIMAP.flags[101] == "\\Draft \\Seen" and not mailbox
+    assert out["saved"] and out["uid"] == 101 and out["folder"] == "Drafts" and FakeIMAP.boxes["Drafts"] and FakeIMAP.flags[101] == "\\Draft \\Seen" and not mailbox
     draft = message_from_bytes(FakeIMAP.boxes["Drafts"][101])
     assert draft["To"] == "ana@x.com" and draft["Cc"] == "bo@x.com" and draft["From"] == "me@example.com"
     for bad in ({"to": "", "body": "x"}, {"to": "not an address", "body": "x"}, {"to": "a@b.c"}):

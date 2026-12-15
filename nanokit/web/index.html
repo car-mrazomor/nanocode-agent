@@ -6945,7 +6945,9 @@ function mailFolderLabel(f) { return (MAIL_KINDS[f.kind] || [f.name.split("/").p
 function mailFolderIcon(f) { return (MAIL_KINDS[f.kind] || [0, "folder"])[1]; }
 function mailHue(s) { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) % 360; return h; }
 function mailWho(p) { return p ? (p.name || p.address || "") : ""; }
-function mailPeople(list) { return (list || []).map((p) => p.name && p.address ? p.name + " <" + p.address + ">" : p.address || p.name).join(", "); }
+function mailPeople(list) {   // "Ana <ana@x.com>", or the bare address when the name was only its first part
+  return (list || []).map((p) => p.name && p.address && p.name !== p.address.split("@")[0] ? p.name + " <" + p.address + ">" : p.address || p.name).join(", ");
+}
 
 async function openMail(opts) {
   opts = opts || {};
@@ -7148,7 +7150,6 @@ function mailCard(m) {
   c.onclick = (e) => {
     if (c.classList.contains("open")) { if (e.target.closest(".mail-main")) mailBackToList(); return; }
     if (mail.selecting) { mailPick(m.uid, !mail.picked.has(m.uid)); return; }
-    if (mail.kind === "drafts") return mailEditDraft(m);
     mailRead(m, c);
   };
   c.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); c.click(); } };
@@ -7233,7 +7234,7 @@ async function mailRead(m, card) {
   catch (e) { if (seq === mail.seq) { reader.innerHTML = '<div class="mail-empty"></div>'; reader.firstChild.textContent = e.message; } return; }
   if (seq !== mail.seq || !card.isConnected) return;
   mail.open.data = data;
-  if (!m.subject) { card.querySelector(".mail-subj").textContent = data.subject || "(no subject)"; card.querySelector(".mail-who").textContent = mailWho(data.from[0]); card.querySelector(".mail-date").textContent = mailWhen(data.date); }
+  if (!m.subject) { card.querySelector(".mail-subj").textContent = data.subject || "(no subject)"; card.querySelector(".mail-who").textContent = data.draft ? "to " + mailPeople(data.to) : mailWho(data.from[0]); card.querySelector(".mail-date").textContent = mailWhen(data.date); }
   mailReader(reader, data);
   if (data.unread && mail.list.some((x) => x.uid === m.uid)) mailTag([m.uid], { add: ["read"] }, true);
   else if (data.unread) api("POST", "/v1/email/tag", { uids: [m.uid], folder: mail.folder, add: ["read"] }).catch(() => {});
@@ -7275,21 +7276,25 @@ function mailTextBody(el, text) {
 }
 function mailReader(reader, data) {
   const from = data.from[0] || { name: "", address: "" };
-  const many = data.to.length + data.cc.length > 1;
+  const many = data.to.length + data.cc.length > 1, draft = data.draft || mail.kind === "drafts";
   reader.innerHTML = '<div class="mr-head"><div class="mr-meta"><div class="mr-row mr-from"><b>From</b></div><div class="mr-details" hidden></div></div>' +
-    '<div class="mr-actions">' +
+    '<div class="mr-actions">' + (draft ?
+    '<button type="button" class="mbtn new" data-act="send" title="Send this draft">' + icon("send") + "Send</button>" +
+    '<button type="button" class="mbtn" data-act="edit" title="Change it, then send">' + icon("pencil") + "Edit</button>" +
+    '<button type="button" class="mbtn" data-act="delete" title="Delete this draft (to the Trash)">' + icon("trash") + "Delete</button>" :
     '<button type="button" class="mbtn" data-act="ai" title="Ask nanocode to write a reply">' + icon("spark") + "AI reply</button>" +
     '<button type="button" class="mbtn" data-act="reply" title="Reply">' + icon("reply") + "Reply</button>" +
     (many ? '<button type="button" class="mbtn" data-act="all" title="Reply to everyone">' + icon("reply-all") + "Reply all</button>" : "") +
     '<button type="button" class="mbtn" data-act="forward" title="Forward">' + icon("forward") + "Forward</button>" +
-    '<button type="button" class="mbtn" data-act="more" title="More">' + icon("more") + "More</button>" +
+    '<button type="button" class="mbtn" data-act="more" title="More">' + icon("more") + "More</button>") +
     '<div class="mail-menu right" hidden></div></div></div>' +
     '<div class="mr-ai" hidden><input type="text" placeholder="What should it say? (optional: nanocode reads the email and writes the rest)" autocomplete="off"><button type="button">Write</button></div>' +
     '<div class="mr-atts" hidden></div><div class="mr-body"></div>';
   const row = reader.querySelector(".mr-from");
-  row.appendChild(mailChip(from));
+  if (draft) { row.firstChild.textContent = "To"; for (const p of data.to) row.appendChild(mailChip(p)); }   // a draft: who it goes to
+  else row.appendChild(mailChip(from));
   const details = reader.querySelector(".mr-details");
-  const lines = [["To", data.to], ["Cc", data.cc]].filter((x) => x[1].length);
+  const lines = (draft ? [["Cc", data.cc], ["From", data.from]] : [["To", data.to], ["Cc", data.cc]]).filter((x) => x[1].length);
   for (const [label, people] of lines) {
     const r = document.createElement("div"); r.className = "mr-row"; r.innerHTML = "<b></b>"; r.firstChild.textContent = label;
     for (const p of people) r.appendChild(mailChip(p));
@@ -7339,6 +7344,9 @@ function mailReader(reader, data) {
     if (act === "reply" || act === "all" || act === "forward") return mailCompose(mailReplyOf(data, act));
     if (act === "ai") { const ai = reader.querySelector(".mr-ai"); ai.hidden = !ai.hidden; if (!ai.hidden && !mailPhone()) ai.querySelector("input").focus(); return; }
     if (act === "more") { const was = !menu.hidden; mailMenus(); if (!was) { mailMoreMenu(menu, data); menu.hidden = false; } }
+    if (act === "edit") return mailCompose({ title: "Draft", to: mailPeople(data.to), cc: mailPeople(data.cc), subject: data.subject, body: data.text, draft: { uid: data.uid, folder: data.folder } });
+    if (act === "send") return mailSendDraft(data, b);
+    if (act === "delete") return mailDropDraft(data);
   };
   const ai = reader.querySelector(".mr-ai"), aiGo = () => {
     const hint = ai.querySelector("input").value.trim();
@@ -7351,6 +7359,27 @@ function mailReader(reader, data) {
   };
   ai.querySelector("button").onclick = aiGo;
   ai.querySelector("input").onkeydown = (e) => { if (e.key === "Enter") aiGo(); };
+}
+// A draft (yours, or one the model saved), reviewed in the window: sent as it is, or deleted.
+async function mailSendDraft(data, btn) {
+  const to = mailPeople(data.to);
+  if (!to) { toast("It has no recipient: Edit it first", "warning"); return; }
+  if (await choose("Send this email to " + to + "?", [{ key: "go", label: "Send" }, { key: null, label: "Cancel" }]) !== "go") return;
+  btn.disabled = true;
+  try {
+    await api("POST", "/v1/email/send", { to, cc: mailPeople(data.cc), subject: data.subject, body: data.text });
+    toast("Email sent", "success");
+    await api("POST", "/v1/email/tag", { uids: [data.uid], folder: data.folder, move_to: "trash" }).catch(() => {});
+    mailBackToList(); mailLoadFolders(); mailLoad(true);
+  } catch (e) { toast("Not sent: " + e.message, "error"); btn.disabled = false; }
+}
+async function mailDropDraft(data) {
+  if (await choose("Delete this draft?", [{ key: "go", label: "Delete", danger: true }, { key: null, label: "Cancel" }]) !== "go") return;
+  try {
+    await api("POST", "/v1/email/tag", { uids: [data.uid], folder: data.folder, move_to: "trash" });
+    toast("Draft deleted", "success");
+    mailBackToList(); mailLoadFolders(); mailLoad(true);
+  } catch (e) { toast("Not deleted: " + e.message, "error"); }
 }
 function mailMoreMenu(menu, data) {
   const m = mail.list.find((x) => x.uid === data.uid) || { unread: false, starred: false };
@@ -7411,12 +7440,6 @@ function mailReplyOf(data, how) {
   return { title: how === "all" ? "Reply all" : "Reply", to: mailPeople(to), cc: mailPeople(cc), subject: subj,
            reply_to: { uid: data.uid, folder: data.folder },
            body: "\n\n" + quoteHead + "\n" + said.replace(/\s+$/, "").split("\n").map((l) => "> " + l).join("\n") };
-}
-async function mailEditDraft(m) {
-  try {
-    const d = await api("GET", mailUrl(mail.folder, m.uid));
-    mailCompose({ title: "Draft", to: mailPeople(d.to), cc: mailPeople(d.cc), subject: d.subject, body: d.text, draft: { uid: d.uid, folder: d.folder } });
-  } catch (e) { toast("Can't open the draft: " + e.message, "error"); }
 }
 
 // Writing one: a window of its own, beside the mailbox.
@@ -7505,8 +7528,12 @@ function mailCardFor(node, name, args, output) {
     const btn = (cls, ic, label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.innerHTML = icon(ic) + "<span></span>"; b.lastChild.textContent = label; b.onclick = fn; row.appendChild(b); return b; };
     const edit = () => mailCompose({ title: reply ? "Reply" : "New email", to: args.to, cc: args.cc || "", subject: args.subject || "", body: args.body || "", reply_to: reply, card: staged ? card : null });
     if (!staged) {
+      const saved = String(output || "").match(/^draft saved in (.+?)(?: \(uid (\d+)\))?: to /);
+      btn("send", "mail", "Open draft", () => {
+        if (saved && saved[2]) return openMail({ folder: saved[1], uid: Number(saved[2]) });
+        openMail(saved ? { folder: saved[1] } : {}).then(() => toast("It's in Drafts", "info"));
+      });
       btn("", "pencil", "Edit & send", edit);
-      btn("", "mail", "Open Drafts", () => { const d = mail.folders.find((f) => f.kind === "drafts"); openMail(d ? { folder: d.name } : {}).then(() => { if (!d) toast("Pick Drafts in the folder list", "info"); }); });
     } else if (st === "sent") {
       btn("", "mail", "Open Sent", () => { const s = mail.folders.find((f) => f.kind === "sent"); openMail(s ? { folder: s.name } : {}); });
     } else if (st === "discarded") {

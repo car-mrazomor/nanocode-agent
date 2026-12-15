@@ -631,3 +631,26 @@ def test_email_on_a_phone(browser, app, mailbox):
     until(page, "!!document.querySelector('.mr-body.text')")
     shot(page, "email-phone-reader")
     assert not page.errors, page.errors
+
+
+def test_the_model_s_draft_opens_for_review(browser, app, mailbox):
+    cfg()
+    args = {"to": "bo@x.com", "subject": "Plans", "body": "Shall we meet on Monday?"}
+    app.replies = [[tool_call_chunk("c1", "email_draft", args)], text_chunks("Saved it in Drafts.")]
+    page = open_page(browser, app)
+    send(page, "draft an email to bo")
+    until(page, "!!document.querySelector('.mail-card')")
+    assert page.locator(".mail-card .mk-top b").inner_text() == "Draft saved in Drafts" and not mailbox
+    page.click(".mail-card .mk-row button:has-text('Open draft')")          # that draft, open in the window
+    until(page, "!!document.querySelector('.mail-item.open .mr-body.text')")
+    assert "Shall we meet on Monday?" in page.locator(".mr-body").inner_text()
+    assert page.locator(".mr-actions [data-act='reply']").count() == 0
+    assert page.locator(".mr-from").inner_text().startswith("To") and page.locator(".mail-item.open .mail-who").inner_text() == "to bo@x.com"
+    shot(page, "email-draft-review")
+    page.click(".mr-actions [data-act='send']")
+    page.click(".choice-card button:has-text('Send')")
+    until(page, "!document.querySelector('.mail-item.open')")
+    page.wait_for_timeout(300)
+    assert len(mailbox) == 1 and mailbox[0]["To"] == "bo@x.com" and mailbox[0]["Subject"] == "Plans"
+    assert not FakeIMAP.boxes["Drafts"] and len(FakeIMAP.boxes["Trash"]) == 1    # the draft is gone
+    assert not page.errors, page.errors

@@ -255,6 +255,16 @@ COMPOSE_ARGS = {"to": {"type": "string"}, "subject": {"type": "string", "descrip
                 "reply_folder": {"type": "string", "description": "folder of that email, default inbox"}}
 
 
+def saved_uid(box, folder, msg):
+    """The uid a message just appended to a folder got (found by its Message-ID), or None."""
+    try:
+        box.select(folder)
+        found = box.search("HEADER", "Message-ID", f'"{msg["Message-ID"]}"')
+        return found[-1] if found else None
+    except Exception:                          # not worth failing the save for
+        return None
+
+
 def original(box, args):
     if not args.get("reply_to_uid"):
         return None
@@ -276,7 +286,8 @@ async def tool_email_draft(args):
             typ, data = box.m.append(f'"{drafts}"', "\\Draft", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
             if typ != "OK":
                 raise nc.ToolError(f"couldn't save the draft: {data}")
-            return f"draft saved in {drafts}: to {msg['To']} · {msg['Subject']}"
+            uid = saved_uid(box, drafts, msg)
+            return f"draft saved in {drafts}{f' (uid {uid})' if uid else ''}: to {msg['To']} · {msg['Subject']}"
     return await asyncio.to_thread(work)
 
 
@@ -693,7 +704,8 @@ def api_draft(data):
         typ, answered = box.m.append(f'"{drafts}"', "\\Draft \\Seen", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
         if typ != "OK":
             raise EmailError(f"couldn't save the draft: {answered}")
-    return {"saved": True, "to": msg["To"], "subject": msg["Subject"]}
+        uid = saved_uid(box, drafts, msg)
+    return {"saved": True, "to": msg["To"], "subject": msg["Subject"], "folder": drafts, "uid": uid}
 
 
 def api_send(data):
