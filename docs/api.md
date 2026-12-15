@@ -71,6 +71,12 @@ print(reply.choices[0].message.content)
 | `POST` | `/v1/notebooks/{name}/interrupt` · `…/restart` · `…/shutdown` · `…/rename` | Stop the cell that's running, start the kernel afresh (its variables are gone), stop the kernel, rename (`{"name": "…"}`). A kernel unused for `notebooks.idle_minutes` (default 60) is shut down by itself; the next run's `run.started` then has a `note` saying so |
 | `GET` · `POST` | `/v1/notebooks/pythons` · `/v1/notebooks/python` | The Pythons notebooks can run on (the project's virtual environments, nanocode's own) with `ipykernel` installed or not; choose one: `{"path": "…"}` (one of those listed, or `"nanocode"`). Running kernels stop |
 | `POST` | `/v1/notebooks/setup` | Installs what notebooks need with pip: `jupyter_client` into nanocode's Python, `ipykernel` into `{"python": "…"}` (else the notebooks' Python). Running, changing, setting up and choosing need edits and commands allowed (refused with `400` on a read-only API): the code runs on this machine |
+| `GET` · `POST` | `/v1/email/settings` | Whether email is set up, the address and servers (never the password). POST connects it: `{"address", "password"}` (servers filled in for Gmail, iCloud, Outlook, Yahoo, Fastmail; else `imap_host`, `smtp_host`, `imap_port`, `smtp_port`, `user`); it logs in first and saves only if that works |
+| `GET` | `/v1/email/folders` | The folders: `name`, `kind` (`inbox`, `sent`, `drafts`, `junk`, `trash`, `archive`, `all`, or `""`), `total`, `unread` |
+| `GET` | `/v1/email?folder=INBOX&q=&unread=1&limit=50` | A folder's emails, newest first (or the ones matching `q`): `uid`, `from` (`name`, `address`), `to`, `subject`, `date` (seconds since 1970), `snippet`, `unread`, `starred`, `answered`, `draft`, `has_attachment` |
+| `GET` | `/v1/email/{folder}/{uid}` · `…/{uid}/attachments/{n}` | One email: `from`, `to`, `cc`, `subject`, `date`, `message_id`, `text`, `html` (cleaned of scripts and active content), `attachments` (`n`, `name`, `mime`, `size`), flags. Reading it doesn't mark it read. An attachment downloads as a file |
+| `POST` | `/v1/email/send` · `/v1/email/draft` | Send an email, or save it to Drafts: `{"to", "cc", "subject", "body", "reply_to": {"uid", "folder"}}` (a reply is threaded, gets `Re:` if it has no subject, and marks the original answered) |
+| `POST` | `/v1/email/tag` | `{"uids": [...], "folder", "add": ["read", "starred", "a-tag"], "remove": [...], "move_to": "archive"}`. Sending, drafts, settings and changes need edits allowed (`400` on a read-only API); an email error (not set up, can't log in, no such email) is a `400` with what went wrong |
 | `GET` | `/v1/runs/{id}/events?after=N` | The run's events from number N on (after a dropped connection: the ones the client didn't get). Every event stream sends a `: ping` comment after 15 s of quiet |
 | `GET` | `/v1/images/{name}` · `/v1/uploads/{name}` | A picture or a file sent with a message (a chat's turns name them), to show it again |
 | `POST` | `/v1/sessions/{id}/rename` | A chat's new title: `{"title": "..."}` |
@@ -180,7 +186,7 @@ There's nobody to ask, so the API decides up front:
 
 Listening beyond this machine, edits and commands stay off until you allow them: start it with `nanocode serve --host 0.0.0.0 --yes`, or set `"permissions": "auto"`. When something is refused, the model is told why (so it can tell you), and the web app shows "read-only".
 
-Either way, **dangerous commands** (`rm -rf /`, `git push --force`, …) and **sending email** are always denied over the API.
+Either way, **dangerous commands** (`rm -rf /`, `git push --force`, …) are always denied over the API, and **the model never sends email**: its `email_send` sends nothing and tells it the email waits for the user (the web app shows it as a card to send, edit or discard; a client sends it with `POST /v1/email/send`).
 
 ## Settings
 

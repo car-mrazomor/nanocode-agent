@@ -285,6 +285,13 @@ async def tool_email_draft(args):
 async def tool_email_send(args):
     preview = f"to {args['to']}" + (f" cc {args['cc']}" if args.get("cc") else "") + \
         f": {args.get('subject') or '(reply)'} — {' '.join(args['body'].split())[:80]}"
+    if nc.st.email_in_page:   # the API server / web app: it waits in the chat for the user
+        if "deny" in await nc.hook("permission", tool="email_send", preview=preview):
+            return nc.DENIED
+        if not email_config():
+            raise nc.ToolError("email isn't set up yet: the user can connect it in the Email window")
+        return ("not sent yet: the email is shown to the user in the chat, where they can send it, edit it first or "
+                "discard it. Tell them it's ready for their review; don't call email_send again for it.")
     if not await nc.allowed("email_send", preview):
         return nc.DENIED
 
@@ -415,3 +422,376 @@ def email_setup():
     nc.save_config()
     print(f"  {nc.GREEN}✓ connected{nc.RESET} · in nanocode try {nc.CYAN}/email{nc.RESET}")
     return 0
+
+
+# --- The web app's email (api/server.py calls these): the same mailbox, for reading and writing in the page ---
+
+class EmailError(ValueError):
+    """Something the page should tell the user (not set up, can't log in, no such message…)."""
+
+
+def _need_setup():
+    if not email_config():
+        raise EmailError("email isn't set up yet")
+
+
+class _box:
+    """A logged-in Mailbox for one page request; the mail server's refusals become EmailError (a 400, not a 500)."""
+
+    def __enter__(self):
+        _need_setup()
+        self.box = Mailbox()
+        try:
+            return self.box.__enter__()
+        except nc.ToolError as e:
+            raise EmailError(str(e)) from None
+
+    def __exit__(self, kind, value, tb):
+        self.box.__exit__(kind, value, tb)
+        if isinstance(value, nc.ToolError) and not isinstance(value, EmailError):
+            raise EmailError(str(value)) from None
+
+
+def _folder(box, name, open=False):
+    """The folder's real name ("sent" -> "[Gmail]/Sent Mail"); open=True also selects it (read-only)."""
+    try:
+        return box.select(name or "inbox") if open else box.special(name or "inbox")
+    except nc.ToolError as e:
+        raise EmailError(str(e)) from None
+
+
+def _address(value):
+    """'Name <a@b.c>' -> (name, address); a bare address -> ("", address)."""
+    from email.utils import parseaddr
+    name, addr = parseaddr(str(value or ""))
+    return (name or addr.split("@")[0] if "@" in addr else name or addr), addr
+
+
+def _stamp(value):
+    """A Date header as seconds since 1970 (None if there's no usable date)."""
+    from email.utils import parsedate_to_datetime
+    try:
+        return parsedate_to_datetime(str(value)).timestamp()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _snippet(raw):
+    """The first words of a message's text, from the start of its body (for the list): the first MIME part's
+    text if it's multipart, quoted-printable and base64 decoded, HTML turned into text."""
+    import base64
+    import binascii
+    import quopri
+    head, body = b"", raw
+    if raw.lstrip().startswith(b"--"):                 # multipart: step into the first part (or its first part)
+        for _ in range(3):
+            if not body.lstrip().startswith(b"--"):
+                break
+            part = body.lstrip().split(b"\n", 1)[1] if b"\n" in body.lstrip() else b""
+            sep = b"\r\n\r\n" if b"\r\n\r\n" in part else b"\n\n"
+            head, _, body = part.partition(sep)
+            boundary = re.search(rb'boundary="?([^";\r\n]+)', head, re.I)
+            if boundary:
+                continue
+            end = body.find(b"\n--")
+            body = body[:end] if end >= 0 else body
+            break
+    low = head.lower()
+    if b"base64" in low:
+        try:
+            body = base64.b64decode(re.sub(rb"[^A-Za-z0-9+/=]", b"", body)[: len(body) // 4 * 4] or b"")
+        except (binascii.Error, ValueError):
+            body = b""
+    elif b"quoted-printable" in low:
+        body = quopri.decodestring(body)
+    text = body[:3000].decode("utf-8", errors="replace")
+    if b"text/html" in low or text.lstrip()[:1] == "<":
+        text = nc.page_text(text)[1] if "<" in text else text
+    return " ".join(text.split())[:160]
+
+
+def _row_of(group):
+    """A list row from one message's FETCH answer: [(meta with UID and FLAGS, header), (…, the text's start)]."""
+    from email import policy
+    from email.parser import BytesHeaderParser
+    meta = b" ".join(x[0] for x in group if isinstance(x[0], bytes)).decode(errors="replace")
+    uid, flags = re.search(r"UID (\d+)", meta), re.search(r"FLAGS \(([^)]*)\)", meta)
+    if not uid:
+        return None
+    h = BytesHeaderParser(policy=policy.default).parsebytes(group[0][1] if len(group[0]) > 1 else b"")
+    raw = group[-1][1] if len(group) > 1 and len(group[-1]) > 1 else b""
+    flags = flags[1] if flags else ""
+    name, addr = _address(h.get("From", ""))
+    kind = str(h.get("Content-Type", "")).lower()
+    return {"uid": int(uid[1]), "from": {"name": name, "address": addr}, "to": str(h.get("To", "")),
+            "subject": str(h.get("Subject", "")), "date": _stamp(h.get("Date")), "date_text": str(h.get("Date", "")),
+            "snippet": _snippet(raw) if raw else "", "unread": "\\Seen" not in flags, "starred": "\\Flagged" in flags,
+            "answered": "\\Answered" in flags, "draft": "\\Draft" in flags, "has_attachment": "multipart/mixed" in kind}
+
+
+def api_folders():
+    """The mail folders with their counts: [{name, kind, total, unread}]."""
+    with _box() as box:
+        found = box.folders()
+        kinds = {"\\Sent": "sent", "\\Drafts": "drafts", "\\Junk": "junk", "\\Trash": "trash", "\\Archive": "archive", "\\All": "all"}
+        out = []
+        for name, flags in found[:80]:
+            kind = "inbox" if name.upper() == "INBOX" else next((k for f, k in kinds.items() if f.lower() in flags.lower()), "")
+            out.append({"name": name, "kind": kind, "total": None, "unread": None})
+        for folder in out:
+            try:
+                typ, data = box.m.status(f'"{folder["name"]}"', "(MESSAGES UNSEEN)")
+                if typ == "OK" and data and data[0]:
+                    text = data[0].decode(errors="replace")
+                    total, unseen = re.search(r"MESSAGES (\d+)", text), re.search(r"UNSEEN (\d+)", text)
+                    folder["total"] = int(total[1]) if total else None
+                    folder["unread"] = int(unseen[1]) if unseen else None
+            except Exception:                      # one folder's counts: not worth failing the list for
+                pass
+        return out
+
+
+def api_list(folder="inbox", query="", limit=50, unread=False):
+    """A folder's messages, newest first (or a search): [{uid, from, subject, date, snippet, unread, starred…}]."""
+    with _box() as box:
+        name = _folder(box, folder, open=True)
+        if query.strip():
+            key = "X-GM-RAW" if is_gmail() else "TEXT"
+            q = query.strip().replace('"', "")
+            if q.isascii():
+                uids = box.search(key, f'"{q}"') if is_gmail() else box.search("CHARSET", "UTF-8", key, f'"{q}"')
+            else:
+                box.m.literal = q.encode("utf-8")
+                uids = box.search("CHARSET", "UTF-8", key)
+        else:
+            uids = box.search("UNSEEN" if unread else "ALL")
+        uids = uids[-min(max(int(limit or 50), 1), 200):]
+        rows = []
+        for start in range(0, len(uids), 40):      # in batches: a long list isn't one huge answer
+            part = uids[start:start + 40]
+            data = box.uid("FETCH", ",".join(map(str, part)), "(UID FLAGS BODY.PEEK[HEADER.FIELDS "
+                           "(FROM TO SUBJECT DATE CONTENT-TYPE)] BODY.PEEK[TEXT]<0.1500>)")
+            group = []                             # one message's answer: (meta, literal) pairs, closed by b")"
+            for item in list(data) + [None]:
+                if isinstance(item, tuple):
+                    group.append(item)
+                    continue
+                if group and (item is None or item.strip() in (b")", b"")):
+                    rows.append(_row_of(group))
+                    group = []
+        rows = [r for r in rows if r]
+        rows.sort(key=lambda r: r["uid"], reverse=True)
+        return {"folder": name, "query": query, "messages": rows}
+
+
+def api_read(folder, uid):
+    """One message for the page: headers, its text, its HTML (cleaned of anything active), its attachments."""
+    from nanokit.notebooks import sanitize_html
+    with _box() as box:
+        name = _folder(box, folder, open=True)
+        try:
+            msg = box.message(int(uid))
+        except nc.ToolError as e:
+            raise EmailError(str(e)) from None
+        flags = ""
+        data = box.uid("FETCH", str(int(uid)), "(UID FLAGS)")
+        for item in data:
+            text = item[0].decode(errors="replace") if isinstance(item, tuple) and isinstance(item[0], bytes) else item.decode(errors="replace") if isinstance(item, bytes) else ""
+            m = re.search(r"FLAGS \(([^)]*)\)", text)
+            if m:
+                flags = m[1]
+    body = msg.get_body(preferencelist=("plain", "html"))
+    text, html = "", ""
+    if body is not None:
+        try:
+            content = body.get_content()
+        except Exception:
+            content = (body.get_payload(decode=True) or b"").decode("utf-8", errors="replace")
+        if body.get_content_type() == "text/html":
+            html = sanitize_html(content if isinstance(content, str) else "")
+            text = nc.page_text(content)[1] if isinstance(content, str) else ""
+        else:
+            text = content if isinstance(content, str) else ""
+    files = []
+    for n, part in enumerate(msg.iter_attachments()):
+        data = part.get_payload(decode=True)
+        files.append({"n": n, "name": part.get_filename() or f"attachment-{n + 1}",
+                      "mime": part.get_content_type(), "size": len(data) if data else 0})
+    who = lambda v: [dict(zip(("name", "address"), _address(x))) for x in str(v or "").split(",") if str(x).strip()]   # noqa: E731
+    return {"folder": name, "uid": int(uid), "subject": str(msg.get("Subject", "")), "from": who(msg.get("From"))[:1],
+            "to": who(msg.get("To")), "cc": who(msg.get("Cc")), "date": _stamp(msg.get("Date")), "date_text": str(msg.get("Date", "")),
+            "message_id": str(msg.get("Message-ID", "")), "text": text[:200_000], "html": html[:1_000_000], "attachments": files,
+            "unread": "\\Seen" not in flags, "starred": "\\Flagged" in flags, "draft": "\\Draft" in flags}
+
+
+def api_attachment(folder, uid, n):
+    """(file name, mime type, bytes) of a message's attachment number n."""
+    with _box() as box:
+        _folder(box, folder, open=True)
+        try:
+            msg = box.message(int(uid))
+        except nc.ToolError as e:
+            raise EmailError(str(e)) from None
+    parts = list(msg.iter_attachments())
+    if not str(n).isdigit() or int(n) >= len(parts):
+        raise EmailError("no such attachment")
+    part = parts[int(n)]
+    data = part.get_payload(decode=True) or b""
+    if len(data) > 50 * 1024 * 1024:
+        raise EmailError("that attachment is over 50 MB")
+    return part.get_filename() or f"attachment-{int(n) + 1}", part.get_content_type(), data
+
+
+def api_setup(data):
+    """Connects a mailbox from the page: {"address", "password", "imap_host"?, "smtp_host"?, "imap_port"?, "smtp_port"?, "user"?}.
+    Servers are filled in from the address (Gmail, iCloud, Outlook, Yahoo, Fastmail). Tries to log in; the password
+    is never sent back to the page."""
+    import imaplib
+    address = str(data.get("address") or "").strip()
+    password = str(data.get("password") or "")
+    if "@" not in address or " " in address:
+        raise EmailError("give your email address")
+    if not password and not (email_config() or {}).get("password"):
+        raise EmailError("give the password (an app password for Gmail and iCloud)")
+    preset = email_preset(address) or (None, 993, None, 465)
+    cfg = {"address": address,
+           "imap_host": str(data.get("imap_host") or preset[0] or "").strip(),
+           "imap_port": int(data.get("imap_port") or preset[1] or 993),
+           "smtp_host": str(data.get("smtp_host") or preset[2] or "").strip(),
+           "smtp_port": int(data.get("smtp_port") or preset[3] or 465),
+           "user": str(data.get("user") or address).strip(), "password": password or email_config()["password"]}
+    if not cfg["imap_host"] or not cfg["smtp_host"]:
+        raise EmailError("give the IMAP and SMTP servers (unknown for this address)")
+    try:
+        m = imaplib.IMAP4_SSL(cfg["imap_host"], cfg["imap_port"], timeout=20)
+        m.login(cfg["user"], cfg["password"])
+        m.logout()
+    except (OSError, imaplib.IMAP4.error) as e:
+        raise EmailError(f"couldn't log in to {cfg['imap_host']}: {e}") from None
+    nc.st.config["email"] = cfg
+    nc.save_config()
+    return {"set_up": True, "address": address}
+
+
+def api_settings():
+    """What the page may know: whether it's set up, the address and servers (never the password)."""
+    cfg = email_config()
+    if not cfg:
+        return {"set_up": False, "address": "", "imap_host": "", "smtp_host": "", "presets": [k[0] for k in EMAIL_PRESETS]}
+    return {"set_up": True, "address": cfg.get("address") or cfg["user"], "imap_host": cfg["imap_host"],
+            "smtp_host": cfg.get("smtp_host", ""), "gmail": is_gmail()}
+
+
+def api_draft(data):
+    """Saves an email as a draft (nothing is sent): {"to", "subject", "body", "cc"?, "reply_to": {"uid", "folder"}?}."""
+    import imaplib
+    _need_setup()
+    args = _compose_args(data)
+    with _box() as box:
+        msg = compose(args, original(box, args))
+        drafts = _folder(box, "drafts")
+        typ, answered = box.m.append(f'"{drafts}"', "\\Draft \\Seen", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+        if typ != "OK":
+            raise EmailError(f"couldn't save the draft: {answered}")
+    return {"saved": True, "to": msg["To"], "subject": msg["Subject"]}
+
+
+def api_send(data):
+    """Sends an email (the page asked the user first): the same fields as a draft."""
+    import imaplib
+    import smtplib
+    _need_setup()
+    args = _compose_args(data)
+    cfg = email_config()
+    with _box() as box:
+        msg = compose(args, original(box, args))
+        port = int(cfg.get("smtp_port") or 465)
+        try:
+            smtp = smtplib.SMTP_SSL(cfg["smtp_host"], port, timeout=40) if port == 465 else smtplib.SMTP(cfg["smtp_host"], port, timeout=40)
+            with smtp:
+                if port != 465:
+                    smtp.starttls()
+                smtp.login(cfg["user"], cfg["password"])
+                smtp.send_message(msg)
+        except (OSError, smtplib.SMTPException) as e:
+            raise EmailError(f"sending failed: {e}") from None
+        if args.get("reply_to_uid"):            # the message answered: marked so (the list shows it)
+            try:
+                box.select(args.get("reply_folder") or "inbox", readonly=False)
+                box.uid("STORE", str(args["reply_to_uid"]), "+FLAGS", "(\\Answered)")
+            except (nc.ToolError, imaplib.IMAP4.error):
+                pass
+        if not is_gmail():                      # Gmail files sent mail itself
+            try:
+                box.m.append(f'"{_folder(box, "sent")}"', "\\Seen", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+            except (EmailError, imaplib.IMAP4.error):
+                pass
+    return {"sent": True, "to": msg["To"], "subject": msg["Subject"]}
+
+
+def _compose_args(data):
+    from email.utils import parseaddr
+    if not isinstance(data, dict):
+        raise EmailError("send {to, subject, body}")
+    args = {"to": str(data.get("to") or "").strip(), "subject": str(data.get("subject") or ""), "body": str(data.get("body") or ""),
+            "cc": str(data.get("cc") or "").strip()}
+    reply = data.get("reply_to")
+    if not isinstance(reply, dict) and str(data.get("reply_to_uid", "")).isdigit():   # as the model's tools give it
+        reply = {"uid": data["reply_to_uid"], "folder": data.get("reply_folder")}
+    if isinstance(reply, dict) and str(reply.get("uid", "")).isdigit():
+        args.update(reply_to_uid=int(reply["uid"]), reply_folder=str(reply.get("folder") or "inbox"))
+    recipients = [parseaddr(x)[1] for x in args["to"].split(",") + args["cc"].split(",") if x.strip()]
+    if not recipients or not all("@" in r and " " not in r for r in recipients):
+        raise EmailError("who to? give at least one email address")
+    if not args["body"].strip():
+        raise EmailError("the email is empty: write something first")
+    if len(args["body"]) > 1_000_000:
+        raise EmailError("that email is too long")
+    return args
+
+
+def api_tag(data):
+    """Mark, star, tag or move messages from the page (what email_tag does for the model, without asking)."""
+    if not isinstance(data, dict):
+        raise EmailError("send {uids: [...]}")
+    try:
+        uids = uid_list(data.get("uids"))
+    except nc.ToolError as e:
+        raise EmailError(str(e)) from None
+    args = {"uids": uids, "folder": str(data.get("folder") or "inbox"),
+            "add": [str(x) for x in data.get("add") or []], "remove": [str(x) for x in data.get("remove") or []],
+            "move_to": str(data.get("move_to") or "")}
+    if not (args["add"] or args["remove"] or args["move_to"]):
+        raise EmailError("say what to do: add, remove or move_to")
+
+    def flag(name):
+        return {"read": "\\Seen", "seen": "\\Seen", "starred": "\\Flagged", "flagged": "\\Flagged",
+                "star": "\\Flagged"}.get(name.lower())
+
+    with _box() as box:
+        try:
+            box.select(_folder(box, args["folder"]), readonly=False)
+        except nc.ToolError as e:
+            raise EmailError(str(e)) from None
+        ids = ",".join(map(str, uids))
+        for change, key in (("+", "add"), ("-", "remove")):
+            for name in args[key]:
+                system = flag(name)
+                if system:
+                    box.uid("STORE", ids, f"{change}FLAGS", f"({system})")
+                elif is_gmail():
+                    box.uid("STORE", ids, f"{change}X-GM-LABELS", f'("{name}")')
+                else:
+                    box.uid("STORE", ids, f"{change}FLAGS", "(" + re.sub(r"[^\w-]", "_", name) + ")")
+        if args["move_to"]:
+            target = _folder(box, args["move_to"])
+            if "MOVE" in box.m.capabilities:
+                box.uid("MOVE", ids, f'"{target}"')
+            else:
+                box.uid("COPY", ids, f'"{target}"')
+                box.uid("STORE", ids, "+FLAGS", "(\\Deleted)")
+                if "UIDPLUS" in box.m.capabilities:
+                    box.uid("EXPUNGE", ids)      # only these, not other mail flagged deleted elsewhere
+                else:
+                    box.m.expunge()
+    return {"done": True, "uids": uids}

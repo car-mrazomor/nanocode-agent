@@ -625,6 +625,7 @@ class State:
         self.auto_approve = False
         self.headless = False
         self.serving = False  # `nanocode serve`: headless, and replies go to API clients instead of stdout
+        self.email_in_page = False  # the API server: the model's email_send waits in the chat for the user's Send
         self.openrouter_key = None
         self.provider = "claude"   # in use now; --provider can differ from the config
         self.ollama_url = OLLAMA_DEFAULT_URL

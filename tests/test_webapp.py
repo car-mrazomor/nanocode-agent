@@ -469,3 +469,165 @@ def test_deleting_in_a_long_chat_removes_the_right_message(browser, app):
     turns = page.evaluate("api('GET', '/v1/sessions/long-2').then(d => d.turns.map(t => t.text))")
     assert "question 199" not in turns and "question 74" in turns and len(turns) == 398
     page.context.close()
+
+
+# --- Email: the mailbox window, writing, and the model's emails in the chat (a fake IMAP/SMTP server) ---
+from test_email import PASSWORD, FakeIMAP, cfg, mailbox_fixture  # noqa: E402
+
+assert mailbox_fixture   # the `mailbox` fixture (a fake mail server), for the tests here
+
+SHOTS = os.environ.get("NANOCODE_SHOTS")         # a folder: the tests leave screenshots there to look at
+
+
+def shot(page, name):
+    if SHOTS:
+        page.wait_for_timeout(350)                   # windows fade in
+        page.screenshot(path=str(Path(SHOTS) / f"{name}.png"))
+
+
+def open_email(page):
+    page.click('#tools [data-panel="email"]')
+    until(page, "document.querySelectorAll('#mailList .mail-item').length > 0 || !document.querySelector('#mailSetup').hidden")
+
+
+def test_the_mailbox_window(browser, app, mailbox):
+    cfg()
+    page = open_page(browser, app)
+    open_email(page)
+    assert page.evaluate("[...document.querySelectorAll('#mailList .mail-item')].map(c => +c.dataset.uid)") == [4, 3, 2, 1] or \
+        sorted(page.evaluate("[...document.querySelectorAll('#mailList .mail-item')].map(c => +c.dataset.uid)")) == [1, 2, 3, 4]
+    assert page.locator("#mailList .mail-item.unread").count() == 3 and page.locator("#mailList .mail-day").count() >= 1
+    until(page, "document.querySelector('#mailBadge').textContent === '3 unread'")
+    assert page.locator('#tools [data-panel="email"]').get_attribute("data-count") == "3"
+    assert page.locator('#mailList .mail-item[data-uid="3"] .mail-clip').count() == 1
+    shot(page, "email-list")
+    page.click('#mailList .mail-item[data-uid="3"]')                   # the HTML one, with an attachment
+    until(page, "!!document.querySelector('.mr-body.html')")
+    assert page.evaluate("document.querySelector('.mr-body').innerHTML.includes('<b>world</b>')")
+    assert page.locator(".mr-body script").count() == 0 and page.locator(".mr-att").inner_text().startswith("notes.txt")
+    until(page, "!document.querySelector('.mail-item[data-uid=\"3\"]').classList.contains('unread')")
+    assert "\\Seen" in FakeIMAP.flags.get(3, "")                       # opening it marks it read
+    shot(page, "email-reader")
+    with page.expect_download() as dl:
+        page.click(".mr-att")
+    assert Path(dl.value.path()).read_bytes() == b"hello from a file\r\n"
+    page.keyboard.press("Escape")                                    # back to the list
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 4 && !document.querySelector('.mail-item.open')")
+    page.click('#mailList .mail-item[data-uid="4"] .mail-star')
+    until(page, "document.querySelector('.mail-item[data-uid=\"4\"] .mail-star').classList.contains('on')")
+    page.wait_for_timeout(300)
+    assert "\\Flagged" in FakeIMAP.flags.get(4, "")
+    page.fill("#mailSearch", "prize")                                # search
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 1")
+    page.fill("#mailSearch", "")
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 4")
+    page.click("#mailFolderBtn")                                     # another folder
+    page.click("#mailFolderMenu button:has-text('Sent')")
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 1")
+    assert page.locator("#mailList .mail-who").inner_text() == "to ana@x.com"
+    page.click("#mailFolderBtn")
+    page.click("#mailFolderMenu button:has-text('Inbox')")
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 4")
+    page.click("#mailSelect")                                        # several at once
+    page.click('#mailList .mail-item[data-uid="2"]')
+    page.click("#mailBulkActs")
+    page.click("#mailBulkMenu button:has-text('Move to Junk')")
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 3")
+    page.wait_for_timeout(300)
+    assert 2 in FakeIMAP.boxes["Junk"]
+    assert not page.errors, page.errors
+
+
+def test_writing_replying_and_drafts(browser, app, mailbox):
+    cfg()
+    page = open_page(browser, app)
+    open_email(page)
+    page.click('#mailList .mail-item[data-uid="1"]')
+    until(page, "!!document.querySelector('.mr-body.text')")
+    assert "Lunch on Friday?" in page.locator(".mr-body").inner_text()
+    page.click(".mr-actions [data-act='reply']")
+    until(page, "!document.querySelector('#mcWrap').hidden")
+    assert page.input_value("#mcTo") == "Ana <ana@x.com>" and page.input_value("#mcSubject") == "Re: Lunch?"
+    assert "> Lunch on Friday?" in page.input_value("#mcBody")
+    until(page, "document.activeElement.id === 'mcBody' && document.activeElement.selectionStart === 0")   # above the quote
+    page.keyboard.type("Noon it is. ")
+    shot(page, "email-compose")
+    page.keyboard.press("Control+Enter")
+    until(page, "document.querySelector('#mcWrap').hidden")
+    assert len(mailbox) == 1 and mailbox[0]["In-Reply-To"] == "<a1@x>" and mailbox[0]["Subject"] == "Re: Lunch?"
+    assert mailbox[0].get_content().startswith("Noon it is.")
+    assert "\\Answered" in FakeIMAP.flags[1]
+    page.keyboard.press("Escape")                                    # the message stays open; back to the list
+    until(page, "!document.querySelector('.mail-item.open') && !!document.querySelector('.mail-item[data-uid=\"1\"] .mail-done')")
+    page.click("#mailNew")                                           # a new one, saved as a draft
+    page.fill("#mcTo", "bo@x.com")
+    page.fill("#mcSubject", "Plans")
+    page.fill("#mcBody", "Shall we?")
+    page.click("#mcCaret")
+    page.click("#mcDraft")
+    until(page, "document.querySelector('#mcWrap').hidden")
+    assert len(FakeIMAP.boxes["Drafts"]) == 1 and len(mailbox) == 1
+    page.click("#mailNew")                                           # closing with text asks first
+    page.fill("#mcTo", "x@y.z")
+    page.fill("#mcBody", "half written")
+    page.click("#mcClose")
+    until(page, "!!document.querySelector('.choice-card')")
+    page.click(".choice-card button:has-text('Keep writing')")
+    assert not page.locator("#mcWrap").is_hidden()
+    page.click("#mcClose")
+    page.click(".choice-card button:has-text('Discard')")
+    until(page, "document.querySelector('#mcWrap').hidden")
+    assert not page.errors, page.errors
+
+
+def test_setting_up_email_in_the_page(browser, app, mailbox, monkeypatch):
+    monkeypatch.setattr(nc, "save_config", lambda: None)
+    page = open_page(browser, app)
+    open_email(page)
+    assert not page.locator("#mailSetup").is_hidden() and page.locator("#mailList").is_hidden()
+    shot(page, "email-setup")
+    page.fill("#msAddr", "me@gmail.com")
+    page.fill("#msPass", "wrong")
+    page.click("#msSave")
+    until(page, "document.querySelector('#msMsg').classList.contains('err')")
+    assert "couldn't log in" in page.locator("#msMsg").inner_text()
+    page.fill("#msPass", PASSWORD)
+    page.click("#msSave")
+    until(page, "document.querySelectorAll('#mailList .mail-item').length === 4")
+    assert nc.st.config["email"]["imap_host"] == "imap.gmail.com"
+    assert not page.errors, page.errors
+
+
+def test_the_model_s_email_waits_in_the_chat(browser, app, mailbox):
+    cfg()
+    args = {"to": "ana@x.com", "subject": "Friday", "body": "Noon works for me.\nSee you!"}
+    app.replies = [[tool_call_chunk("c1", "email_send", args)], text_chunks("It's ready for you to check.")]
+    page = open_page(browser, app)
+    send(page, "email ana that noon works")
+    until(page, "!!document.querySelector('.mail-card')")
+    assert not mailbox and page.locator(".mail-card .mk-top b").inner_text() == "Email ready to send"
+    assert "Noon works for me." in page.locator(".mail-card .mk-body").inner_text()
+    shot(page, "email-card")
+    page.click(".mail-card .mk-row button:has-text('Send')")
+    until(page, "document.querySelector('.mail-card').classList.contains('sent')")
+    assert len(mailbox) == 1 and mailbox[0]["To"] == "ana@x.com" and mailbox[0]["Subject"] == "Friday"
+    page.reload()                                                    # still sent after a reload: not offered again
+    until(page, "!!document.querySelector('.mail-card')")
+    assert page.locator(".mail-card.sent").count() == 1 and page.locator(".mail-card .mk-row button:has-text('Send')").count() == 0
+    assert not page.errors, page.errors
+
+
+def test_email_on_a_phone(browser, app, mailbox):
+    cfg()
+    page = open_page(browser, app, phone=True)
+    page.click("#menu")
+    open_email(page)
+    page.wait_for_timeout(400)                                       # it slides in
+    box = page.locator("#mailWin").bounding_box()
+    assert box["x"] == 0 and box["width"] == 390
+    assert page.evaluate("document.activeElement === document.querySelector('#input')") is False
+    shot(page, "email-phone")
+    page.click('#mailList .mail-item[data-uid="1"]')
+    until(page, "!!document.querySelector('.mr-body.text')")
+    shot(page, "email-phone-reader")
+    assert not page.errors, page.errors

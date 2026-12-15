@@ -132,6 +132,7 @@ class ApiRun:
 class ApiServer:
     def __init__(self, key):
         self.key = key
+        nc.st.email_in_page = True   # the model's email_send waits in the chat for the user's Send (nanokit/email.py)
         self.lock = asyncio.Lock()   # held while the provider changes: no turn starts meanwhile
         # Each chat runs in a tab of its own (nanocode's per-chat state, as the terminal's tabs), so several chats
         # can be answered at once. One turn at a time per chat: its lock.
@@ -436,6 +437,8 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["rename"]:
             return await write_json(writer, 200, await self.rename(api_session_id(parts[2]), parse_json(body).get("title")))
+        if parts[:2] == ["v1", "email"]:
+            return await self.email(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if method == "POST" and path == "/v1/log":
             # An error in the web app (or another client): into nanocode's error log, so it can be found and
             # reported (nanocode doctor, bug reports). Text only, cut short; read-only servers take it too.
@@ -718,6 +721,49 @@ class ApiServer:
                     replies[part]["content"] = text
                 nc.save_session()
         return {"object": "nanocode.session", "id": session_id, "edited": True}
+
+    async def email(self, method, rest, query, body, writer):
+        """The page's mailbox (nanokit/email.py: the same IMAP/SMTP as the model's email tools): folders, a list,
+        a message, its attachments; writing a draft, sending (the page asks first), marking and moving."""
+        try:
+            from nanokit import email as mail
+        except ImportError:
+            raise ApiError(404, "email needs nanokit/email.py: nanocode update", "not_found") from None
+        data = parse_json(body) if method == "POST" and body else {}
+        try:
+            if rest == ["settings"]:
+                if method == "GET":
+                    return await write_json(writer, 200, await asyncio.to_thread(mail.api_settings))
+                self.need_edits("setting up email")
+                return await write_json(writer, 200, await asyncio.to_thread(mail.api_setup, data))
+            if rest == ["folders"] and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(mail.api_folders)})
+            if not rest and method == "GET":
+                limit = query.get("limit", "50")
+                listed = await asyncio.to_thread(mail.api_list, query.get("folder", "inbox"), query.get("q", ""),
+                                                 int(limit) if limit.isdigit() else 50, query.get("unread") == "1")
+                return await write_json(writer, 200, {"object": "list", **listed})
+            if rest == ["draft"] and method == "POST":
+                self.need_edits("saving an email draft")
+                return await write_json(writer, 200, await asyncio.to_thread(mail.api_draft, data))
+            if rest == ["send"] and method == "POST":
+                self.need_edits("sending email")
+                return await write_json(writer, 200, await asyncio.to_thread(mail.api_send, data))
+            if rest == ["tag"] and method == "POST":
+                self.need_edits("changing email")
+                return await write_json(writer, 200, await asyncio.to_thread(mail.api_tag, data))
+            if len(rest) == 4 and rest[2] == "attachments" and rest[1].isdigit() and rest[3].isdigit() and method == "GET":
+                name, mime, content = await asyncio.to_thread(mail.api_attachment, rest[0], rest[1], rest[3])
+                quoted = urllib.parse.quote(name)
+                writer.write(http_head(200, mime, {"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}",
+                                                   "Content-Length": str(len(content)), "X-Content-Type-Options": "nosniff",
+                                                   "Cache-Control": "private, max-age=3600"}, len(content)) + content)
+                return await writer.drain()
+            if len(rest) == 2 and rest[1].isdigit() and method == "GET":
+                return await write_json(writer, 200, await asyncio.to_thread(mail.api_read, rest[0], rest[1]))
+            raise ApiError(404, f"{method} /v1/email/{'/'.join(rest)} isn't an endpoint", "not_found")
+        except mail.EmailError as e:
+            raise ApiError(400, str(e)) from None
 
     async def notebooks(self, method, rest, query, body, writer):
         """The project's Python notebooks (nanokit/notebooks.py). Reading them needs the key; changing or running them

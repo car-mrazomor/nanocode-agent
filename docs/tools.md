@@ -63,7 +63,7 @@ Only available after `nanocode email`. See [Email](email.md).
 | `email_read` | Read one email (doesn't mark it read) | no |
 | `email_folders` | List folders | no |
 | `email_draft` | Save a draft (nothing is sent) | yes |
-| `email_send` | Send an email | **always**, even in Auto mode |
+| `email_send` | Send an email | **always**, even in Auto mode (in the web app it sends nothing: the email waits in the chat for your Send) |
 | `email_tag` | Mark read/unread, star, tag, move | yes |
 
 ## MCP and REA
