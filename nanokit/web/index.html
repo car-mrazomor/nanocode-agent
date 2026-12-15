@@ -1414,12 +1414,6 @@ main.welcome #composer { margin-bottom: 30vh; }
 .mail-card.discarded { opacity: .6; }
 .mail-card.discarded .mk-meta, .mail-card.discarded .mk-body { display: none; }
 .mail-card.discarded .mk-row { padding-top: 10px; }
-[data-panel="email"][data-count] { position: relative; }
-[data-panel="email"][data-count]::after {
-  content: attr(data-count); position: absolute; top: 6px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; box-sizing: border-box;
-  background: var(--red); color: var(--bg); font-size: 9px; font-weight: 700; line-height: 16px; text-align: center;
-}
-.rail-btn[data-panel="email"][data-count]::after { top: 2px; right: 2px; }
 @media (max-width: 768px) {
   .theme-win.mail-win, .theme-win.mail-compose { top: 0; left: 0; translate: none; width: 100vw; height: var(--app-h, 100dvh); border-radius: 0; border: 0; }
   .mr-actions { width: 100%; margin-left: 0; }
@@ -7018,7 +7012,6 @@ function mailSetupForm() {
       msg.className = "msg ok"; msg.textContent = "Connected";
       mail.settings = null; mail.folders = []; mail.loaded = false;
       await openMail({ reload: true });
-      mailUnreadCheck();
     } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
     finally { btn.disabled = false; }
   };
@@ -7049,12 +7042,7 @@ function mailHeader() {
   $("mailStats").textContent = f.total != null ? f.total.toLocaleString() + " in " + mailFolderLabel(f) : "";
   if (f.kind === "inbox" && f.unread != null) mailCount(f.unread);
 }
-function mailCount(n) {
-  mail.unread = n;
-  for (const b of document.querySelectorAll('[data-panel="email"]')) {
-    if (n > 0) b.dataset.count = n > 99 ? "99+" : String(n); else delete b.dataset.count;
-  }
-}
+function mailCount(n) { mail.unread = n; }
 function mailSkeleton() {
   $("mailList").innerHTML = '<div class="mail-skel"></div>'.repeat(6);
 }
@@ -7570,9 +7558,9 @@ function mailFolderOf(name) {
   return f ? f.name : n === "inbox" ? "INBOX" : name;
 }
 
-// The Inbox's unread count on the Email button, checked now and then (only once email is set up).
+// While the window is open, new mail is checked for now and then (and the Inbox list catches up).
 async function mailUnreadCheck() {
-  if (!state.key || document.hidden) return;
+  if (!state.key || document.hidden || $("mailWrap").hidden) return;
   try {
     if (!mail.settings) mail.settings = await api("GET", "/v1/email/settings");
     if (!mail.settings.set_up) return;
@@ -7586,7 +7574,6 @@ async function mailUnreadCheck() {
     }
   } catch (e) { /* not now */ }
 }
-setTimeout(mailUnreadCheck, 6000);
 setInterval(mailUnreadCheck, 180000);
 
 // The window's controls.

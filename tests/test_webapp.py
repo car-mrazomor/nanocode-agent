@@ -498,7 +498,7 @@ def test_the_mailbox_window(browser, app, mailbox):
         sorted(page.evaluate("[...document.querySelectorAll('#mailList .mail-item')].map(c => +c.dataset.uid)")) == [1, 2, 3, 4]
     assert page.locator("#mailList .mail-item.unread").count() == 3 and page.locator("#mailList .mail-day").count() >= 1
     until(page, "document.querySelector('#mailBadge').textContent === '3 unread'")
-    assert page.locator('#tools [data-panel="email"]').get_attribute("data-count") == "3"
+    assert page.locator('#tools [data-panel="email"]').get_attribute("data-count") is None   # no count in the sidebar
     assert page.locator('#mailList .mail-item[data-uid="3"] .mail-clip').count() == 1
     shot(page, "email-list")
     page.click('#mailList .mail-item[data-uid="3"]')                   # the HTML one, with an attachment
