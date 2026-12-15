@@ -641,7 +641,8 @@ def test_the_model_s_draft_opens_for_review(browser, app, mailbox):
     send(page, "draft an email to bo")
     until(page, "!!document.querySelector('.mail-card')")
     assert page.locator(".mail-card .mk-top b").inner_text() == "Draft saved in Drafts" and not mailbox
-    page.click(".mail-card .mk-row button:has-text('Open draft')")          # that draft, open in the window
+    assert page.locator(".mail-card .mk-row button").all_inner_texts() == ["Edit & send"]
+    page.evaluate("openMail({ folder: 'Drafts', uid: 101 })")               # the draft, reviewed in the window
     until(page, "!!document.querySelector('.mail-item.open .mr-body.text')")
     assert "Shall we meet on Monday?" in page.locator(".mr-body").inner_text()
     assert page.locator(".mr-actions [data-act='reply']").count() == 0

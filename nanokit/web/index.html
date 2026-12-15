@@ -7528,12 +7528,7 @@ function mailCardFor(node, name, args, output) {
     const btn = (cls, ic, label, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = cls; b.innerHTML = icon(ic) + "<span></span>"; b.lastChild.textContent = label; b.onclick = fn; row.appendChild(b); return b; };
     const edit = () => mailCompose({ title: reply ? "Reply" : "New email", to: args.to, cc: args.cc || "", subject: args.subject || "", body: args.body || "", reply_to: reply, card: staged ? card : null });
     if (!staged) {
-      const saved = String(output || "").match(/^draft saved in (.+?)(?: \(uid (\d+)\))?: to /);
-      btn("send", "mail", "Open draft", () => {
-        if (saved && saved[2]) return openMail({ folder: saved[1], uid: Number(saved[2]) });
-        openMail(saved ? { folder: saved[1] } : {}).then(() => toast("It's in Drafts", "info"));
-      });
-      btn("", "pencil", "Edit & send", edit);
+      btn("send", "pencil", "Edit & send", edit);
     } else if (st === "sent") {
       btn("", "mail", "Open Sent", () => { const s = mail.folders.find((f) => f.kind === "sent"); openMail(s ? { folder: s.name } : {}); });
     } else if (st === "discarded") {

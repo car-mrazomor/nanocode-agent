@@ -31,7 +31,7 @@ Or in the [web app](web-ui.md): **Email** in the sidebar, then your address and 
 
 ### The model's emails
 
-In the web app the model can't send an email by itself: when it calls `email_send`, nothing is sent, and the email appears in the chat as a card with **Send**, **Edit** (opens it in the writing window), **Save as draft** and **Discard**. Once you've sent or discarded it, it stays that way after a reload. A draft the model saved (`email_draft`) shows as a card too: **Open draft** opens that draft in the email window to review it and send, edit or delete it, and **Edit & send** opens it to change. When the model reads an email, its tool call has **Open this email**.
+In the web app the model can't send an email by itself: when it calls `email_send`, nothing is sent, and the email appears in the chat as a card with **Send**, **Edit** (opens it in the writing window), **Save as draft** and **Discard**. Once you've sent or discarded it, it stays that way after a reload. A draft the model saved (`email_draft`) shows as a card too, with **Edit & send**. When the model reads an email, its tool call has **Open this email**.
 
 ## Drafts in your style
 
