@@ -9,7 +9,14 @@
 
 [![CI](https://github.com/car-mrazomor/nanocode-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/car-mrazomor/nanocode-agent/actions/workflows/ci.yml)
 
-A small, hackable coding agent for your terminal, in one Python file you can read and edit end to end. **Website: [car-mrazomor.github.io/nanocode-agent](https://car-mrazomor.github.io/nanocode-agent/)**
+**A coding agent with a chat app in your browser.** It runs on your own machine, works in your project folder, and reads, edits and runs your code while you watch: every tool call, diff and command is right there in the chat. A small, hackable Python core you can read end to end. **Website: [car-mrazomor.github.io/nanocode-agent](https://car-mrazomor.github.io/nanocode-agent/)**
+
+```sh
+cd your-project
+nanocode web        # opens the chat in your browser
+```
+
+<p align="center"><img src="assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" width="900"></p>
 
 It runs on:
 
@@ -18,22 +25,9 @@ It runs on:
 - **your own API keys**: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, or any OpenAI-compatible endpoint
 - **local models through Ollama or LM Studio**: free, private and offline
 
-With tabs to run several chats at once, and tools to read, edit and run code, plan and hand work to sub-agents, search the web and drive a real browser, use any MCP server (local or remote), compare models side by side, and handle your email. Undo a whole turn, see type errors as the model edits, talk to it from Telegram, Discord, Slack, WhatsApp or Matrix, schedule tasks, and use it from your browser, your editor or GitHub.
-
-<p align="center"><img src="assets/demo.gif" alt="nanocode plans a change in plan mode, builds it with a passing test, then /undo reverts every file of that turn" width="900"></p>
-
-<p align="center"><sub>A real session: <code>/plan</code> only reads and proposes, <code>/build</code> edits two files and runs the tests, <code>/undo</code> puts both back.</sub></p>
+The same agent is also a full terminal app (tabs, plan mode, undo), an OpenAI-compatible HTTP API, an editor agent (ACP), a GitHub bot, and a chat bot on Telegram, Discord, Slack, WhatsApp or Matrix. Pick the one that suits the moment: they share the same chats, memory, skills and settings.
 
 > Inspired by [1rgs/nanocode](https://github.com/1rgs/nanocode), a minimal Claude Code alternative in ~250 lines. This project started from it and grew into a full agent.
-
-```
- █▀▀▄ ▄▀▀▄ █▀▀▄ ▄▀▀▄ ▄▀▀▀ ▄▀▀▄ █▀▀▄ █▀▀▀   nanocode v0.3.0
- █  █ █▀▀█ █  █ █  █ █    █  █ █  █ █▀▀    Opus 5.5 · Claude subscription
- ▀  ▀ ▀  ▀ ▀  ▀  ▀▀   ▀▀▀  ▀▀  ▀▀▀  ▀▀▀▀   ~/my-project
-
- Welcome back, Ivan · 2 memory files · 3 skills
- / commands · @ attach file · # remember · /resume · /help
-```
 
 ## Install
 
@@ -60,29 +54,104 @@ nanocode uninstall           # remove the app, keep config, memory and skills
 nanocode uninstall --purge   # remove everything
 ```
 
-**Updates:** nanocode checks GitHub for a newer version once a day, in the background. When there is one, the start screen says `/update to install v0.5.1` (like OpenCode). Click it or type `/update` to choose **Update** (installs in the background while you keep working) or **Skip** (no more reminders for that version). Once it's installed, `/exit` restarts nanocode on the new version. On Windows, Update closes nanocode first, installs, then you start it again. Outside the app, `nanocode update` does the same, and `/version` checks right away. To turn the check off, set `"update_check": false` in `~/.nanocode/config.json` (or `NANOCODE_NO_UPDATE_CHECK=1`).
+**Updates:** nanocode checks GitHub for a newer version once a day, in the background. When there is one, the web app shows a note to reload once it's installed, and the terminal's start screen says `/update to install v0.5.1` (like OpenCode). Click it or type `/update` to choose **Update** (installs in the background while you keep working) or **Skip** (no more reminders for that version). Once it's installed, `/exit` restarts nanocode on the new version. On Windows, Update closes nanocode first, installs, then you start it again. Outside the app, `nanocode update` does the same, and `/version` checks right away. To turn the check off, set `"update_check": false` in `~/.nanocode/config.json` (or `NANOCODE_NO_UPDATE_CHECK=1`).
 
 ## Start
+
+```sh
+cd your-project
+nanocode setup      # once: pick a provider, a model, and whether it asks before edits and commands
+nanocode web        # starts nanocode on 127.0.0.1:8765 and opens the chat in your browser
+```
+
+`nanocode setup` asks three things:
+
+1. **A provider.**
+   - **Claude subscription** uses your Max or Pro plan. Log in once with [Claude Code](https://claude.com/claude-code) (`claude`, then `/login`).
+   - **OpenRouter** works with any cloud model and charges per token. Paste a key from [openrouter.ai/keys](https://openrouter.ai/keys). The default model is `openrouter/auto-code`.
+   - **Ollama** runs local models. Install [Ollama](https://ollama.com/download) and pull a model with tool support, such as `ollama pull qwen3`.
+   - Or any of the others: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, LM Studio, or a custom OpenAI-compatible API.
+2. **A model.**
+3. **Whether nanocode asks before it edits files or runs commands.**
+
+Your choices are saved in `~/.nanocode/config.json`. After that, the web app's model picker and **Settings → Providers** switch provider, add or remove API keys, and add your own OpenAI-compatible providers, without going back to the terminal. `nanocode doctor` checks that everything works.
+
+```sh
+nanocode web --port 9000    # another port
+nanocode web --no-open      # start it without opening a browser (e.g. for the installed app)
+nanocode                    # the same agent in the terminal
+```
+
+`nanocode web` opens the page already connected: the access key travels in the address's `#` part, which never leaves your browser. Thinking is on by default (`medium`) and sent the way each provider expects; the brain button under the message box changes it.
+
+## The web app
+
+A chat on the right, everything else in the sidebar ([full guide](docs/web-ui.md)).
+
+**Chatting**
+
+- **Replies stream with their work shown:** each tool call is a line you can open (a command and its output, a file it read, an edit as a red and green diff), and the reply renders Markdown: code with syntax colors and a copy button, tables, nested and numbered lists, task lists.
+- **Build or Plan** (`Shift+Tab`): in plan mode the model only reads and proposes; it changes nothing until you switch back.
+- **Model and provider picker**, and the thinking level, right under the message box.
+- **Change anything after the fact:** edit or resend your message, edit a reply, regenerate one (the old answers stay, `‹ 1/2 ›`), rewrite it shorter or simpler, fork the chat from any point, delete a message. Each reply shows its tokens and cost.
+- **`/` opens every command** (`/compact`, `/init`, `/undo`, `/rollback`, your skills and custom commands…), and `# note` saves to memory.
+- **Attach anything:** paste, drop or pick pictures and files (PDF, zip, CSV, code, up to 25 MB). Long pastes fold into a file chip. The model can send files back: charts, PDFs, zips.
+- **Several chats at once:** start another chat while one is still answering; the first keeps going on the server and tells you when it's done.
+- **It never loses your work:** drafts are kept per chat, a dropped connection picks the reply up where it was, a message sent offline waits and goes when you're back, a stopped reply is kept, and a reload (or another device) shows every chat as it was.
+- **Search** every chat in the project (`Ctrl+K`), and **temporary chats** (`Ctrl+Alt+I`) that are never saved.
+
+**Tools beside the chat**
+
+| | |
+|---|---|
+| **Notes** | Colored cards and checklists docked beside the chat, reminders, pictures and drawings, history, share links. The model reads and edits them too: "add milk to my shopping list" |
+| **Email** | Your mailbox in a window: folders, search, read, reply, forward, drafts. The model's emails wait in the chat for you to **Send**, **Edit** or **Discard** |
+| **Notebooks** | Python notebooks on real Jupyter, in the app's own look: run cells, see tables and charts; the model can write and run them too |
+| **Memory, Skills, Agents, Commands** | See and change what nanocode knows; install skills from the hub |
+| **Tasks** | Scheduled prompts: add, pause, run now |
+| **Checkpoints** | Every turn's file changes: undo, redo, restore to before a turn |
+| **Stats** | Tokens, cost and tool calls for this chat, this project, or everything |
+| **MCP, Permissions, Environment, Hooks, Plugins** | Servers and tools on or off, allow/ask/deny rules, Docker or SSH, and the rest of the setup |
+
+**Make it yours.** 30+ themes (19 presets plus the terminal's Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula…) or your own: every color, or a whole palette from one accent; font, density, frosted glass, and how the message bubbles look. Animated backgrounds (Rain, Starfield, Synapse, Petals, Embers, Constellations, Sparkles, Perlin Flow, ASCII Fireflies, Dots) with their own color, intensity, size and speed. Themes import and export as JSON.
+
+**Install it as an app.** The page is a Progressive Web App: in Chrome or Edge, the install icon in the address bar; on iPhone, Share → Add to Home Screen. It works on a phone, and on another device on your network ([how, safely](docs/api.md)).
+
+**Keys**
+
+| Key | Action |
+|---|---|
+| Enter / Shift+Enter | Send / new line |
+| `/` | Commands (↑ ↓, then Tab or Enter) |
+| Shift+Tab | Switch Plan and Build |
+| Esc | Stop the reply; close a menu or window |
+| Ctrl+K (Cmd+K) | Search your chats |
+| Ctrl+Shift+O | New chat |
+| Ctrl+Alt+I | Temporary chat |
+
+The whole page is one file (`nanokit/web/index.html`) with no outside scripts, fonts or trackers, under a strict content security policy. It talks to nanocode's [HTTP API](docs/api.md) like any other client.
+
+## In the terminal
 
 ```sh
 cd your-project
 nanocode
 ```
 
-The first start runs a short setup:
+```
+ █▀▀▄ ▄▀▀▄ █▀▀▄ ▄▀▀▄ ▄▀▀▀ ▄▀▀▄ █▀▀▄ █▀▀▀   nanocode v1.0.1
+ █  █ █▀▀█ █  █ █  █ █    █  █ █  █ █▀▀    Opus 5.5 · Claude subscription
+ ▀  ▀ ▀  ▀ ▀  ▀  ▀▀   ▀▀▀  ▀▀  ▀▀▀  ▀▀▀▀   ~/my-project
 
-1. **Pick a provider.**
-   - **Claude subscription** uses your Max or Pro plan. Log in once with [Claude Code](https://claude.com/claude-code) (`claude`, then `/login`).
-   - **OpenRouter** works with any cloud model and charges per token. Paste a key from [openrouter.ai/keys](https://openrouter.ai/keys). The default model is `openrouter/auto-code`.
-   - **Ollama** runs local models. Install [Ollama](https://ollama.com/download) and pull a model with tool support, such as `ollama pull qwen3`.
-2. **Pick a model.**
-3. **Choose whether nanocode asks before it edits files or runs commands.**
+ Welcome back · 2 memory files · 3 skills
+ / commands · @ attach file · # remember · /resume · /help
+```
 
-Your choices are saved in `~/.nanocode/config.json`. To switch provider while nanocode is running, use `/provider ollama` (or `openrouter`, `claude`). To change keys and defaults, run `nanocode setup`. To check that everything works, run `nanocode doctor`.
+<p align="center"><img src="assets/demo.gif" alt="nanocode plans a change in plan mode, builds it with a passing test, then /undo reverts every file of that turn" width="900"></p>
 
-Thinking is on by default (`medium`). It's sent the way each provider expects: `reasoning` for OpenRouter, `think` for Ollama, and adaptive thinking with an effort level for Claude. Models that can't think (or can't stop) are sent the request without it.
+<p align="center"><sub>A real session: <code>/plan</code> only reads and proposes, <code>/build</code> edits two files and runs the tests, <code>/undo</code> puts both back.</sub></p>
 
-## Use
+The terminal app has everything the web app has, plus tabs, a command palette and a mouse-driven transcript. `/provider ollama` (or `openrouter`, `claude`…) switches provider while it runs; `nanocode setup` changes keys and defaults.
 
 Type what you want done. nanocode reads, searches, edits, runs commands and tests, and shows diffs before it changes anything. After every response, a dim line shows how long it took, the tokens used and what it cost:
 
@@ -184,12 +253,6 @@ nanocode -p "fix the failing test" --yes                      # allow edits and 
 nanocode -c                                                   # continue the last chat in this folder
 nanocode --provider ollama -m qwen3 -p "summarize README.md"  # one-off provider and model
 ```
-
-## In your browser
-
-`nanocode web` opens the same agent as a workspace in your browser: chats with their tool calls, the chat list, notes, Python notebooks on Jupyter, memory, skills, tasks and 30+ themes. It can be installed as an app, and works on a phone too ([more](docs/web-ui.md)).
-
-<p align="center"><img src="assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" width="900"></p>
 
 ## Agents and planning
 
@@ -363,6 +426,7 @@ When a task needs one you don't have, nanocode tells you what to install and car
 - **Going online asks:** web searches and page reads, and MCP tools that aren't read-only.
 - **Undo.** `/undo` reverts every file change of the last turn, `/redo` puts it back, `/rollback` goes back further.
 - **Your rules.** `/permissions` allows, asks or denies per command or path pattern; plan mode changes nothing at all.
+- **The web app** listens on `127.0.0.1` only, behind an access key, and runs only its own scripts. Dangerous commands are refused there too. With `"api": {"permissions": "read-only"}` the page can chat and look but not change things.
 - **Private by default.** Chats and project memory stay out of git. Your API key is stored with user-only permissions.
 
 ## Development

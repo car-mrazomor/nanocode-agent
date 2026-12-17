@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>nanocode — small hackable coding agent for the terminal</title>
-<meta name="description" content="A small, hackable coding agent for your terminal, in one Python file. Runs on your Claude subscription, any OpenRouter model, or local models through Ollama.">
-<meta property="og:title" content="nanocode — small hackable coding agent for the terminal">
-<meta property="og:description" content="The coding agent that fits in one file.">
+<title>nanocode — a coding agent with a chat app in your browser</title>
+<meta name="description" content="A coding agent with a chat app in your browser: it reads, edits and runs your code on your own machine. Runs on your Claude subscription, any OpenRouter model, your own API keys, or local models. Also in the terminal, as an API, and in your editor.">
+<meta property="og:title" content="nanocode — a coding agent with a chat app in your browser">
+<meta property="og:description" content="Your coding agent, in your browser. Small, hackable, runs on your machine.">
 <meta property="og:image" content="https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/assets/social-preview.png">
 <meta property="og:url" content="https://car-mrazomor.github.io/nanocode-agent/">
 <meta name="twitter:card" content="summary_large_image">
@@ -128,6 +128,43 @@
   .feature code { color: var(--text); }
   .feature .tag { display: block; font: 12px var(--mono); color: var(--cyan); margin-bottom: 14px; }
 
+  /* the web app, drawn: a browser window with the chat inside, in the theme picked below it */
+  .app { --w-bg: #0b1a2c; --w-fg: #64d2ff; --w-panel: #091422; --w-border: #1e5074; --w-accent: #4facfe;
+    border: 1px solid var(--line2); background: #0c0c0c; box-shadow: 0 40px 100px -40px rgba(0,0,0,.8); min-width: 0; border-radius: 10px; overflow: hidden; }
+  .app .bar { display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 1px solid var(--line2); background: #111; }
+  .app .bar i { width: 10px; height: 10px; border-radius: 50%; background: var(--panel2); }
+  .app .url { margin: 0 auto; padding: 3px 14px; border-radius: 6px; background: #1a1a1a; font: 500 12px var(--mono); color: var(--muted); }
+  .app .url b { color: var(--text); font-weight: 500; }
+  .win { position: relative; display: flex; height: 520px; background: var(--w-bg); color: var(--w-fg); font: 12.5px/1.6 var(--mono); transition: background .4s, color .4s; }
+  #wfx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .side { position: relative; z-index: 1; width: 178px; flex: none; padding: 14px 10px; background: var(--w-panel); border-right: 1px solid color-mix(in srgb, var(--w-fg) 10%, transparent); transition: background .4s; }
+  .side .logo { font-weight: 700; color: var(--w-accent); text-align: right; margin: 0 4px 14px; }
+  .side div { padding: 3px 6px; border-radius: 4px; font-size: 11px; opacity: .85; display: flex; gap: 7px; align-items: center; }
+  .side div::before { content: attr(data-i); width: 12px; color: var(--w-accent); }
+  .side .on { background: color-mix(in srgb, var(--w-accent) 12%, transparent); opacity: 1; }
+  .side .sec { margin-top: 8px; font-size: 10px; opacity: .55; }
+  .chatcol { position: relative; z-index: 1; flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 14px 22px 14px; }
+  .ctitle { text-align: center; font-size: 11px; opacity: .7; margin-bottom: 10px; }
+  .msgs { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+  .msgs .ln { white-space: normal; overflow: visible; text-overflow: clip; flex: none; }
+  .bub { border: 1px solid var(--w-border); border-radius: 14px; padding: 8px 12px; background: var(--w-panel); max-width: 86%; transition: background .4s, border-color .4s; }
+  .bub.me { align-self: flex-end; background: var(--w-bg); }
+  .bub .who { font-weight: 700; color: var(--w-accent); font-size: 11.5px; } .bub .who small { font-weight: 400; opacity: .55; margin-left: 6px; }
+  .tool { margin: 2px 0 2px 8px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--w-accent) 45%, transparent); font-size: 11.5px; }
+  .tool b { color: var(--w-accent); font-weight: 600; } .tool .dim { opacity: .55; }
+  .diff { margin: 3px 0 0; padding: 4px 8px; border-radius: 6px; background: color-mix(in srgb, var(--w-bg) 70%, #000); font-size: 11px; white-space: pre; overflow: hidden; }
+  .diff .a { color: #7fd88f; } .diff .d { color: #e06c75; }
+  .foot { font-size: 10.5px; opacity: .5; margin-top: 4px; }
+  .composer { margin-top: 10px; border: 1px solid var(--w-border); border-radius: 12px; padding: 8px 12px; background: var(--w-panel); transition: background .4s; }
+  .composer .ph { min-height: 1.6em; } .composer .row { display: flex; justify-content: space-between; align-items: center; font-size: 11px; opacity: .8; margin-top: 4px; }
+  .seg { border: 1px solid var(--w-border); border-radius: 7px; overflow: hidden; display: inline-flex; } .seg span { padding: 1px 8px; } .seg .on { background: color-mix(in srgb, var(--w-fg) 12%, transparent); }
+  .sendb { width: 24px; height: 24px; border-radius: 7px; background: var(--w-accent); display: inline-flex; align-items: center; justify-content: center; margin-left: 8px; vertical-align: middle; color: var(--w-bg); font-weight: 700; }
+  .win .caret { background: var(--w-fg); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; justify-content: center; }
+  .sw { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--line2); border-radius: 8px; background: var(--surface); color: var(--muted); font: 500 12px var(--mono); cursor: pointer; transition: border-color .2s, color .2s; }
+  .sw:hover { color: var(--text); border-color: var(--faint); }
+  .sw.on { color: var(--text); border-color: var(--accent); }
+  .sw i { display: inline-flex; } .sw i b { width: 12px; height: 12px; border-radius: 50%; margin-left: -4px; border: 1px solid rgba(255,255,255,.12); } .sw i b:first-child { margin-left: 0; }
   .demo { display: block; width: 100%; height: auto; border-top: 1px solid var(--line2); }
   .note { margin: 14px 0 0; color: var(--muted); font-size: .9rem; }
   .note a { color: var(--accent); }
@@ -152,6 +189,8 @@
     .block { padding: 48px 16px; }
     .features { grid-template-columns: 1fr; }
     .tb { font-size: 11px; padding: 16px 14px 12px; min-height: 380px; }
+    .side { display: none; } .win { height: 470px; font-size: 11px; } .chatcol { padding: 12px 12px; } .bub { max-width: 96%; }
+    .app .url { font-size: 11px; }
     .status span:last-child, .term .bar b { display: none; }
     .tabs .k { display: none; }
     .code { padding: 18px 16px; font-size: 12.5px; }
@@ -182,6 +221,7 @@
     <a class="brand" href="#"><svg><use href="#logo"/></svg>nanocode</a>
     <div class="nav">
       <a href="#quickstart">Install</a>
+      <a href="#webapp">Web app</a>
       <a href="#features">Features</a>
       <a href="#everywhere">Everywhere</a>
       <a href="#models">Models</a>
@@ -196,12 +236,12 @@
   <canvas id="glow" aria-hidden="true"></canvas>
   <div class="hero-content">
     <svg class="mark" aria-hidden="true"><use href="#logo"/></svg>
-    <p class="eyebrow">Open source (MIT) · Small Python core · Fully hackable</p>
-    <h1>The coding agent you can <br><em>read in an afternoon.</em></h1>
-    <p class="description">Reads, edits and runs your code — on your Claude subscription, any OpenRouter model, your own API keys, or local models. <br><span class="more">In the terminal, the browser, your editor, GitHub, or a chat on your phone. Every feature is a small module you can read and change.</span></p>
+    <p class="eyebrow">Open source (MIT) · Runs on your machine · Fully hackable</p>
+    <h1>Your coding agent, <br><em>right in your browser.</em></h1>
+    <p class="description">A chat app that reads, edits and runs your code in your project folder, with every tool call and diff in the chat. On your Claude subscription, any OpenRouter model, your own API keys, or local models. <br><span class="more">Installable as an app, works on your phone, and the same agent is in your terminal, your editor and GitHub too.</span></p>
     <div class="actions">
       <a class="action primary" href="#quickstart">Get started</a>
-      <a class="action" href="https://github.com/car-mrazomor/nanocode-agent/tree/master/docs">Read the docs</a>
+      <a class="action" href="#webapp">See the web app</a>
       <a class="action" href="https://github.com/car-mrazomor/nanocode-agent">View on GitHub</a>
     </div>
   </div>
@@ -219,47 +259,85 @@
       <div class="code">
         <div class="c" id="comment"># Installs into ~/.nanocode. Gets Python for you if it's missing.</div>
         <div class="line"><span><b class="p">$ </b><span id="cmd">curl -fsSL https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/install.sh | sh</span></span><button class="copy" id="copy">Copy</button></div>
-        <div class="c" style="margin-top:8px"># Then start it and pick a provider</div>
-        <div class="line"><span><b class="p">$ </b>nanocode</span></div>
+        <div class="c" style="margin-top:8px"># Once: pick a provider, a model, and whether it asks before edits</div>
+        <div class="line"><span><b class="p">$ </b>nanocode setup</span></div>
+        <div class="c" style="margin-top:8px"># In your project: opens the chat in your browser</div>
+        <div class="line"><span><b class="p">$ </b>cd your-project &amp;&amp; nanocode web</span></div>
       </div>
     </div>
-    <p class="after">Also on Android (Termux). Update with <code>/update</code>, check with <code>nanocode doctor</code>, serve the API with <code>nanocode serve</code>, remove with <code>nanocode uninstall</code>.</p>
+    <p class="after">Prefer the terminal? Run <code>nanocode</code>. Also on Android (Termux). Update with <code>nanocode update</code>, check with <code>nanocode doctor</code>, remove with <code>nanocode uninstall</code>.</p>
+  </section>
+
+  <section class="block reveal" id="webapp">
+    <div class="head"><div><p class="label">The web app</p><h2>Ask. Watch it read, edit and run. Done.</h2></div><a href="https://github.com/car-mrazomor/nanocode-agent/tree/master/docs/web-ui.md">Web app guide →</a></div>
+    <div class="app" id="app" aria-hidden="true">
+      <div class="bar"><i></i><i></i><i></i><span class="url"><b>127.0.0.1</b>:8765</span></div>
+      <div class="win">
+        <canvas id="wfx"></canvas>
+        <div class="side">
+          <div class="logo">nanocode</div>
+          <div data-i="+">New chat</div><div data-i="⌕">Search</div><div class="sec" data-i="">CHATS</div>
+          <div class="on" data-i="·">ISO week parser</div><div data-i="·">Release notes</div><div data-i="·">Flaky CI test</div>
+          <div class="sec" data-i="">TOOLS</div>
+          <div data-i="▤">Notes</div><div data-i="✉">Email</div><div data-i="▦">Notebooks</div><div data-i="◆">Memory</div>
+          <div data-i="↺">Checkpoints</div><div data-i="◐">Theme</div>
+        </div>
+        <div class="chatcol">
+          <div class="ctitle">ISO week parser · 4 msgs · $0.0021</div>
+          <div class="msgs" id="lines">
+            <div class="ln bub me"><div class="who">You <small>10:41</small></div>fix the ISO week parser and run the tests</div>
+            <div class="ln tool"><b>Read</b> src/dates.py <span class="dim">· 84 lines</span></div>
+            <div class="ln tool"><b>Grep</b> "isoweek" <span class="dim">· 3 matches</span></div>
+            <div class="ln tool"><b>Edit</b> src/dates.py <span class="dim" style="color:#7fd88f;opacity:1">+1</span> <span style="color:#e06c75">−1</span><div class="diff"><span class="d">-     week = int(parts[1])</span>
+<span class="a">+     week = int(parts[1].lstrip("W"))</span></div></div>
+            <div class="ln tool"><b>Bash</b> pytest tests/test_dates.py -q <span class="dim">· 14 passed in 0.31s</span></div>
+            <div class="ln bub"><div class="who">η GLM 5.3 <small>10:41</small></div>Fixed: ISO weeks like <b>2026-W07</b> kept the <b>W</b>, so <code>int()</code> failed. All 14 date tests pass now.<div class="foot">4.1k in · 312 out · $0.0021 · 9s</div></div>
+          </div>
+          <div class="composer">
+            <div class="ph"><span id="typed"></span><span class="chip" id="chip"></span><span class="caret"></span></div>
+            <div class="row"><span>📎 / ◐ medium</span><span>GLM 5.3 ‹ <span class="seg"><span class="on">Build</span><span>Plan</span></span><span class="sendb">↑</span></span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="swatches" id="swatches" role="group" aria-label="Try a theme"></div>
+    <p class="note" style="text-align:center">Try a theme: 30+ of them, each with its own animated background (Starfield, Rain, Petals, Synapse…), or build your own from one color.</p>
   </section>
 
   <section class="block reveal">
-    <div class="head"><div><p class="label">See it work</p><h2>Read, edit, run — and it tells you what it did.</h2></div></div>
-    <div class="term" aria-hidden="true">
-      <div class="bar"><i></i><i></i><i></i><b id="tabtitle">nanocode</b></div>
-      <div class="tb">
-        <div class="lines" id="lines">
-          <div class="ln user">fix the ISO week parser and run the tests</div>
-          <div class="ln"><span class="m">→</span> Read <span class="m">src/dates.py</span></div>
-          <div class="ln"><span class="m">✱</span> Grep <span class="m">"isoweek" · 3 matches</span></div>
-          <div class="ln"><span class="m">←</span> Edit <span class="m">src/dates.py</span> <span class="ok">+1</span> <span class="bad">-1</span></div>
-          <div class="ln"><span class="del">  -     week = int(parts[1])                   </span></div>
-          <div class="ln"><span class="add">  +     week = int(parts[1].lstrip("W"))       </span></div>
-          <div class="ln"><span class="m">$</span> Bash <span class="m">pytest tests/test_dates.py -q</span></div>
-          <div class="ln"><span class="f">    14 passed in 0.31s</span></div>
-          <div class="ln gap">   Fixed: ISO weeks like <span class="cy">2026-W07</span> kept the <span class="cy">W</span>, so <span class="cy">int()</span> failed.</div>
-          <div class="ln">   All 14 date tests pass now.</div>
-          <div class="ln gap"><span class="vi">▣</span> <span class="m">Cooked for 9s · GLM 5.3 · 4.1k in · 312 out · $0.0021</span></div>
-        </div>
-        <div class="prompt">
-          <div class="ph"><span id="typed"></span><span class="chip" id="chip"></span><span class="caret"></span></div>
-          <div class="meta"><span class="mode">Auto</span> <span class="f">·</span> GLM 5.3  <span class="m">OpenRouter</span> <span class="f">·</span> <span class="th">medium</span></div>
-        </div>
-        <div class="status"><span id="state"><span class="spin" id="spin">⠋</span> <span class="m">working</span></span><span>12% context  $0.0021  ctrl+p commands</span></div>
-      </div>
+    <div class="head"><div><p class="label">Recorded, not mocked</p><h2>A real session in the web app.</h2></div></div>
+    <div class="term">
+      <div class="bar"><i></i><i></i><i></i><b>nanocode web</b></div>
+      <img class="demo" src="https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" loading="lazy" width="1200" height="720">
+    </div>
+    <p class="note"><code>nanocode web</code>: it adds a function with a test and runs it, then the chat list, a notebook run on Jupyter, and a theme switch. Installable as an app; works on a phone.</p>
+  </section>
+
+  <section class="block reveal" id="features">
+    <div class="head"><p class="label">What it does</p></div>
+    <div class="features">
+      <div class="feature"><span class="ic grad">▣</span><h3>See every step</h3><p>Each tool call is a line in the chat you can open: the command and its output, the file it read, an edit as a red and green diff.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent2)">↺</span><h3>Plan, build, undo</h3><p><code>Shift+Tab</code> plans without touching a file. Checkpoints undo a whole turn, or go back to before any turn.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent)">✎</span><h3>Change anything after</h3><p>Edit or resend your message, edit a reply, regenerate it (the old answers stay, <code>‹ 1/2 ›</code>), or fork the chat from any point.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--think)">⇅</span><h3>Never loses your work</h3><p>Drafts kept per chat, replies that survive a dropped connection or a sleeping laptop, messages that wait while you're offline.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--success)">▤</span><h3>Notes, email, notebooks</h3><p>Notes and checklists beside the chat, your mailbox in a window, Python notebooks on real Jupyter. The model works with all three.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--pink)">◐</span><h3>Make it yours</h3><p>30+ themes or your own, every color, font and bubble, frosted glass, and animated backgrounds: Starfield, Rain, Petals, Synapse and more.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--cyan)">▢</span><h3>An app, on any device</h3><p>Install it as a desktop or phone app. Several chats can answer at once; search them all with <code>Ctrl+K</code>.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent2)">▥</span><h3>Pictures &amp; files</h3><p>Paste or drop screenshots, PDFs, CSVs or code. The model sends files back too: charts, PDFs, zips.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent)">@</span><h3>Your agents &amp; commands</h3><p>A reviewer agent, a <code>/release</code> command, skills from the hub, memory it always follows: all plain Markdown, all in the sidebar.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent)">←</span><h3>Asks before it acts</h3><p>Your rules allow, ask or deny per command or path. Dangerous commands are refused, and nothing is emailed without your OK.</p></div>
+      <div class="feature"><span class="ic" style="color:var(--accent2)">◇</span><h3>MCP, web, Docker</h3><p>Any MCP server, local or remote. Web search through your own browser. Commands in Docker or over SSH.</p></div>
+      <div class="feature"><span class="ic grad">{ }</span><h3>Small &amp; hackable</h3><p>A small Python core, each feature its own module, the whole web app one HTML file with no outside scripts. Read it, change it, own it.</p></div>
     </div>
   </section>
 
   <section class="block reveal">
-    <div class="head"><div><p class="label">Recorded, not mocked</p><h2>Plan it, build it, undo it.</h2></div></div>
+    <div class="head"><div><p class="label">In the terminal</p><h2>Prefer a terminal? Plan it, build it, undo it.</h2></div></div>
     <div class="term">
       <div class="bar"><i></i><i></i><i></i><b>nanocode</b></div>
       <img class="demo" src="https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/assets/demo.gif" alt="nanocode plans a change in plan mode, builds it with a test that passes, then /undo reverts every file of that turn" loading="lazy" width="1200" height="720">
     </div>
-    <p class="note">A real session on the Claude subscription: <code>/plan</code> only reads and proposes, <code>/build</code> edits two files and runs the tests, <code>/undo</code> puts both back. 43 seconds.</p>
+    <p class="note">A real session on the Claude subscription: <code>/plan</code> only reads and proposes, <code>/build</code> edits two files and runs the tests, <code>/undo</code> puts both back. 43 seconds. Everything in the web app works here too, plus tabs:</p>
   </section>
 
   <section class="block reveal">
@@ -271,44 +349,11 @@
     <p class="note">One tab fixes the failing tests while another writes a README; a notification says when each is done.</p>
   </section>
 
-  <section class="block reveal">
-    <div class="head"><div><p class="label">In your browser</p><h2>The same agent, as a web app.</h2></div><a href="https://github.com/car-mrazomor/nanocode-agent/tree/master/docs/web-ui.md">Web app docs →</a></div>
-    <div class="term">
-      <div class="bar"><i></i><i></i><i></i><b>nanocode web</b></div>
-      <img class="demo" src="https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" loading="lazy" width="1200" height="720">
-    </div>
-    <p class="note"><code>nanocode web</code>: it adds a function with a test and runs it, then the chat list, a notebook run on Jupyter, and a theme switch. Installable as an app; works on a phone.</p>
-  </section>
-
-  <section class="block reveal" id="features">
-    <div class="head"><p class="label">What it does</p></div>
-    <div class="features">
-      <div class="feature"><span class="ic grad">{ }</span><h3>Hackable, fully editable</h3><p>A small core in one Python file, and every feature its own module in <code>nanokit/</code>. Read it in an afternoon, change any prompt, tool or key, and it's yours.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--success)">▤</span><h3>Tabs</h3><p><code>Ctrl+T</code> opens another chat that runs alongside the first. The tab bar shows who's working, done or waiting for your OK, and a notification pops up when a tab in the background finishes.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent2)">↺</span><h3>Undo, plan, type checks</h3><p><code>/undo</code> reverts a whole turn, <code>Shift+Tab</code> plans without changing anything, and your language server shows the model what an edit broke.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent)">@</span><h3>Your agents &amp; commands</h3><p>A reviewer agent, a <code>/release</code> command: Markdown files in your project. Shell hooks around every tool, and Python plugins for the rest.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--think)">⌕</span><h3>Every chat, searchable</h3><p><code>/search</code> across all your projects, and the model can look up earlier chats. <code>/fork</code>, <code>/export</code>, <code>/share</code> as a gist, <code>/stats</code>.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--cyan)">▢</span><h3>Docker, SSH, a browser</h3><p><code>/env docker python:3.12</code> runs commands in a container, or over SSH. The model can drive a real browser: open, click, type, screenshot.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent)">⧉</span><h3>Chat &amp; agents</h3><p>Multi-turn chat plus an agent that plans with a checklist, calls tools, and hands side tasks to sub-agents running in parallel.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent)">←</span><h3>Asks before it acts</h3><p>Edits show a diff and wait for your OK. Your own rules allow, ask or deny per command or path, like <code>git status*</code>: allow.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent2)">▣</span><h3>Images &amp; files</h3><p>Drag files and screenshots onto the terminal, or paste with <code>Ctrl+V</code>. Images become <code>[Image #1]</code> chips and long pastes collapse, like Claude Code.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--cyan)">◎</span><h3>Web search</h3><p>Searches and reads pages through your own browser, for any model and any provider. DuckDuckGo, Bing, Google or OpenRouter.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent2)">◇</span><h3>MCP</h3><p>Any MCP server you connect, on every provider. <code>/mcp import</code> brings yours from Claude Code; toggle per tool.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--pink)">▥</span><h3>Compare</h3><p>Send one prompt to several models at once and compare the answers side by side, with time and cost for each.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--think)">✉</span><h3>Email assistant</h3><p>Summaries, style-matched draft replies, tagging and spam triage over IMAP/SMTP. Nothing is sent without your OK.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--pink)">◆</span><h3>Memory &amp; skills</h3><p>Notes it always follows (<code># note</code>) and skills it loads when a task matches. Install community skills from the hub; Claude Code skills work too.</p></div>
-      <div class="feature"><span class="ic grad">◐</span><h3>Your colors and keys</h3><p>Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula and more, or any color of your own. Remap any key; <code>Ctrl+X E</code> writes the prompt in your editor.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--cyan)">%</span><h3>Reverse engineering</h3><p>Optional REA tools for binaries, APKs, Electron apps, web bundles and firmware — installed for you.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--accent2)">⇅</span><h3>A mouse that works</h3><p>Smooth scrolling, drag to select and copy, and your message pinned on top while you read the answer.</p></div>
-      <div class="feature"><span class="ic" style="color:var(--think)">∴</span><h3>Thinking, costs, updates</h3><p><code>/think</code> off to high on every provider. Time, tokens and cost after every reply, <code>/compact</code> when context fills, <code>/update</code> for new versions.</p></div>
-    </div>
-  </section>
-
   <section class="block reveal" id="everywhere">
-    <div class="head"><div><p class="label">Everywhere</p><h2>Wherever you are, it's there.</h2></div><a href="https://github.com/car-mrazomor/nanocode-agent/tree/master/docs">How to set each up →</a></div>
+    <div class="head"><div><p class="label">Everywhere</p><h2>Start in the browser. It's everywhere else too.</h2></div><a href="https://github.com/car-mrazomor/nanocode-agent/tree/master/docs">How to set each up →</a></div>
     <div class="features">
-      <div class="feature"><span class="tag">nanocode</span><h3>Terminal</h3><p>Tabs, plan mode, undo, diffs, a mouse that works. The home base.</p></div>
-      <div class="feature"><span class="tag">nanocode web</span><h3>Browser</h3><p>A chat page served from your machine, installable as an app on your desktop or phone.</p></div>
+      <div class="feature"><span class="tag">nanocode web</span><h3>Browser</h3><p>The home base: a chat app served from your machine, installable on your desktop or phone.</p></div>
+      <div class="feature"><span class="tag">nanocode</span><h3>Terminal</h3><p>The same agent with tabs, a command palette and a mouse that works. Same chats, same memory.</p></div>
       <div class="feature"><span class="tag">nanocode acp</span><h3>Your editor</h3><p>Zed and other editors that speak the Agent Client Protocol: chat, edits and permission questions right there.</p></div>
       <div class="feature"><span class="tag">nanocode github install</span><h3>GitHub</h3><p>Comment <code>/nanocode fix this</code> on an issue or pull request; it answers, or opens a pull request.</p></div>
       <div class="feature"><span class="tag">nanocode gateway</span><h3>Chat apps</h3><p>Telegram, Discord, Slack, WhatsApp and Matrix, voice messages included. Only people you approve.</p></div>
@@ -343,7 +388,7 @@
   </section>
 
   <section class="closing reveal">
-    <h2>Small enough to <em>read.</em><br><span class="grad">Good enough to ship with.</span></h2>
+    <h2>Open a tab. <em>Ship the fix.</em><br><span class="grad">Small enough to read, good enough to ship with.</span></h2>
     <div class="actions">
       <a class="action primary" href="#quickstart">Install nanocode</a>
       <a class="action" href="https://github.com/car-mrazomor/nanocode-agent"><svg width="15" height="15" fill="currentColor"><use href="#github"/></svg>Star on GitHub</a>
@@ -394,24 +439,70 @@
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: 0.1 });
   document.querySelectorAll(".reveal").forEach(el => io.observe(el));
 
-  // the session plays out, then the next prompt is typed
-  const lines = [...document.querySelectorAll("#lines .ln")], typed = document.getElementById("typed");
-  const spin = document.getElementById("spin"), state = document.getElementById("state");
-  const frames = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"; let f = 0;
-  const spinner = setInterval(() => { spin.textContent = frames[f++ % frames.length]; }, 90);
-  // the tab title follows the chat, like in nanocode: the title cut to 30 characters, ✻ while it works
-  const tabTitle = document.getElementById("tabtitle"), chat = "fix the ISO week parser and...";
-  const finish = () => { clearInterval(spinner); state.innerHTML = '<span class="m">~/projects/app</span>  <span class="f">main</span>'; tabTitle.textContent = chat; };
-  const next = "it still fails on CI, see ", chip = document.getElementById("chip");
+  // the chat plays out, then the next message is typed
+  const lines = [...document.querySelectorAll("#lines .ln")], typed = document.getElementById("typed"), chip = document.getElementById("chip");
+  const next = "it still fails on CI, see ";
   const type = i => { if (i <= next.length) { typed.textContent = next.slice(0, i); setTimeout(() => type(i + 1), 55 + Math.random() * 60); }
-    else setTimeout(() => { chip.textContent = "[Image #1] "; }, 500); };
+    else setTimeout(() => { chip.textContent = "[screenshot.png] "; }, 500); };
   const play = () => {
-    if (still) { lines.forEach(l => l.classList.add("on")); finish(); typed.textContent = next; chip.textContent = "[Image #1] "; return; }
-    tabTitle.textContent = "✻ " + chat;
-    lines.forEach((l, i) => setTimeout(() => { l.classList.add("on"); if (i === lines.length - 1) { finish(); type(0); } }, 400 + i * 380));
+    if (still) { lines.forEach(l => l.classList.add("on")); typed.textContent = next; chip.textContent = "[screenshot.png] "; return; }
+    lines.forEach((l, i) => setTimeout(() => { l.classList.add("on"); if (i === lines.length - 1) type(0); }, 400 + i * 650));
   };
+  const app = document.getElementById("app");
   const start = new IntersectionObserver(e => { if (e[0].isIntersecting) { play(); start.disconnect(); } }, { threshold: 0.3 });
-  start.observe(document.querySelector(".term"));
+  start.observe(app);
+
+  // the themes, as the web app has them, each with its background
+  const THEMES = [
+    ["starfield", "#0b1a2c", "#64d2ff", "#091422", "#1e5074", "#4facfe", "stars", "#64d2ff"],
+    ["midnight", "#0d1117", "#c9d1d9", "#161b22", "#30363d", "#f85149", "rain", "#ffffff"],
+    ["claude", "#1f1e1b", "#f5f1e8", "#2b2926", "#514b43", "#d97757", "none", ""],
+    ["catppuccin", "#1e1e2e", "#cdd6f4", "#181825", "#45475a", "#89b4fa", "sparkles", "#cba6f7"],
+    ["forest", "#1b2a1b", "#a8d5a2", "#142414", "#3d6b3d", "#7cb871", "petals", "#a8d5a2"],
+    ["porcelain", "#edf0f2", "#252a30", "#ffffff", "#c7cdd2", "#3478c9", "none", ""],
+  ];
+  let fx = "stars", fxColor = "#64d2ff";
+  const sw = document.getElementById("swatches");
+  THEMES.forEach(([name, bg, fg, panel, border, accent, pattern, color], i) => {
+    const b = document.createElement("button");
+    b.className = "sw" + (i ? "" : " on"); b.type = "button";
+    b.innerHTML = "<i><b style='background:" + bg + "'></b><b style='background:" + fg + "'></b><b style='background:" + accent + "'></b></i>" + name;
+    b.onclick = () => {
+      sw.querySelectorAll(".sw").forEach(x => x.classList.remove("on")); b.classList.add("on");
+      Object.entries({ bg, fg, panel, border, accent }).forEach(([k, v]) => app.style.setProperty("--w-" + k, v));
+      fx = pattern; fxColor = color; seed();
+    };
+    sw.appendChild(b);
+  });
+
+  // the background behind the chat: falling stars, rain, sparkles or petals, only while it's on screen
+  const cv = document.getElementById("wfx"), cx = cv.getContext("2d");
+  let W = 0, H = 0, parts = [], onScreen = false;
+  const fit = () => { const r = cv.getBoundingClientRect(), d = Math.min(devicePixelRatio || 1, 2); W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0); };
+  const seed = () => { cx.clearRect(0, 0, W, H); parts = Array.from({ length: fx === "stars" ? 140 : fx === "rain" ? 70 : 30 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: .15 + Math.random() * .9, p: Math.random() * 6.3, l: 20 + Math.random() * 40 })); };
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(",");
+  const frame = () => {
+    if (onScreen && !document.hidden && fx !== "none") {
+      const c = rgb(fxColor);
+      if (fx === "stars") { cx.globalCompositeOperation = "destination-out"; cx.fillStyle = "rgba(0,0,0,.5)"; cx.fillRect(0, 0, W, H); cx.globalCompositeOperation = "source-over"; }
+      else cx.clearRect(0, 0, W, H);
+      for (const q of parts) {
+        if (fx === "stars") { q.y += .12 + q.z * .8; if (q.y > H + 4) { q.y = -4; q.x = Math.random() * W; }
+          cx.fillStyle = "rgba(" + c + "," + (.25 + q.z * .6) + ")"; cx.beginPath(); cx.arc(q.x, q.y, .35 + q.z * 1.3, 0, 7); cx.fill(); }
+        else if (fx === "rain") { q.y += 4 + q.z * 7; if (q.y > H + q.l) { q.y = -q.l; q.x = Math.random() * W; }
+          const g = cx.createLinearGradient(q.x, q.y - q.l, q.x, q.y); g.addColorStop(0, "rgba(" + c + ",0)"); g.addColorStop(1, "rgba(" + c + ",.35)");
+          cx.strokeStyle = g; cx.lineWidth = 1.2; cx.beginPath(); cx.moveTo(q.x, q.y - q.l); cx.lineTo(q.x, q.y); cx.stroke(); }
+        else if (fx === "sparkles") { q.p += .03; const a = Math.max(0, Math.sin(q.p)) * .35, r = 2 + q.z * 4;
+          cx.fillStyle = "rgba(" + c + "," + a + ")"; cx.beginPath(); cx.moveTo(q.x, q.y - r); cx.quadraticCurveTo(q.x, q.y, q.x + r, q.y); cx.quadraticCurveTo(q.x, q.y, q.x, q.y + r); cx.quadraticCurveTo(q.x, q.y, q.x - r, q.y); cx.quadraticCurveTo(q.x, q.y, q.x, q.y - r); cx.fill(); }
+        else { q.y += .3 + q.z * .6; q.p += .02; q.x += Math.sin(q.p) * .5; if (q.y > H + 10) { q.y = -10; q.x = Math.random() * W; }
+          cx.fillStyle = "rgba(" + c + ",.22)"; cx.beginPath(); cx.ellipse(q.x, q.y, 3 + q.z * 3, 1.6 + q.z, q.p, 0, 7); cx.fill(); }
+      }
+    }
+    if (!still) setTimeout(() => requestAnimationFrame(frame), 33);
+  };
+  fit(); seed(); frame();
+  new IntersectionObserver(e => { onScreen = e[0].isIntersecting; }).observe(app);
+  addEventListener("resize", () => { fit(); seed(); });
 
   // the latest version, so the footer never goes stale
   fetch("https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/VERSION").then(r => r.ok ? r.text() : "")
