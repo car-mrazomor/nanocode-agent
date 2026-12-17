@@ -226,3 +226,45 @@ def test_width_aware_clipping():
     assert nc.clip_cells("日本語テキスト", 7) == "日本語…"
     assert nc.fit_left("~/projects/日本語", 7) == "…日本語"
     assert nc.clip_cells("short", 10) == "short"
+
+
+def test_a_reply_stopped_while_it_streams_is_kept_and_marked(sandbox, monkeypatch):
+    nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "z-ai/glm-5.3", "k"
+    nc.st.headless = nc.st.serving = True
+    started = asyncio.Event()
+
+    async def model_call(system_prompt, messages, use_tools=True):
+        nc.stream_text("Half a ")
+        nc.stream_text("reply")
+        started.set()
+        await asyncio.sleep(30)
+
+    monkeypatch.setattr(nc, "model_call", model_call)
+
+    async def go():
+        task = asyncio.ensure_future(nc.api_query("write something"))
+        await started.wait()
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+    run(go())
+    last = nc.st.messages[-1]
+    assert last["role"] == "assistant" and last["content"] == "Half a reply" and last["stopped"] is True
+    assert "stopped" not in nc.with_images(nc.st.messages)[-1]            # nanocode's own mark, never sent to a model
+    turns = nc.messages_to_turns(nc.st.messages)
+    assert turns[-1] == {"role": "assistant", "text": "Half a reply", "time": last["time"], "stopped": True}
+
+
+def test_help_in_the_web_app_shows_its_own_keys(sandbox, monkeypatch, capsys):
+    shown = []
+    monkeypatch.setattr(nc, "out", lambda text="", *a, **k: shown.append(text))
+    monkeypatch.setattr(nc, "SURFACE", "api")
+    nc.show_help()
+    web = plain("\n".join(shown))
+    assert "Ctrl+K" in web and "Shift+Tab" in web and "/terminal-setup" not in web and "Ctrl+X W" not in web
+    shown.clear()
+    monkeypatch.setattr(nc, "SURFACE", "terminal")
+    nc.show_help()
+    assert "/terminal-setup" in plain("\n".join(shown))

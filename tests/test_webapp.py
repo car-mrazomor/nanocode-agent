@@ -655,3 +655,42 @@ def test_the_model_s_draft_opens_for_review(browser, app, mailbox):
     assert len(mailbox) == 1 and mailbox[0]["To"] == "bo@x.com" and mailbox[0]["Subject"] == "Plans"
     assert not FakeIMAP.boxes["Drafts"] and len(FakeIMAP.boxes["Trash"]) == 1    # the draft is gone
     assert not page.errors, page.errors
+
+
+def test_every_background_pattern_paints_on_every_kind_of_theme(browser, app):
+    """A theme with no effect color of its own (ocean's starfield, light's dots…) paints in its text color; the
+    canvas effects follow the window when it grows."""
+    page = open_page(browser, app)
+    painted = """(() => { const c = document.querySelector('canvas[id$="-canvas"]');
+      if (!c) return getComputedStyle(document.body).backgroundImage !== 'none';
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n > 0; })()"""
+    for theme in ["ocean", "eclipse", "light", "retrowave", "forest", "midnight"]:
+        page.evaluate(f"applyTheme({theme!r}, true)")
+        page.wait_for_timeout(700)
+        assert page.evaluate(painted), theme
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg-effect-color').trim()") == "#ffffff"
+    page.evaluate("applyTheme('ocean', true)")
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--bg-effect-color').trim()") == ""
+    page.set_viewport_size({"width": 1700, "height": 1000})
+    page.wait_for_timeout(1200)
+    low_right = """(() => { const c = document.getElementById('starfield-depth-canvas'), r = devicePixelRatio;
+      const d = c.getContext('2d').getImageData(1300 * r, 0, 400 * r, c.height).data; let n = 0;
+      for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n; })()"""
+    assert page.evaluate(low_right) > 0                     # stars where the window grew to
+    assert page.errors == []
+    page.context.close()
+
+
+def test_markdown_lists_nest_and_number_like_the_source(browser, app):
+    page = open_page(browser, app)
+    md = lambda s: page.evaluate("s => markdown(s)", s)
+    assert md("- a\n- b\n  - c\n- d") == "<ul><li>a</li><li>b<ul><li>c</li></ul></li><li>d</li></ul>"
+    assert md("3. x\n4. y").startswith('<ol start="3">')
+    assert md("1. a\n\n2. b") == "<ol><li>a</li><li>b</li></ol>"
+    assert 'type="checkbox" disabled checked' in md("- [x] done")
+    assert md("##### five") == "<h5>five</h5>"
+    assert "<del>gone</del>" in md("~~gone~~") and "<b><i>x</i></b>" in md("***x***")
+    assert "__init__.py" in md("see __init__.py")
+    assert "<code>npm i</code>" in md("1. Install:\n   ```bash\n   npm i\n   ```")
+    page.context.close()

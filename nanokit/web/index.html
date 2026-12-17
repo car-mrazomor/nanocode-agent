@@ -43,7 +43,7 @@
   --panel2: color-mix(in srgb, var(--panel) 82%, var(--fg) 18%);
   --font-family: "Fira Code", "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
   --ui-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --bg-effect-color: ""; --bg-effect-intensity: 1; --bg-effect-size: 1; --bg-effect-speed: 1;
+  --bg-effect-intensity: 1; --bg-effect-size: 1; --bg-effect-speed: 1;
   --chat-max: 50rem;
   /* The bubbles (Theme → Customize → Bubbles; the same in every theme) */
   --b-user-radius: 18px; --b-user-pad: 10px; --b-user-padx: 12px; --b-ai-radius: 18px; --b-ai-pad: 10px; --b-ai-padx: 12px;
@@ -662,6 +662,7 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
 @keyframes rail-notes-pulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 20%, transparent); } }
 @media (max-width: 768px) {
   #notesPane { position: fixed; inset: 0; width: 100%; z-index: 40; border: 0; animation: sheet-up .25s cubic-bezier(.2, .8, .2, 1) both; }
+  #notesPane .np-head { margin-left: 46px; }               /* clear of the menu button, which stays over it */
   @keyframes sheet-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
   .np-cards { columns: 1; }
   .note-card .nt-title { font-size: 15px; } .note-card .nt-body { font-size: 14px; }
@@ -859,6 +860,8 @@ body.note-dragging, body.note-dragging * { cursor: grabbing !important; user-sel
 .msg .body ul, .msg .body ol { margin: .3em 0 .3em 1.2em; padding: 0; }
 .msg .body li { margin: .15em 0; }
 .msg .body li::marker { color: var(--md-list-marker, var(--hl-function)); }
+.msg .body li.task { list-style: none; margin-left: -1.1em; }
+.msg .body li.task input { margin: 0 .35em 0 0; vertical-align: -1px; accent-color: var(--red); }
 .msg .body a { color: var(--md-link, var(--hl-function)); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--md-link-underline, var(--hl-function)) 30%, transparent); transition: border-color .15s; }
 .msg .body a:hover { border-bottom-color: var(--md-link, var(--hl-function)); }
 .msg .body table { border-collapse: collapse; margin: .5em 0; font-size: .9em; display: block; width: max-content; min-width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -1535,7 +1538,9 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
 .io-row { display: flex; gap: 6px; margin-top: 8px; }
 .io-row .btn { flex: 1; }
 .import-area { width: 100%; margin-top: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--fg); font-family: var(--font-family); font-size: 12px; padding: 8px 10px; resize: vertical; min-height: 64px; }
-.win-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0 0; flex: none; }
+.win-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0 0; flex: none; }
+.win-panel { display: flex; flex-direction: column; gap: 8px; }
+.win-panel[hidden] { display: none; }
 .card h2 .note { margin-left: auto; font-size: 11px; font-weight: 400; color: color-mix(in srgb, var(--fg) 45%, transparent); }
 .b-top { display: flex; align-items: flex-end; gap: 8px; }
 .b-top select { flex: 1; }
@@ -1897,10 +1902,14 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     root.document.documentElement.classList.remove('density-compact', 'density-spacious');
     if (d !== 'comfortable') root.document.documentElement.classList.add('density-' + d);
   }
+  // A color the browser can paint with, or '' (a stray value, e.g. an old saved `""`, would paint in black or not at all).
+  const validColor = (v) => { const c = typeof v === 'string' ? v.trim() : ''; if (!c) return '';
+    try { return (root.CSS && CSS.supports) ? (CSS.supports('color', c) ? c : '') : (/^#[0-9a-fA-F]{3,8}$/.test(c) ? c : ''); } catch (e) { return ''; } };
   const clamp = (v, lo, hi, d) => (v === undefined || v === null || isNaN(v)) ? d : Math.max(lo, Math.min(hi, Number(v)));
   function applyEffect(o) {
     const s = root.document.documentElement.style;
-    s.setProperty('--bg-effect-color', o.effectColor || '');
+    const ec = validColor(o.effectColor);   // unset: the effects fall back to the theme's text color
+    if (ec) s.setProperty('--bg-effect-color', ec); else s.removeProperty('--bg-effect-color');
     s.setProperty('--bg-effect-intensity', String(clamp(o.effectIntensity, 0, 1, 1)));
     s.setProperty('--bg-effect-size', String(clamp(o.effectSize, 0.2, 3, 1)));
     s.setProperty('--bg-effect-speed', String(clamp(o.effectSpeed, 0.05, 2.5, 1)));
@@ -1908,9 +1917,11 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   }
   const readVar = (name, d) => { const v = parseFloat(getComputedStyle(root.document.documentElement).getPropertyValue(name)); return isNaN(v) ? d : v; };
   const effectSize = () => readVar('--bg-effect-size', 1), effectSpeed = () => readVar('--bg-effect-speed', 1);
-  const effectColor = () => { const s = getComputedStyle(root.document.documentElement); return s.getPropertyValue('--bg-effect-color').trim() || s.getPropertyValue('--fg').trim() || '#9cdef2'; };
-  const bgHex = () => getComputedStyle(root.document.documentElement).getPropertyValue('--bg').trim() || '#000000';
-  const rgba = (hex, a) => { const { r, g, b } = hexToRgb(hex) || { r: 0, g: 0, b: 0 }; return `rgba(${r},${g},${b},${a})`; };
+  const effectColor = () => { const s = getComputedStyle(root.document.documentElement); return validColor(s.getPropertyValue('--bg-effect-color')) || validColor(s.getPropertyValue('--fg')) || '#9cdef2'; };
+  let probeCtx = null;               // turns any CSS color (a name, rgb(), hsl()) into hex, as the canvas reads it
+  const toHex = (c) => { if (hexToRgb(c)) return c; try { probeCtx = probeCtx || document.createElement('canvas').getContext('2d');
+    probeCtx.fillStyle = '#000'; probeCtx.fillStyle = c; return probeCtx.fillStyle; } catch (e) { return '#000000'; } };
+  const rgba = (color, a) => { const { r, g, b } = hexToRgb(toHex(color)) || { r: 0, g: 0, b: 0 }; return `rgba(${r},${g},${b},${a})`; };
 
   // ── Background effects ── One clock for all of them: 30 draws a second, `k` = how many 60 Hz frames passed.
   const BG_FPS = 30, FRAME_MS = 1000 / BG_FPS, DESIGN_FRAME_MS = 1000 / 60, MAX_K = 4, SETTLE_FRAMES = 90;
@@ -1966,22 +1977,22 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
   const EFFECTS = {
     // Light pulses racing along a grid (the grid itself is CSS).
     synapse() {
-      const canvas = layer('synapse-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('synapse-canvas'), view = sized(canvas), { ctx, stop } = view;
       const GRID = 24, MAX_PULSES = 20, TRAIL = 12, pulses = [];
       const spawn = () => {
         const speed = 2 + Math.random() * 20;
-        if (Math.random() > 0.5) pulses.push({ x: -TRAIL, y: Math.floor(Math.random() * (Math.ceil(H / GRID) + 1)) * GRID, dx: speed, dy: 0 });
-        else pulses.push({ x: Math.floor(Math.random() * (Math.ceil(W / GRID) + 1)) * GRID, y: -TRAIL, dx: 0, dy: speed });
+        if (Math.random() > 0.5) pulses.push({ x: -TRAIL, y: Math.floor(Math.random() * (Math.ceil(view.H / GRID) + 1)) * GRID, dx: speed, dy: 0 });
+        else pulses.push({ x: Math.floor(Math.random() * (Math.ceil(view.W / GRID) + 1)) * GRID, y: -TRAIL, dx: 0, dy: speed });
       };
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-synapse', stop)) return;
-        if (paint) ctx.clearRect(0, 0, W, H);
+        if (paint) ctx.clearRect(0, 0, view.W, view.H);
         const c = effectColor();
         for (let n = bgCount(0.12, k); n > 0 && pulses.length < MAX_PULSES; n--) spawn();
         for (let i = pulses.length - 1; i >= 0; i--) {
           const p = pulses[i], m = effectSpeed() * k;
           p.x += p.dx * m; p.y += p.dy * m;
-          if (p.x > W + TRAIL || p.y > H + TRAIL) { pulses.splice(i, 1); continue; }
+          if (p.x > view.W + TRAIL || p.y > view.H + TRAIL) { pulses.splice(i, 1); continue; }
           if (!paint) continue;
           const tx = p.x - (p.dx > 0 ? TRAIL : 0), ty = p.y - (p.dy > 0 ? TRAIL : 0);
           const grad = ctx.createLinearGradient(tx, ty, p.x, p.y);
@@ -1996,19 +2007,19 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Thin streaks falling.
     rain() {
-      const canvas = layer('rain-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('rain-canvas'), view = sized(canvas), { ctx, stop } = view;
       const drops = [], MAX = 130;
-      const spawn = () => { const len = 20 + Math.random() * 40; drops.push({ x: Math.random() * W, y: -len, len, speed: 4 + Math.random() * 8, alpha: 0.32 + Math.random() * 0.28 }); };
+      const spawn = () => { const len = 20 + Math.random() * 40; drops.push({ x: Math.random() * view.W, y: -len, len, speed: 4 + Math.random() * 8, alpha: 0.32 + Math.random() * 0.28 }); };
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-rain', stop)) return;
-        if (paint) ctx.clearRect(0, 0, W, H);
+        if (paint) ctx.clearRect(0, 0, view.W, view.H);
         const c = effectColor(), inten = readVar('--bg-effect-intensity', 1);
         const speedMult = (0.35 + inten * 0.65) * effectSpeed() * k, sizeMult = effectSize();
         for (let n = bgCount(0.6 * inten, k); n > 0 && drops.length < MAX * inten; n--) spawn();
         for (let i = drops.length - 1; i >= 0; i--) {
           const d = drops[i];
           d.y += d.speed * speedMult;
-          if (d.y > H + d.len * sizeMult) { drops.splice(i, 1); continue; }
+          if (d.y > view.H + d.len * sizeMult) { drops.splice(i, 1); continue; }
           if (!paint) continue;
           const len = d.len * sizeMult, grad = ctx.createLinearGradient(d.x, d.y - len, d.x, d.y);
           grad.addColorStop(0, 'transparent'); grad.addColorStop(1, c);
@@ -2020,17 +2031,17 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Drifting stars that link up when they pass near each other.
     constellations() {
-      const canvas = layer('constellations-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('constellations-canvas'), view = sized(canvas), { ctx, stop } = view;
       const COUNT = 50, LINK = 120; let stars = [];
-      const make = () => { stars = []; for (let i = 0; i < COUNT; i++) stars.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.15, r: 0.8 + Math.random() * 0.8, phase: Math.random() * Math.PI * 2 }); };
+      const make = () => { stars = []; for (let i = 0; i < COUNT; i++) stars.push({ x: Math.random() * view.W, y: Math.random() * view.H, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.15, r: 0.8 + Math.random() * 0.8, phase: Math.random() * Math.PI * 2 }); };
       make();
       let t = 0;
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-constellations', stop)) return;
         const m = effectSpeed() * k; t += 0.01 * m;
-        for (const s of stars) { s.x += s.vx * m; s.y += s.vy * m; if (s.x < 0) s.x = W; if (s.x > W) s.x = 0; if (s.y < 0) s.y = H; if (s.y > H) s.y = 0; }
+        for (const s of stars) { s.x += s.vx * m; s.y += s.vy * m; if (s.x < 0) s.x = view.W; if (s.x > view.W) s.x = 0; if (s.y < 0) s.y = view.H; if (s.y > view.H) s.y = 0; }
         if (!paint) return;
-        ctx.clearRect(0, 0, W, H);
+        ctx.clearRect(0, 0, view.W, view.H);
         const c = effectColor();
         ctx.strokeStyle = c; ctx.lineWidth = 0.5;
         for (let i = 0; i < stars.length; i++) for (let j = i + 1; j < stars.length; j++) {
@@ -2044,21 +2055,21 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Particle streams following a noise field, each leaving a short wake.
     'perlin-flow'() {
-      const canvas = layer('perlin-flow-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('perlin-flow-canvas'), view = sized(canvas), { ctx, stop } = view;
       const particles = []; let t = 0, trails = [], prev = performance.now(); const WAKE = 400;
       const draw = (now) => {
         if (gone(canvas, 'bg-pattern-perlin-flow', stop)) return;
         requestAnimationFrame(draw);
         const step = Math.min(3, Math.max(0, now - prev) / (1000 / 60)) * effectSpeed(); prev = now;
-        ctx.clearRect(0, 0, W, H);
+        ctx.clearRect(0, 0, view.W, view.H);
         trails = trails.filter((m) => now - m.time < WAKE);
         const c = effectColor();
-        if (!particles.length) for (let i = 0; i < 350; i++) particles.push({ x: Math.random() * W, y: Math.random() * H, life: Math.random() });
+        if (!particles.length) for (let i = 0; i < 350; i++) particles.push({ x: Math.random() * view.W, y: Math.random() * view.H, life: Math.random() });
         for (const p of particles) {
           const angle = smoothNoise(p.x * 0.004 + t * 0.0008, p.y * 0.004 + 100) * Math.PI * 6;
           const speed = 1 + smoothNoise(p.x * 0.003, p.y * 0.003 + 50) * 1.5;
           p.x += Math.cos(angle) * speed * step; p.y += Math.sin(angle) * speed * step; p.life -= 0.001 * step;
-          if (p.life <= 0 || p.x < 0 || p.x > W || p.y < 0 || p.y > H) { p.x = Math.random() * W; p.y = Math.random() * H; p.life = 1; }
+          if (p.life <= 0 || p.x < 0 || p.x > view.W || p.y < 0 || p.y > view.H) { p.x = Math.random() * view.W; p.y = Math.random() * view.H; p.life = 1; }
           trails.push({ x: p.x, y: p.y, alpha: p.life * 0.15 * Math.min(step, 1), time: now });
         }
         ctx.fillStyle = c;
@@ -2067,21 +2078,36 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
       };
       draw(performance.now());
     },
-    // Stars falling at different depths, the near ones faster and larger, with a fading trail.
+    // Stars falling at different depths, the near ones faster and larger, with a fading trail. The canvas stays
+    // transparent (the trail fades out instead of being painted over in the background color), so the theme's own
+    // background shows through, light themes and frosted glass included.
     'starfield-depth'() {
-      const canvas = layer('starfield-depth-canvas'), { ctx, W, H, stop } = sized(canvas);
-      let stars = [];
-      const resize = () => { if (!stars.length) stars = Array.from({ length: 180 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: 0.15 + Math.random() * 0.9 })); };
-      resize();
+      const canvas = layer('starfield-depth-canvas'), view = sized(canvas), { ctx, stop } = view;
+      const DENSITY = 180 / (1280 * 800), stars = [];
+      const star = (y) => ({ x: Math.random() * view.W, y: y === undefined ? Math.random() * view.H : y, z: 0.15 + Math.random() * 0.9 });
+      const fill = () => {                       // as many stars as the window's area calls for, all inside it
+        const want = Math.max(60, Math.min(600, Math.round(view.W * view.H * DENSITY)));
+        while (stars.length < want) stars.push(star());
+        if (stars.length > want) stars.length = want;
+        for (const s of stars) if (s.x > view.W) s.x = Math.random() * view.W;
+      };
+      fill();
+      const onResize = () => fill();
+      window.addEventListener('resize', onResize);
+      const end = () => { stop(); window.removeEventListener('resize', onResize); };
       runBgEffect(canvas, (k, paint) => {
-        if (gone(canvas, 'bg-pattern-starfield-depth', stop)) return;
-        if (paint) { ctx.fillStyle = rgba(bgHex(), bgFade(0.72, k)); ctx.fillRect(0, 0, W, H); }
-        const c = effectColor(), size = effectSize();
+        if (gone(canvas, 'bg-pattern-starfield-depth', end)) return;
+        if (paint) {
+          ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = `rgba(0,0,0,${bgFade(0.5, k)})`;
+          ctx.fillRect(0, 0, view.W, view.H); ctx.globalCompositeOperation = 'source-over';
+        }
+        const c = effectColor(), size = effectSize(), speed = effectSpeed() * k;
+        ctx.fillStyle = c;
         for (const s of stars) {
-          s.y += (0.12 + s.z * 0.8) * size * effectSpeed() * k;
-          if (s.y > H + 4) { s.y = -4; s.x = Math.random() * W; }
+          s.y += (0.12 + s.z * 0.8) * size * speed;
+          if (s.y > view.H + 4) Object.assign(s, star(-4));
           if (!paint) continue;
-          ctx.fillStyle = c; ctx.globalAlpha = (0.1 + s.z * 0.4) * readVar('--bg-effect-intensity', 1);
+          ctx.globalAlpha = 0.25 + s.z * 0.6;
           ctx.beginPath(); ctx.arc(s.x, s.y, (0.35 + s.z * 1.3) * size, 0, Math.PI * 2); ctx.fill();
         }
         ctx.globalAlpha = 1;
@@ -2148,18 +2174,18 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Petals drifting down.
     petals() {
-      const canvas = layer('petals-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('petals-canvas'), view = sized(canvas), { ctx, stop } = view;
       const petals = [];
-      const make = () => ({ x: Math.random() * W, y: -10 - Math.random() * 40, size: 3 + Math.random() * 5, rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.03, vy: 0.3 + Math.random() * 0.6, drift: Math.random() * Math.PI * 2, driftSpeed: 0.008 + Math.random() * 0.012, wobble: 0.3 + Math.random() * 0.8 });
-      for (let i = 0; i < 30; i++) { const p = make(); p.y = Math.random() * H; petals.push(p); }
+      const make = () => ({ x: Math.random() * view.W, y: -10 - Math.random() * 40, size: 3 + Math.random() * 5, rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 0.03, vy: 0.3 + Math.random() * 0.6, drift: Math.random() * Math.PI * 2, driftSpeed: 0.008 + Math.random() * 0.012, wobble: 0.3 + Math.random() * 0.8 });
+      for (let i = 0; i < 30; i++) { const p = make(); p.y = Math.random() * view.H; petals.push(p); }
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-petals', stop)) return;
-        if (paint) ctx.clearRect(0, 0, W, H);
+        if (paint) ctx.clearRect(0, 0, view.W, view.H);
         const c = effectColor(), sz = effectSize();
         for (const p of petals) {
           const m = effectSpeed() * k;
           p.y += p.vy * m; p.rot += p.vr * m; p.drift += p.driftSpeed * m; p.x += Math.sin(p.drift) * p.wobble * m;
-          if (p.y > H + 15) Object.assign(p, make());
+          if (p.y > view.H + 15) Object.assign(p, make());
           if (!paint) continue;
           ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillStyle = c;
           ctx.globalAlpha = 0.2; ctx.beginPath(); ctx.ellipse(-p.size * 0.2 * sz, 0, p.size * 0.6 * sz, p.size * 0.3 * sz, 0.3, 0, Math.PI * 2); ctx.fill();
@@ -2171,8 +2197,8 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Four-point stars twinkling.
     sparkles() {
-      const canvas = layer('sparkles-canvas'), { ctx, W, H, stop } = sized(canvas);
-      const make = () => ({ x: Math.random() * W, y: Math.random() * H, size: 2 + Math.random() * 5, phase: Math.random() * Math.PI * 2, speed: 0.015 + Math.random() * 0.03, life: 0.5 + Math.random() * 0.5 });
+      const canvas = layer('sparkles-canvas'), view = sized(canvas), { ctx, stop } = view;
+      const make = () => ({ x: Math.random() * view.W, y: Math.random() * view.H, size: 2 + Math.random() * 5, phase: Math.random() * Math.PI * 2, speed: 0.015 + Math.random() * 0.03, life: 0.5 + Math.random() * 0.5 });
       const stars = Array.from({ length: 35 }, make);
       const star = (x, y, r, c, alpha) => {
         ctx.save(); ctx.translate(x, y); ctx.fillStyle = c; ctx.globalAlpha = alpha; ctx.beginPath();
@@ -2181,7 +2207,7 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
       };
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-sparkles', stop)) return;
-        if (paint) ctx.clearRect(0, 0, W, H);
+        if (paint) ctx.clearRect(0, 0, view.W, view.H);
         const c = effectColor(), sz = effectSize();
         for (const s of stars) {
           s.phase += s.speed * effectSpeed() * k;
@@ -2194,13 +2220,13 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
     },
     // Warm sparks rising, with the occasional burst.
     embers() {
-      const canvas = layer('embers-canvas'), { ctx, W, H, stop } = sized(canvas);
+      const canvas = layer('embers-canvas'), view = sized(canvas), { ctx, stop } = view;
       const embers = [];
-      const make = () => ({ x: Math.random() * W, y: H + Math.random() * 40, vx: (Math.random() - 0.5) * 0.3, vy: -0.3 - Math.random() * 0.8, r: 0.3 + Math.random() * 0.6, life: 0, maxLife: 220 + Math.random() * 220, wobble: Math.random() * Math.PI * 2, spark: false });
-      for (let i = 0; i < 60; i++) { const e = make(); e.y = Math.random() * H; e.life = Math.random() * e.maxLife; embers.push(e); }
+      const make = () => ({ x: Math.random() * view.W, y: view.H + Math.random() * 40, vx: (Math.random() - 0.5) * 0.3, vy: -0.3 - Math.random() * 0.8, r: 0.3 + Math.random() * 0.6, life: 0, maxLife: 220 + Math.random() * 220, wobble: Math.random() * Math.PI * 2, spark: false });
+      for (let i = 0; i < 60; i++) { const e = make(); e.y = Math.random() * view.H; e.life = Math.random() * e.maxLife; embers.push(e); }
       runBgEffect(canvas, (k, paint) => {
         if (gone(canvas, 'bg-pattern-embers', stop)) return;
-        if (paint) { ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = `rgba(0,0,0,${bgFade(0.18, k)})`; ctx.fillRect(0, 0, W, H); }
+        if (paint) { ctx.globalCompositeOperation = 'destination-out'; ctx.fillStyle = `rgba(0,0,0,${bgFade(0.18, k)})`; ctx.fillRect(0, 0, view.W, view.H); }
         ctx.globalCompositeOperation = 'lighter';
         const color = effectColor(), sz = effectSize();
         for (let i = embers.length - 1; i >= 0; i--) {
@@ -2218,8 +2244,8 @@ body.frosted .theme-win .card { background-color: color-mix(in srgb, var(--panel
           e.spark = false;
         }
         if (bgChance(0.015, k)) {
-          const bx = Math.random() * W;
-          for (let i = 0; i < 5; i++) { const e = make(); e.x = bx + (Math.random() - 0.5) * 40; e.y = H - 10; e.vy *= 1.5; embers.push(e); }
+          const bx = Math.random() * view.W;
+          for (let i = 0; i < 5; i++) { const e = make(); e.x = bx + (Math.random() - 0.5) * 40; e.y = view.H - 10; e.vy *= 1.5; embers.push(e); }
         }
         ctx.globalCompositeOperation = 'source-over';
       });
@@ -2731,8 +2757,8 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
     <div class="win-body">
       <div id="tabBrowse" class="win-panel"></div>
       <div id="tabCustomize" class="win-panel" hidden></div>
-      <div class="win-foot"><span class="autosave" id="autosave">Saved in this browser</span><button class="btn small danger" id="themeReset" title="Back to the default theme">Reset to default</button></div>
     </div>
+    <div class="win-foot"><span class="autosave" id="autosave">Saved in this browser</span><button class="btn small danger" id="themeReset" title="Back to the default theme">Reset to default</button></div>
   </div>
 </div>
 
@@ -2924,8 +2950,10 @@ function inline(s) {
   const codes = [];
   s = s.replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return "\u0000" + (codes.length - 1) + "\u0000"; });
   s = esc(s)
-    .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>")
+    .replace(/\*\*\*([^*\n]+)\*\*\*/g, "<b><i>$1</i></b>")
+    .replace(/\*\*([^\n]+?)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^\w*])\*([^*\n]+)\*(?=[^\w*]|$)/g, "$1<i>$2</i>")
+    .replace(/~~([^~\n]+)~~/g, "<del>$1</del>")
     .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
   return s.replace(/\u0000(\d+)\u0000/g, (_, i) => "<code>" + esc(codes[+i]) + "</code>");
@@ -2969,6 +2997,42 @@ function highlight(code, lang) {
   }
   return out + esc(code.slice(last));
 }
+// A list, with the lists nested in it (by indentation), numbers that start where the source does, items that
+// wrap onto more lines, and task boxes (- [ ] / - [x]). Returns [html, the line after it].
+const LIST_ITEM = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
+const indentOf = (l) => l.match(/^\s*/)[0].replace(/\t/g, "    ").length;
+function mdList(lines, i) {
+  const first = lines[i].match(LIST_ITEM), base = indentOf(lines[i]), ordered = /\d/.test(first[2]);
+  const items = [];
+  while (i < lines.length) {
+    const line = lines[i], m = line.match(LIST_ITEM);
+    if (m && indentOf(line) > base && items.length) {           // a list inside the last item
+      const [html, next] = mdList(lines, i); items[items.length - 1].sub += html; i = next; continue;
+    }
+    if (m && indentOf(line) === base) {
+      if (/\d/.test(m[2]) !== ordered) break;                   // a list of the other kind starts here
+      items.push({ text: m[3], sub: "" }); i++; continue;
+    }
+    if (m || !items.length) break;
+    if (!line.trim()) {                                       // a blank line: the list goes on if an item follows
+      let j = i + 1; while (j < lines.length && !lines[j].trim()) j++;
+      const n = j < lines.length && lines[j].match(LIST_ITEM);
+      if (n && indentOf(lines[j]) >= base && (indentOf(lines[j]) > base || /\d/.test(n[2]) === ordered)) { i = j; continue; }
+      break;
+    }
+    if (indentOf(line) > base && !/^\s*(```|~~~|\||>)/.test(line)) {   // the item's text, wrapped onto another line
+      items[items.length - 1].text += "\n" + line.trim(); i++; continue;
+    }
+    break;
+  }
+  const start = ordered ? parseInt(first[2], 10) : 1;
+  const body = items.map((it) => {
+    const task = it.text.match(/^\[([ xX])\]\s+([\s\S]*)$/);
+    const text = task ? '<input type="checkbox" disabled' + (task[1] === " " ? "" : " checked") + "> " + inline(task[2]) : inline(it.text);
+    return (task ? '<li class="task">' : "<li>") + text.replace(/\n/g, "<br>") + it.sub + "</li>";
+  }).join("");
+  return [ordered ? "<ol" + (start > 1 ? ' start="' + start + '"' : "") + ">" + body + "</ol>" : "<ul>" + body + "</ul>", i];
+}
 function markdown(src) {
   const lines = src.replace(/\r/g, "").split("\n"), out = [];
   let i = 0;
@@ -2976,21 +3040,15 @@ function markdown(src) {
     const line = lines[i];
     const fence = line.match(/^\s*(```|~~~)\s*([\w+-]*)/);
     if (fence) {
-      const body = []; i++;
-      while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++]);
+      const body = [], pad = line.match(/^\s*/)[0].length; i++;          // a block indented under a list item: not its indent
+      while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++].replace(new RegExp("^ {0," + pad + "}"), ""));
       i++;
       out.push('<pre><button class="copy" type="button" title="Copy">' + icon("copy") + "</button><code>" + highlight(body.join("\n"), fence[2]) + "</code></pre>");
       continue;
     }
-    const h = line.match(/^(#{1,4})\s+(.*)/);
+    const h = line.match(/^(#{1,6})\s+(.*?)\s*#*\s*$/);
     if (h) { out.push("<h" + h[1].length + ">" + inline(h[2]) + "</h" + h[1].length + ">"); i++; continue; }
-    if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
-      const ordered = /^\s*\d/.test(line), items = [];
-      while (i < lines.length && /^\s*([-*+]|\d+[.)])\s+/.test(lines[i]))
-        items.push("<li>" + inline(lines[i++].replace(/^\s*([-*+]|\d+[.)])\s+/, "")) + "</li>");
-      out.push((ordered ? "<ol>" : "<ul>") + items.join("") + (ordered ? "</ol>" : "</ul>"));
-      continue;
-    }
+    if (LIST_ITEM.test(line)) { const [html, next] = mdList(lines, i); out.push(html); i = next; continue; }
     if (/^\s*\|.*\|\s*$/.test(line)) {
       const rows = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) rows.push(lines[i++]);
@@ -3009,7 +3067,7 @@ function markdown(src) {
 
     if (!line.trim()) { i++; continue; }
     const para = [];
-    while (i < lines.length && lines[i].trim() && !/^\s*(```|~~~|#{1,4}\s|[-*+]\s|\d+[.)]\s|>|\||-{3,}\s*$|\*{3,}\s*$|_{3,}\s*$)/.test(lines[i])) para.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !/^\s*(```|~~~|#{1,6}\s|[-*+]\s|\d+[.)]\s|>|\||-{3,}\s*$|\*{3,}\s*$|_{3,}\s*$)/.test(lines[i])) para.push(lines[i++]);
     if (!para.length) para.push(lines[i++]);
     out.push("<p>" + para.map(inline).join("<br>") + "</p>");
   }
@@ -4221,7 +4279,7 @@ async function openSession(id, quiet) {
         const el = aiMsg(markdown(t.text), (t.stats && t.stats.model) || data.model);
         el._raw = t.text;
         if (Array.isArray(t.variants) && t.variants.length) el._variants = t.variants.map((v) => markdown(String(v.text || ""))).concat([el._body.innerHTML]);
-        if (lastOfTurn.has(i)) footerOn(el, statsParts(t.stats));
+        if (lastOfTurn.has(i)) footerOn(el, t.stopped ? ["stopped"] : statsParts(t.stats));
       }
       else if (t.role === "tool") tools[t.id] = toolEl(t.name, t.arguments);
       else if (t.role === "tool_result" && tools[t.id]) toolDone(tools[t.id], t.text, t.is_error);
@@ -5725,7 +5783,6 @@ function renderCustomize() {
   $("fdFrost").onclick = () => { l.frosted = !l.frosted; document.body.classList.toggle("frosted", l.frosted); $("fdFrost").classList.toggle("on", l.frosted); $("fdFrost").setAttribute("aria-checked", l.frosted ? "true" : "false"); persist(); };
   // Background
   const bgc = card("Background", "globe");
-  const sliders = () => ["none", "dots"].includes(l.bgPattern || "none");
   bgc.innerHTML += '<div class="fd-row"><div class="field grow"><label>Pattern</label><select id="bgPattern"></select></div>' +
     '<div class="field"><label>Effect color</label><div class="accent-input" id="bgColorWrap"><span id="bgHex"></span><input type="color" id="bgColor" title="Effect color"></div></div></div>' +
     '<div class="fd-row" id="bgSliders"><div class="field"><label>Intensity <span id="vInt"></span></label><input type="range" class="range" id="bgInt" min="0" max="100" step="5"></div>' +
@@ -5733,7 +5790,11 @@ function renderCustomize() {
     '<div class="field"><label>Speed <span id="vSpeed"></span></label><input type="range" class="range" id="bgSpeed" min="5" max="250" step="5"></div></div>';
   $("bgPattern").innerHTML = Theme.PATTERNS.map(([v, t]) => '<option value="' + v + '">' + t + "</option>").join("");
   $("bgPattern").value = l.bgPattern || "none";
-  const showSliders = () => { $("bgSliders").hidden = sliders(); };
+  const showSliders = () => {          // dots only have an intensity; the animated ones a size and a speed too
+    const p = l.bgPattern || "none";
+    $("bgSliders").hidden = p === "none";
+    for (const id of ["bgSize", "bgSpeed"]) $(id).closest(".field").hidden = p === "dots";
+  };
   showSliders();
   $("bgPattern").onchange = () => { l.bgPattern = $("bgPattern").value; Theme.applyBgPattern(l.bgPattern); showSliders(); persist(); };
   $("bgColor").value = l.effectColor || c.fg;

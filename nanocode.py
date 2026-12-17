@@ -1554,7 +1554,7 @@ def last_reply(items):
 
 
 # nanocode's own fields on a message (when it was said, a reply's numbers, its earlier versions): never sent to a model
-OWN_FIELDS = ("time", "stats", "variants")
+OWN_FIELDS = ("time", "stats", "variants", "stopped")
 
 
 # --- Permissions ---
@@ -3915,7 +3915,12 @@ async def api_query(text, images=None):
                 st.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
         else:
             out(f"  {YELLOW}⎿  stopped after 100 steps in one turn{RESET}")
-    except BaseException:
+    except BaseException as e:
+        # Stopped while the model was writing: keep what it wrote so far (the person saw it), marked as stopped.
+        partial = st.live_md if isinstance(e, asyncio.CancelledError) and isinstance(st.live_md, str) else ""
+        if partial.strip():
+            st.messages.append({"role": "assistant", "content": clean_reply(partial).strip() or partial,
+                                "time": time.time(), "stopped": True})
         st.messages[:] = repair_history(st.messages)
         raise
     show_usage(totals["input"], totals["output"], totals["cost"], time.time() - started)
@@ -4135,6 +4140,8 @@ def messages_to_turns(messages):
         when = {"time": m["time"]} if isinstance(m.get("time"), (int, float)) else {}
         if role == "assistant":
             when.update({k: m[k] for k in ("stats", "variants") if isinstance(m.get(k), (dict, list))})
+            if m.get("stopped"):
+                when["stopped"] = True
         if role == "user" and text:
             turns.append({"role": "user", "text": text, **when, **({"images": list(m["images"])} if m.get("images") else {})})
         elif role == "assistant":
@@ -4386,12 +4393,28 @@ KEYS_HELP = [("Enter", "send"), ("Shift+Enter / Alt+Enter / Ctrl+J", "new line")
              ("Enter while a reply runs", "queue the message; it's sent when the reply finishes")]
 
 
+# The web app's keys (nanokit/web/index.html), shown by /help there instead of the terminal's.
+WEB_KEYS_HELP = [
+    ("Enter", "send"), ("Shift+Enter", "new line"), ("/", "commands (↑ ↓ to choose, Tab or Enter to pick)"),
+    ("Shift+Tab", "switch Plan and Build"), ("Esc", "stop the reply; close a menu or window"),
+    ("Ctrl+K / Cmd+K", "search your chats"), ("Ctrl+Shift+O", "new chat"), ("Ctrl+Alt+I", "temporary chat (never saved)"),
+    ("paste / drop", "attach pictures and files"),
+]
+TERMINAL_ONLY_COMMANDS = ("/terminal-setup", "/tab", "/q")
+
+
 def show_help():
+    web = SURFACE == "api"
     lines = [f"{BOLD}Commands{RESET}"]
-    lines += [f"  {CYAN}{cmd:<9}{RESET} {DIM}{desc}{RESET}" for cmd, desc in COMMANDS.items()]
-    lines += ["", f"{BOLD}Keys{RESET}"]
-    lines += [f"  {CYAN}{key:<34}{RESET} {DIM}{desc}{RESET}" for key, desc in KEYS_HELP]
-    lines += ["", f"  {DIM}Shift+Enter or Cmd+Backspace not working? /terminal-setup configures your terminal{RESET}"]
+    lines += [f"  {CYAN}{cmd:<9}{RESET} {DIM}{desc}{RESET}" for cmd, desc in COMMANDS.items()
+              if not (web and cmd in TERMINAL_ONLY_COMMANDS)]
+    if web:
+        lines += ["", f"{BOLD}Keys{RESET}"]
+        lines += [f"  {CYAN}{key:<16}{RESET} {DIM}{desc}{RESET}" for key, desc in WEB_KEYS_HELP]
+    elif SURFACE == "terminal":
+        lines += ["", f"{BOLD}Keys{RESET}"]
+        lines += [f"  {CYAN}{key:<34}{RESET} {DIM}{desc}{RESET}" for key, desc in KEYS_HELP]
+        lines += ["", f"  {DIM}Shift+Enter or Cmd+Backspace not working? /terminal-setup configures your terminal{RESET}"]
     lines += ["", f"  {DIM}@path      attach a file to your message{RESET}",
               f"  {DIM}# note     save a note to project memory{RESET}",
               f"  {DIM}/<skill>   run a skill, e.g. /review app.py{RESET}"]
