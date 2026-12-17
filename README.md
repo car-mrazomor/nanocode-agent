@@ -16,7 +16,9 @@ cd your-project
 nanocode web        # opens the chat in your browser
 ```
 
-<p align="center"><img src="assets/web.gif" alt="nanocode web: a request that reads, edits and tests a file, the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" width="900"></p>
+<p align="center"><img src="assets/web-working.gif" alt="nanocode web: asked to fix a parser, it reads the file, runs the failing tests, edits the line, runs the tests again and explains the fix; the edit opens as a red and green diff" width="900"></p>
+
+<p align="center"><sub>The real web app at work: it reads the file, runs the failing tests, fixes the line, runs them again, and the edit opens as a diff. (The model's words are scripted for the recording; the tools, the edit and the tests really ran.)</sub></p>
 
 It runs on:
 
@@ -88,6 +90,8 @@ nanocode                    # the same agent in the terminal
 
 A chat on the right, everything else in the sidebar ([full guide](docs/web-ui.md)).
 
+<p align="center"><img src="assets/web-ui.png" alt="The nanocode web app: the sidebar with chats and tools, a reply with tool calls, an edit shown as a diff, a code block and a table, and the message box with the model picker and Build / Plan" width="900"></p>
+
 **Chatting**
 
 - **Replies stream with their work shown:** each tool call is a line you can open (a command and its output, a file it read, an edit as a red and green diff), and the reply renders Markdown: code with syntax colors and a copy button, tables, nested and numbered lists, task lists.
@@ -114,6 +118,14 @@ A chat on the right, everything else in the sidebar ([full guide](docs/web-ui.md
 | **MCP, Permissions, Environment, Hooks, Plugins** | Servers and tools on or off, allow/ask/deny rules, Docker or SSH, and the rest of the setup |
 
 **Make it yours.** 30+ themes (19 presets plus the terminal's Tokyo Night, Catppuccin, Gruvbox, Nord, Dracula…) or your own: every color, or a whole palette from one accent; font, density, frosted glass, and how the message bubbles look. Animated backgrounds (Rain, Starfield, Synapse, Petals, Embers, Constellations, Sparkles, Perlin Flow, ASCII Fireflies, Dots) with their own color, intensity, size and speed. Themes import and export as JSON.
+
+<p align="center"><img src="assets/web-themes.gif" alt="nanocode web cycling through its themes: starfield, cyberpunk, retrowave, forest, terminal, light, eclipse, arcade, blueprint, catppuccin, tokyonight, gruvbox, dracula, rosepine, porcelain and more, each with its animated background" width="880"></p>
+
+<p align="center"><sub>Picking themes in the Theme window, then 20 of them in a row, each with its own background.</sub></p>
+
+<p align="center"><img src="assets/web.gif" alt="nanocode web: the chat list, a notebook run on Jupyter with a table and a chart, and a theme switch" width="900"></p>
+
+<p align="center"><sub>A recorded session: the chat list, a Python notebook on Jupyter with a table and a chart, and a theme switch.</sub></p>
 
 **Install it as an app.** The page is a Progressive Web App: in Chrome or Edge, the install icon in the address bar; on iPhone, Share → Add to Home Screen. It works on a phone, and on another device on your network ([how, safely](docs/api.md)).
 
