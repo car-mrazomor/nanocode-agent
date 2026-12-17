@@ -21,13 +21,13 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    /* nanocode's default theme: OpenCode's dark background, panels and text, with nanocode's blue and violet */
+    /* OpenCode's dark background, panels and text, in the colors of nanocode's logo (the original theme): #e06c75 and #96525b */
     --page: #0a0a0a; --surface: #101010; --panel: #141414; --panel2: #1e1e1e;
     --line: #1c1c1c; --line2: #2a2a2a;
     --text: #eeeeee; --muted: #808080; --faint: #606060;
-    --accent: #8fb3d4; --accent2: #9d8fc4; --cyan: #78b8c4; --pink: #c08aae;
+    --accent: #e06c75; --accent2: #d0808a; --cyan: #f0a39e; --pink: #b8606c;
     --success: #7fd88f; --error: #e06c75; --think: #f5a742; --warn: #e5c07b;
-    --grad: linear-gradient(90deg, #6fb6c6, #6f9ccb, #8a8cc4, #ad87b6, #bf89ae);
+    --grad: linear-gradient(90deg, #f2a59f, #e88088, #e06c75, #c8616d, #a85a66);
     --display: "Switzer", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     --serif: "Sentient", Georgia, "Times New Roman", serif;
     --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -59,7 +59,7 @@
     display: flex; align-items: center; justify-content: center; }
   #glow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
   .hero-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 0 24px; max-height: 100%; }
-  .mark { width: clamp(44px, 9vh, 76px); height: clamp(44px, 9vh, 76px); object-fit: contain; filter: drop-shadow(0 0 28px rgba(248,81,73,.4)); }
+  .mark { width: clamp(44px, 9vh, 76px); height: clamp(44px, 9vh, 76px); object-fit: contain; filter: drop-shadow(0 0 28px rgba(224,108,117,.4)); }
   .eyebrow { margin: clamp(12px, 2.6vh, 24px) 0 0; font: 700 12px/1.4 var(--mono); text-transform: uppercase; color: var(--accent); letter-spacing: 0; }
   h1 { font-family: var(--display); font-size: clamp(1.9rem, min(5.6vw, 7.4vh), 3.8rem); font-weight: 600; line-height: 1.08; letter-spacing: -.03em; margin: clamp(10px, 2.4vh, 20px) auto clamp(12px, 2.6vh, 22px); }
   h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.015em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
@@ -70,7 +70,7 @@
   .action { display: inline-flex; align-items: center; gap: 8px; height: 42px; padding: 0 20px; border-radius: 8px; font: 600 13.5px var(--mono); border: 1px solid var(--line2); transition: background .2s, border-color .2s, transform .2s; }
   .action:hover { transform: translateY(-1px); background: var(--panel); border-color: var(--faint); }
   .action.primary { background: var(--accent); color: #0a0a0a; border-color: var(--accent); }
-  .action.primary:hover { background: #a6c4df; border-color: #a6c4df; }
+  .action.primary:hover { background: #e88a91; border-color: #e88a91; }
 
   /* the rail: content column with hairline sides, like OpenClaw */
   .rail { max-width: var(--rail); margin: 0 auto; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
@@ -423,7 +423,7 @@
   // pixel in full precision with a little noise (dithering), so the fade is smooth instead of showing rings, at a
   // quarter of the resolution (the browser smooths it when scaling up), a few times a second, only while visible.
   const hero = document.querySelector(".hero"), glowCanvas = document.getElementById("glow"), gctx = glowCanvas.getContext("2d");
-  const GRAD = [[111,182,198], [111,156,203], [138,140,196], [173,135,182], [191,137,174]], LOOP = [...GRAD, GRAD[0]];
+  const GRAD = [[224,108,117], [150,82,91], [236,150,140], [184,96,108], [200,120,130]], LOOP = [...GRAD, GRAD[0]];
   const tone = u => { u = ((u % 1) + 1) % 1; const t = u * (LOOP.length - 1), i = t | 0, f = t - i;
     return LOOP[i].map((c, k) => c + (LOOP[i + 1][k] - c) * f); };
   let gw = 0, gh = 0, gimg = null, visible = true, timer = 0;
