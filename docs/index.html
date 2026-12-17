@@ -12,7 +12,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://raw.githubusercontent.com/car-mrazomor/nanocode-agent/master/assets/social-preview.png">
 <meta name="theme-color" content="#0a0a0a">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%236fb6c6'/><stop offset='1' stop-color='%23bf89ae'/></linearGradient></defs><rect width='32' height='32' rx='8' fill='%23141414'/><rect x='8' y='7' width='3.5' height='18' rx='1.75' fill='url(%23g)'/><path d='M16 11l6 5-6 5' fill='none' stroke='%23eeeeee' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/></svg>">
+<link rel="icon" href="logo.png" type="image/png">
+<link rel="apple-touch-icon" href="logo.png">
 <link rel="preconnect" href="https://api.fontshare.com">
 <link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600,700&f[]=sentient@400i&display=swap" rel="stylesheet">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,7 +47,7 @@
   .top { position: sticky; top: 0; z-index: 50; background: rgba(10,10,10,.82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
   .top .in { max-width: 1240px; margin: 0 auto; padding: 0 28px; height: 60px; display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 10px; font: 600 17px var(--display); letter-spacing: -.01em; }
-  .brand svg { width: 26px; height: 26px; }
+  .brand img { width: 26px; height: 26px; object-fit: contain; }
   .nav { display: flex; align-items: center; gap: 26px; font-size: 14.5px; color: var(--muted); }
   .nav a:hover { color: var(--text); }
   .nav .gh { display: inline-flex; align-items: center; gap: 7px; }
@@ -58,7 +59,7 @@
     display: flex; align-items: center; justify-content: center; }
   #glow { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
   .hero-content { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; padding: 0 24px; max-height: 100%; }
-  .mark { width: clamp(44px, 9vh, 76px); height: clamp(44px, 9vh, 76px); filter: drop-shadow(0 0 28px rgba(127,167,201,.45)); }
+  .mark { width: clamp(44px, 9vh, 76px); height: clamp(44px, 9vh, 76px); object-fit: contain; filter: drop-shadow(0 0 28px rgba(248,81,73,.4)); }
   .eyebrow { margin: clamp(12px, 2.6vh, 24px) 0 0; font: 700 12px/1.4 var(--mono); text-transform: uppercase; color: var(--accent); letter-spacing: 0; }
   h1 { font-family: var(--display); font-size: clamp(1.9rem, min(5.6vw, 7.4vh), 3.8rem); font-weight: 600; line-height: 1.08; letter-spacing: -.03em; margin: clamp(10px, 2.4vh, 20px) auto clamp(12px, 2.6vh, 22px); }
   h1 em { font-family: var(--serif); font-style: italic; font-weight: 400; letter-spacing: -.015em; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: .06em; }
@@ -206,19 +207,13 @@
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/></linearGradient>
-    <symbol id="logo" viewBox="0 0 48 48">
-      <rect x="1" y="1" width="46" height="46" rx="12" fill="#141414" stroke="#2a2a2a"/>
-      <rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#lg)"/>
-      <path d="M24 17l9 7-9 7" fill="none" stroke="#eeeeee" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
-    </symbol>
     <symbol id="github" viewBox="0 0 16 16"><path d="M8 0C3.58 0 0 3.58 0 8a8 8 0 0 0 5.47 7.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.92-.89-1.17-.89-1.17-.73-.5.06-.49.06-.49.8.06 1.23.83 1.23.83.72 1.23 1.88.87 2.34.67.07-.52.28-.87.5-1.07-1.78-.2-3.65-.89-3.65-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></symbol>
   </defs>
 </svg>
 
 <div class="top">
   <div class="in">
-    <a class="brand" href="#"><svg><use href="#logo"/></svg>nanocode</a>
+    <a class="brand" href="#"><img src="logo.png" alt="">nanocode</a>
     <div class="nav">
       <a href="#quickstart">Install</a>
       <a href="#webapp">Web app</a>
@@ -236,7 +231,7 @@
 <header class="hero">
   <canvas id="glow" aria-hidden="true"></canvas>
   <div class="hero-content">
-    <svg class="mark" aria-hidden="true"><use href="#logo"/></svg>
+    <img class="mark" src="logo.png" alt="">
     <p class="eyebrow">Open source (MIT) · Runs on your machine · Fully hackable</p>
     <h1>Your coding agent, <br><em>right in your browser.</em></h1>
     <p class="description">A chat app that reads, edits and runs your code in your project folder, with every tool call and diff in the chat. On your Claude subscription, any OpenRouter model, your own API keys, or local models. <br><span class="more">Installable as an app, works on your phone, and the same agent is in your terminal, your editor and GitHub too.</span></p>
