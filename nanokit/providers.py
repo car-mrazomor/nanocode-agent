@@ -1,5 +1,5 @@
-"""More providers: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, LM Studio and
-any other OpenAI-compatible API ("custom"). They all run in the core's OpenRouter loop (backend "api"); each one
+"""More providers: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, LM Studio, LocalAI
+and any other OpenAI-compatible API ("custom"). They all run in the core's OpenRouter loop (backend "api"); each one
 here says where to send the request, with which key, which fields it takes, what its models are and cost."""
 import asyncio
 import getpass
@@ -23,22 +23,27 @@ PRICES = {
     "glm-5.3": (1.4, 4.4), "glm-5.3-flash": (0.15, 0.50), "glm-5.3-flashx": (0.37, 1.25),
 }
 CACHE_SECONDS = 600   # a provider's model list is asked for again after this long
+LOCAL_CONTEXT = 16384  # tokens a local model is assumed to run with ("context_tokens" changes it). nanocode's
+#                        instructions and tools take ~4.5k of it, so less leaves little room for the chat
 SKIP_MODELS = ("embed", "tts", "whisper", "dall-e", "image", "audio", "moderation", "realtime", "transcribe",
                "rerank", "guard", "ocr")
 
 
 class Provider:
     """An OpenAI-compatible chat completions API. The config can change any of it:
-    "providers": {"<name>": {"base_url", "api_key", "models": [...], "headers": {...}, "max_tokens", "reasoning"}}"""
+    "providers": {"<name>": {"base_url", "api_key", "models": [...], "headers": {...}, "max_tokens", "reasoning",
+    "context_tokens"}}"""
 
     def __init__(self, name, label, desc, base_url, env=(), default=None, models=(), keys_url="",
-                 needs_key=True, reasoning=False, max_tokens="max_tokens", usage_option=True, local=False, vision=None):
+                 needs_key=True, reasoning=False, max_tokens="max_tokens", usage_option=True, local=False, vision=None,
+                 start=""):
         self.name, self.label, self.desc, self.base_url = name, label, desc, base_url
         self.env, self.default, self.known = tuple(env), default, list(models)
         self.keys_url, self.needs_key, self.reasoning, self.local = keys_url, needs_key, reasoning, local
         self.max_tokens = max_tokens      # "max_tokens", "max_completion_tokens", a cap (int), or None: not sent
         self.usage_option = usage_option  # sends stream_options.include_usage (Mistral rejects unknown fields)
         self.vision = vision              # model name -> whether it takes images; None: assume it does (or learn)
+        self.start = start                # local ones: how to start its server, for "isn't running"
         self._models = {}                 # (url, key) -> (when, {model: description}, reachable: True/False/None)
         self._fetching = {}               # (url, key) -> the background task asking the API
 
@@ -52,6 +57,17 @@ class Provider:
     def settings(self):
         value = (nc.st.config.get("providers") or {}).get(self.name)
         return value if isinstance(value, dict) else {}
+
+    def context_tokens(self):
+        """The context a local model runs with ("context_tokens" in its settings, else LOCAL_CONTEXT): the chat is
+        trimmed to fit it. None for cloud APIs, which use the global "context_tokens"."""
+        if not self.local:
+            return None
+        value = self.settings().get("context_tokens")
+        try:
+            return max(1024, int(value)) if value not in (None, "") else LOCAL_CONTEXT
+        except (TypeError, ValueError):
+            return LOCAL_CONTEXT
 
     def base(self):
         return (self.settings().get("base_url") or self.base_url or "").rstrip("/")
@@ -86,6 +102,8 @@ class Provider:
             payload["max_tokens"] = wanted
         elif isinstance(style, int) and style > 0:
             payload["max_tokens"] = min(wanted, style)
+        if self.local and payload.get("max_tokens"):  # a reply fits in what the chat leaves of a small context
+            payload["max_tokens"] = min(payload["max_tokens"], max(256, self.context_tokens() // 4))
         if self.usage_option:
             payload["stream_options"] = {"include_usage": True}
         if self.settings().get("reasoning", self.reasoning) and reasoning and reasoning.get("effort"):
@@ -195,10 +213,17 @@ class Provider:
         if self.local:                         # no network here: what the last look at its models found
             entry = self._models.get((self.base(), self.key()))
             if entry and entry[2] is False:
-                return f"{self.label} isn't running at {self.base()} (start its local server)"
+                return f"{self.label} isn't running at {self.base()} ({self.start or 'start its local server'})"
         if nc.st.provider == self.name and not nc.st.model:
             return f"no model: load one in {self.label}, or pick one with /model <name>"
         return None
+
+    def probe(self, timeout=1):
+        """A local one: asks its server for its models now, unless that was done in the last 10 minutes, so status()
+        can say whether it's running. Blocks for up to `timeout`: call it off the event loop."""
+        cache = (self.base(), self.key())
+        if self.local and not self._fresh(cache):
+            self._store(cache, *self._ask(timeout=timeout))
 
     def setup(self, models, current):
         """`nanocode setup`: the key (and base URL) and the model."""
@@ -235,9 +260,26 @@ class Provider:
             models[self.name] = nc.ask("Model name", default or "")
         if settings is not None and models[self.name] and models[self.name] not in settings.setdefault("models", []):
             settings["models"].append(models[self.name])
+        if self.local:
+            size = nc.ask("Context size the model runs with, in tokens (the chat is trimmed to fit)",
+                          str(self.context_tokens()))
+            own = nc.st.config.setdefault("providers", {}).setdefault(self.name, {})
+            if size.isdigit() and int(size) >= 1024 and int(size) != LOCAL_CONTEXT:
+                own["context_tokens"] = int(size)
+            else:
+                own.pop("context_tokens", None)
+            if not own:
+                nc.st.config["providers"].pop(self.name)
 
 
 PROVIDER_LIST = [
+    # local first: shown next to Ollama in `nanocode setup` and the web app
+    Provider("localai", "LocalAI", "local models in LocalAI, free and private", "http://localhost:8080/v1",
+             ["LOCALAI_API_KEY"], needs_key=False, max_tokens=4096, local=True,
+             start="start it: local-ai run, or docker run -p 8080:8080 localai/localai"),
+    Provider("lmstudio", "LM Studio", "local models in LM Studio, free and private", "http://localhost:1234/v1",
+             ["LMSTUDIO_API_KEY"], needs_key=False, max_tokens=None, local=True,
+             start="open LM Studio and start its server, or run: lms server start"),
     Provider("openai", "OpenAI", "GPT models with your OpenAI key, pay per token", "https://api.openai.com/v1",
              ["OPENAI_API_KEY"], "gpt-5.6-sol", ["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
              "https://platform.openai.com/api-keys", reasoning=True, max_tokens="max_completion_tokens"),
@@ -265,8 +307,6 @@ PROVIDER_LIST = [
     Provider("fireworks", "Fireworks AI", "open models, fast", "https://api.fireworks.ai/inference/v1",
              ["FIREWORKS_API_KEY"], "accounts/fireworks/models/kimi-k2-instruct", [],
              "https://fireworks.ai/account/api-keys", max_tokens=8192),
-    Provider("lmstudio", "LM Studio", "local models in LM Studio, free and private", "http://localhost:1234/v1",
-             ["LMSTUDIO_API_KEY"], needs_key=False, max_tokens=None, local=True),
     Provider("custom", "Custom API", "any OpenAI-compatible API (vLLM, LiteLLM, a proxy…)", "",
              ["CUSTOM_API_KEY"], needs_key=False, max_tokens=None),
     Provider("zai", "Z.AI", "GLM models on the GLM Coding Plan, pay per month", "https://api.z.ai/api/coding/paas/v4",
@@ -343,14 +383,17 @@ def describe_provider(name):
     info = {"key": masked, "key_source": source, "user_added": name in USER_ADDED}
     if name == "ollama":
         info.update(base_url=nc.st.config.get("ollama_url") or nc.OLLAMA_DEFAULT_URL, takes_key=False,
-                    takes_base_url=True)
+                    takes_base_url=True, local=True,
+                    context_tokens=int(nc.st.config.get("ollama_num_ctx") or nc.default_num_ctx()))
     elif name == "openrouter":
         info.update(takes_key=True, takes_base_url=False, keys_url="https://openrouter.ai/keys")
     elif name in nc.API_PROVIDERS:
         api = nc.API_PROVIDERS[name]
         info.update(base_url=api.base(), takes_key=True, needs_key=api.needs_key, keys_url=api.keys_url,
                     takes_base_url=name == "custom" or name in USER_ADDED or api.local,
-                    models_list=list(api.settings().get("models") or []))
+                    models_list=list(api.settings().get("models") or []), local=api.local)
+        if api.local:
+            info["context_tokens"] = api.context_tokens()
     else:
         info.update(takes_key=False, takes_base_url=False)
     return info
@@ -370,9 +413,23 @@ def check_url(url):
     return url
 
 
+def check_context(value):
+    """A context size from the page: a whole number of tokens, 1024 or more ("" or None: the default)."""
+    if value in (None, ""):
+        return None
+    try:
+        tokens = int(str(value).strip().replace("_", "").replace(",", ""))
+    except ValueError:
+        raise ValueError("the context size is a number of tokens, like 8192") from None
+    if not 1024 <= tokens <= 10_000_000:
+        raise ValueError("the context size is between 1024 and 10,000,000 tokens")
+    return tokens
+
+
 def update_provider(name, data, create=False):
     """Saves what the page sent for a provider: "api_key" ("" removes the saved key), "base_url", "label",
-    "models" (a list or a comma-separated string). create=True adds a new one. Raises ValueError with what's wrong."""
+    "models" (a list or a comma-separated string), "context_tokens" (local ones; "" goes back to the default).
+    create=True adds a new one. Raises ValueError with what's wrong."""
     if create:
         name = clean_name(name)
         if name in nc.PROVIDERS:
@@ -389,6 +446,14 @@ def update_provider(name, data, create=False):
             config["ollama_url"] = check_url(data["base_url"])
             if nc.st.provider == "ollama" and not os.environ.get("OLLAMA_HOST"):
                 nc.st.ollama_url = config["ollama_url"]
+        if "context_tokens" in data:
+            tokens = check_context(data["context_tokens"])
+            if tokens:
+                config["ollama_num_ctx"] = tokens
+            else:
+                config.pop("ollama_num_ctx", None)
+            if nc.st.provider == "ollama":
+                nc.st.num_ctx = tokens or nc.default_num_ctx()
         nc.save_config()
         return
     if name == "openrouter":
@@ -414,6 +479,12 @@ def update_provider(name, data, create=False):
             raise ValueError("a provider you added needs its base URL")
         else:
             settings.pop("base_url", None)           # back to the built-in address
+    if "context_tokens" in data and nc.API_PROVIDERS.get(name) and nc.API_PROVIDERS[name].local:
+        tokens = check_context(data["context_tokens"])
+        if tokens and tokens != LOCAL_CONTEXT:
+            settings["context_tokens"] = tokens
+        else:
+            settings.pop("context_tokens", None)
     if user and data.get("label") is not None:
         settings["label"] = str(data["label"]).strip()[:40] or name
     if "models" in data:

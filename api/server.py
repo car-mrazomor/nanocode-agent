@@ -1435,11 +1435,11 @@ def api_context(session_id, tab=None):
         messages = list(tab.messages)                # the chat as it is now, mid-turn included
     else:
         messages = data.get("messages") or nc.turns_to_messages(nc.saved_turns(data))
-    total = nc.st.num_ctx if nc.st.backend == "ollama" else int(nc.st.config.get("context_tokens", 150_000))
-    reserve = 2048 if nc.st.backend == "ollama" else 16_000
-    overhead = nc.estimate_tokens(nc.build_system_prompt()) + nc.estimate_tokens(nc.api_tools())
+    total = nc.local_context() or int(nc.st.config.get("context_tokens", 150_000))   # a local model's own size
+    system_prompt = nc.build_system_prompt()
+    overhead = nc.estimate_tokens(system_prompt) + nc.estimate_tokens(nc.api_tools())
     used = overhead + nc.estimate_tokens(messages)
-    budget = max(1024, total - reserve - overhead)
+    budget = nc.context_budget(system_prompt)       # what the chat may fill: the same sum the turn uses
     claude = nc.st.backend == "sdk"                  # Claude Code compacts its own context
     usage = data.get("usage") or {}
     asked = sum(m.get("role") == "user" for m in messages)

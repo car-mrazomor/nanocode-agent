@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """nanocode: a small coding agent for the terminal.
 
-Runs on a Claude subscription (Claude Agent SDK), any OpenRouter model, or local models via Ollama.
+Runs on a Claude subscription (Claude Agent SDK), any OpenRouter model, or local models via Ollama, LocalAI or
+LM Studio.
 https://github.com/car-mrazomor/nanocode-agent
 """
 
@@ -3389,9 +3390,22 @@ def estimate_tokens(obj):
     return len(json.dumps(obj, ensure_ascii=False)) // 4
 
 
+def local_context():
+    """The context the local model runs with (Ollama's num_ctx, LocalAI's or LM Studio's "context_tokens"), or None
+    when the model isn't local."""
+    if st.backend == "ollama":
+        return st.num_ctx
+    api = API_PROVIDERS.get(st.provider)
+    return api.context_tokens() if api is not None and getattr(api, "local", False) else None
+
+
 def context_budget(system_prompt):
-    total = st.num_ctx if st.backend == "ollama" else int(st.config.get("context_tokens", 150_000))
-    reserve = 2048 if st.backend == "ollama" else 16_000
+    local = local_context()
+    total = local or int(st.config.get("context_tokens", 150_000))
+    if local and st.backend != "ollama":     # the reply is capped at a quarter of it (nanokit/providers.py)
+        reserve = max(256, local // 4) + 512
+    else:
+        reserve = 2048 if local else 16_000
     return max(1024, total - reserve - estimate_tokens(system_prompt) - estimate_tokens(api_tools()))
 
 
@@ -4445,7 +4459,13 @@ def provider_status(name):
         except Exception:
             return "Ollama isn't running (open the Ollama app, or run: ollama serve)"
     if name in API_PROVIDERS:
-        return API_PROVIDERS[name].status()
+        api = API_PROVIDERS[name]
+        if getattr(api, "local", False):       # is LocalAI / LM Studio running? (the web app asks in a thread)
+            try:
+                asyncio.get_running_loop()
+            except RuntimeError:
+                api.probe()
+        return api.status()
     return "unknown provider"
 
 
@@ -6810,15 +6830,17 @@ def setup_wizard():
     print("\n" + "\n".join("  " + gradient(line) for line in LOGO) + "\n")
     print(f"  {BOLD}Setup{RESET} {DIM}· saved to {tilde(config_file())} · change anytime: nanocode setup{RESET}")
     if sdk is None:
-        print(f"  {YELLOW}claude-agent-sdk isn't installed here, so only OpenRouter and Ollama will work.{RESET}")
+        print(f"  {YELLOW}claude-agent-sdk isn't installed here, so the Claude subscription won't work; the other providers will.{RESET}")
     saved_provider = st.config.get("provider", "claude" if sdk else "openrouter")
-    options = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k not in API_PROVIDERS]
-    more = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k in API_PROVIDERS]
+    local = lambda k: k in API_PROVIDERS and getattr(API_PROVIDERS[k], "local", False)   # LocalAI, LM Studio
+    options = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k not in API_PROVIDERS or local(k)]
+    more = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k in API_PROVIDERS and not local(k)]
     if more:                                   # OpenAI, Anthropic, Gemini… (nanokit/providers.py)
-        options.append(("more", "More providers", "OpenAI, Anthropic, Gemini, DeepSeek, Groq, LM Studio, any API…"))
-    provider = pick("Which provider?", options, "more" if saved_provider in API_PROVIDERS else saved_provider)
+        options.append(("more", "More providers", "OpenAI, Anthropic, Gemini, DeepSeek, Groq, any API…"))
+    in_more = saved_provider in API_PROVIDERS and not local(saved_provider)
+    provider = pick("Which provider?", options, "more" if in_more else saved_provider)
     if provider == "more":
-        provider = pick("More providers", more, saved_provider if saved_provider in API_PROVIDERS else more[0][0])
+        provider = pick("More providers", more, saved_provider if in_more else more[0][0])
     if provider not in PROVIDERS:
         provider = "claude"
     st.config["provider"] = provider
@@ -6952,7 +6974,7 @@ def doctor():
         print(f"  {warn} not set up yet: run nanocode")
         return 0
     error = apply_config()
-    print(f"  {ok} provider: {provider_label()} · model: {st.model}")
+    print(f"  {ok} provider: {provider_label()} · model: {st.model or 'none yet'}")
     if error:
         print(f"  {bad} {error}")
         return 1
@@ -6975,6 +6997,18 @@ def doctor():
             elif not model["tools"]:
                 print(f"  {warn} model {st.model} doesn't support tools; it can't edit files or run commands")
             print(f"  {ok} context: {st.num_ctx} tokens")
+    api = API_PROVIDERS.get(st.provider)
+    if api is not None and getattr(api, "local", False):
+        names = list(api.models())
+        reachable = (api._models.get((api.base(), api.key())) or (0, {}, None))[2]
+        if reachable is False:
+            print(f"  {bad} {api.label} not reachable at {api.base()}")
+        else:
+            print(f"  {ok} {api.label} at {api.base()} ({len(names)} model{'' if len(names) == 1 else 's'})")
+            if st.model and names and st.model not in names:
+                print(f"  {bad} model {st.model} isn't in {api.label}'s list: pick one with nanocode setup")
+            print(f"  {ok} context: {api.context_tokens()} tokens "
+                  f"{DIM}(change: nanocode setup, or the web app's Settings){RESET}")
     if st.backend == "sdk":
         cli = shutil.which("claude")
         print(f"  {ok if cli else warn} claude CLI {cli or 'not on PATH (the SDK uses its bundled copy)'}")

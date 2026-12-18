@@ -10,7 +10,7 @@ from test_nanocode import mock_http, plain, run, sse
 
 KEY_VARS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY",
             "GROQ_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY", "TOGETHER_API_KEY", "FIREWORKS_API_KEY",
-            "LMSTUDIO_API_KEY", "CUSTOM_API_KEY")
+            "LMSTUDIO_API_KEY", "LOCALAI_API_KEY", "CUSTOM_API_KEY")
 
 
 @pytest.fixture(autouse=True)
@@ -23,7 +23,7 @@ def no_keys(monkeypatch):
 
 def test_providers_are_registered():
     for name in ("openai", "anthropic", "gemini", "deepseek", "groq", "mistral", "xai", "together", "fireworks",
-                 "lmstudio", "custom"):
+                 "lmstudio", "localai", "custom"):
         assert nc.PROVIDERS[name][0] == "api" and name in nc.API_PROVIDERS
     assert list(nc.PROVIDERS)[:3] == ["claude", "openrouter", "ollama"]
 
@@ -162,7 +162,7 @@ def test_provider_key_command_and_switch(sandbox, monkeypatch):
 
 
 def test_setup_wizard_more_providers(sandbox, monkeypatch):
-    answers = iter(["4", "deepseek", "", "1"])   # More providers → DeepSeek → first model → ask first
+    answers = iter(["6", "deepseek", "", "1"])   # More providers (after LocalAI, LM Studio) → DeepSeek → first model → ask first
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     monkeypatch.setattr(nc.getpass, "getpass", lambda prompt="": "sk-deep")
     monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
@@ -227,3 +227,107 @@ def test_models_in_the_event_loop_dont_block_and_are_cached(sandbox, monkeypatch
     api._models[(api.base(), api.key())] = (entry[0] - providers.CACHE_SECONDS - 1, *entry[1:])
     api.models()                               # stale, outside a loop: asked again
     assert len(calls) == 2
+
+
+def test_localai_runs_local_models_with_no_key(sandbox, monkeypatch):
+    nc.st.config = {"provider": "localai"}
+    api = nc.API_PROVIDERS["localai"]
+
+    def down(url, **kw):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(nc.httpx, "get", down)
+    problem = nc.apply_config()
+    assert "LocalAI isn't running at http://localhost:8080/v1" in problem and "local-ai run" in problem
+    api._models.clear()
+    monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
+        200, json={"data": [{"id": "qwen3-coder-30b"}, {"id": "nomic-embed-text"}]}, request=httpx.Request("GET", url)))
+    assert nc.apply_config() is None and nc.st.model == "qwen3-coder-30b"
+    assert list(api.models()) == ["qwen3-coder-30b"]                  # embedding models aren't chat models
+    assert api.models()["qwen3-coder-30b"] == "local" and nc.fmt_cost(0) == "free (local)"
+    assert "authorization" not in {k.lower() for k in api.headers()}
+    monkeypatch.setenv("LOCALAI_API_KEY", "lai-secret")
+    assert api.headers()["Authorization"] == "Bearer lai-secret"      # when LocalAI is started with API keys
+    monkeypatch.delenv("LOCALAI_API_KEY")
+    bodies = []
+
+    def handler(req):
+        if req.url.path.endswith("/models"):
+            return httpx.Response(200, json={"data": [{"id": "qwen3-coder-30b"}]})
+        bodies.append((str(req.url), json.loads(req.content)))
+        return sse([{"choices": [{"delta": {"content": "Done."}}]}])
+
+    mock_http(monkeypatch, handler)
+    run(nc.send("hello"))
+    url, body = bodies[0]
+    assert url == "http://localhost:8080/v1/chat/completions" and body["model"] == "qwen3-coder-30b"
+    assert body["max_tokens"] == 4096                                  # a quarter of the default 16384 context
+    assert "Done." in plain(nc.st.output)
+
+
+def test_a_local_model_gets_a_context_that_fits_it(sandbox, monkeypatch):
+    monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
+        200, json={"data": [{"id": "m"}]}, request=httpx.Request("GET", url)))
+    nc.st.config = {"provider": "localai"}
+    assert nc.apply_config() is None
+    assert nc.local_context() == 16384
+    small = nc.context_budget("")
+    assert small < 16384 - 4608                                        # the reply (4096) and a margin are kept free
+    nc.st.config = {"provider": "localai", "providers": {"localai": {"context_tokens": 32768}}}
+    assert nc.apply_config() is None and nc.local_context() == 32768
+    assert nc.context_budget("") > small
+    nc.st.config = {"provider": "openai", "api_keys": {"openai": "k"}}
+    assert nc.apply_config() is None and nc.local_context() is None    # cloud APIs keep the global context
+
+
+def test_local_context_is_set_from_the_web_app(sandbox, monkeypatch):
+    monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
+        200, json={"data": [{"id": "m"}]}, request=httpx.Request("GET", url)))
+    nc.st.config = {"provider": "localai"}
+    nc.apply_config()
+    info = providers.describe_provider("localai")
+    assert info["local"] and info["context_tokens"] == 16384 and info["takes_base_url"] and not info["needs_key"]
+    providers.update_provider("localai", {"context_tokens": "24576", "base_url": "http://gpu-box:8080/v1"})
+    saved = nc.load_config()["providers"]["localai"]
+    assert saved == {"context_tokens": 24576, "base_url": "http://gpu-box:8080/v1"}
+    assert nc.API_PROVIDERS["localai"].url() == "http://gpu-box:8080/v1/chat/completions"
+    with pytest.raises(ValueError, match="number of tokens"):
+        providers.update_provider("localai", {"context_tokens": "lots"})
+    with pytest.raises(ValueError, match="between 1024"):
+        providers.update_provider("localai", {"context_tokens": "100"})
+    providers.update_provider("localai", {"context_tokens": "", "base_url": ""})   # back to the defaults
+    assert "providers" not in nc.load_config()
+    providers.update_provider("ollama", {"context_tokens": "12288"})
+    assert nc.load_config()["ollama_num_ctx"] == 12288 and providers.describe_provider("ollama")["context_tokens"] == 12288
+    providers.update_provider("openai", {"context_tokens": "999999"})            # not a local one: ignored
+    assert "openai" not in (nc.load_config().get("providers") or {})
+
+
+def test_web_provider_list_says_when_localai_is_down(sandbox, monkeypatch):
+    from api import server
+    monkeypatch.setattr(server, "nc", nc)
+    nc.st.config = {"provider": "openrouter", "openrouter_api_key": "k"}
+    nc.apply_config()
+
+    def down(url, **kw):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(nc.httpx, "get", down)
+    listed = run(server.api_providers())
+    rows = {p["id"]: p for p in listed["data"]}
+    ids = [p["id"] for p in listed["data"]]
+    assert ids[:5] == ["claude", "openrouter", "ollama", "localai", "lmstudio"]   # the local ones together
+    assert not rows["localai"]["ready"] and "isn't running" in rows["localai"]["problem"]
+    assert rows["localai"]["local"] and rows["localai"]["context_tokens"] == 16384
+
+
+def test_setup_offers_localai_next_to_ollama(sandbox, monkeypatch):
+    answers = iter(["4", "1", "32768", "1"])   # LocalAI → its first model → context → ask first
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+    monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
+        200, json={"data": [{"id": "qwen3-coder-30b"}]}, request=httpx.Request("GET", url)))
+    monkeypatch.setattr(nc, "rea_runtime", lambda: None)
+    nc.setup_wizard()
+    cfg = json.loads(nc.config_file().read_text())
+    assert cfg["provider"] == "localai" and cfg["models"]["localai"] == "qwen3-coder-30b"
+    assert cfg["providers"] == {"localai": {"context_tokens": 32768}}

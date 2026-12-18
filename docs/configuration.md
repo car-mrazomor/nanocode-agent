@@ -6,7 +6,7 @@ Settings live in `~/.nanocode/config.json` (readable only by you). Most are set 
 
 | Key | Values | Default | What it does |
 |---|---|---|---|
-| `provider` | `claude`, `openrouter`, `ollama`, or `openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `mistral`, `xai`, `together`, `fireworks`, `lmstudio`, `custom` | `claude` | Where the model runs ([more providers](providers.md)) |
+| `provider` | `claude`, `openrouter`, `ollama`, or `openai`, `anthropic`, `gemini`, `deepseek`, `groq`, `mistral`, `xai`, `together`, `fireworks`, `localai`, `lmstudio`, `custom` | `claude` | Where the model runs ([more providers](providers.md)) |
 | `models` | `{"claude": "...", "openrouter": "...", "ollama": "..."}` | `claude-opus-5-5`, `openrouter/auto-code` | Chosen model per provider |
 | `api_keys` | `{"openai": "sk-...", ...}` | | Keys for the [other providers](providers.md) (`/provider key <name> <key>`) |
 | `providers` | `{"custom": {"base_url", "api_key", "models", "headers", "max_tokens", "reasoning"}}` | | Your own OpenAI-compatible API, or changes to a built-in one ([more](providers.md#your-own-api-custom)) |
@@ -19,7 +19,8 @@ Settings live in `~/.nanocode/config.json` (readable only by you). Most are set 
 | `openrouter_api_key` | string | | OpenRouter key (or `OPENROUTER_API_KEY`) |
 | `ollama_url` | URL | `http://localhost:11434` | Ollama server (or `OLLAMA_HOST`) |
 | `ollama_num_ctx` | number | 8k, 16k or 32k from your RAM | Ollama context size |
-| `context_tokens` | number | `150000` | Context size used for the "context used" meter on cloud models |
+| `context_tokens` | number | `150000` | Context size of cloud models: the chat is trimmed to fit, and the "context used" meter measures against it |
+| `providers.localai.context_tokens`, `providers.lmstudio.context_tokens` | number | `16384` | The context a local model runs with ([more](providers.md#local-localai-and-lm-studio)) |
 | `auto_compact` | `true`, `false` | `true` | Summarize the chat before a message when it's over 80% of the context, instead of trimming old messages |
 | `prompt_cache` | `true`, `false` | `true` | Ask Claude models on OpenRouter to cache the prompt (much cheaper long chats) |
 | `agent_edits` | `true`, `false` | `false` | Let sub-agents edit files and run commands |
@@ -78,7 +79,7 @@ Example:
 | `NANOCODE_NO_UPDATE_CHECK=1` | Turn off the update check |
 | `OPENROUTER_API_KEY` | OpenRouter key, if not in the config |
 | `OLLAMA_HOST` | Ollama server, if not in the config |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY` | Keys for the [other providers](providers.md), if not in the config |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`, `XAI_API_KEY`, `TOGETHER_API_KEY`, `FIREWORKS_API_KEY`, `LOCALAI_API_KEY` | Keys for the [other providers](providers.md), if not in the config |
 | `NANOCODE_API_KEY`, `NANOCODE_API_HOST`, `NANOCODE_API_PORT` | The HTTP API's key, address and port ([more](api.md)) |
 | `NANOCODE_NO_SEARCH_INDEX=1` | Don't update the chat search index after each turn (`/search` still updates it) ([more](chats.md)) |
 | `NANOCODE_PROVIDER`, `NANOCODE_MODEL` | Provider and model for `nanocode github run` ([more](github.md)) |

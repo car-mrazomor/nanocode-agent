@@ -5444,7 +5444,7 @@ async function settingsPanel(out) {
   providersSection(out.querySelector("#provBox"), () => settingsPanel(out));
 }
 // Settings → Providers: every provider with whether it can be used; switch to one; save or remove its key, its
-// address (Ollama, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
+// address (Ollama, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
 // sent back by the server, only their first and last characters.
 async function providersSection(box, redraw) {
   box.innerHTML = '<div class="empty-note">loading providers…</div>';
@@ -5493,7 +5493,7 @@ async function providersSection(box, redraw) {
     list.appendChild(row);
     if (!editable || !(p.takes_key || p.takes_base_url)) continue;
     const edit = document.createElement("button");
-    edit.innerHTML = icon(p.takes_key ? "key" : "pencil") + " " + (p.takes_key && !p.key ? "Add key" : "Edit");
+    edit.innerHTML = icon(p.takes_key && !p.local ? "key" : "pencil") + " " + (p.takes_key && !p.key && p.needs_key !== false ? "Add key" : "Edit");
     edit.style.marginLeft = "6px";
     btns.appendChild(edit);
     const form = providerForm(p);
@@ -5549,7 +5549,12 @@ function providerForm(p) {
   }
   if (!p || p.takes_base_url) {
     html += field("base_url", "Base URL", p ? p.base_url : "", { placeholder: "https://api.example.com/v1", required: !p || p.user_added,
-      hint: p && p.id === "ollama" ? "where Ollama runs" : "the address before /chat/completions (it usually ends in /v1)" });
+      hint: p && p.id === "ollama" ? "where Ollama runs" : p && p.local ? "where " + p.label + "'s server runs (it ends in /v1)" :
+        "the address before /chat/completions (it usually ends in /v1)" });
+  }
+  if (p && p.local) {
+    html += field("context_tokens", "Context size", p.context_tokens ? String(p.context_tokens) : "", { placeholder: "16384",
+      hint: "tokens the model is loaded with (16k or more works best); the chat is trimmed to fit. Empty: the default" });
   }
   if (!p || p.takes_key) {
     const now = p && p.key ? (p.key_source === "env" ? "from the environment: " : "saved: ") + p.key : "";
@@ -5576,7 +5581,8 @@ function formBody(form, p) {
     const v = input.value.trim(), name = input.name;
     if (name === "api_key") { if (v) body.api_key = v; continue; }
     if (!p) { if (v) body[name] = v; continue; }
-    const before = name === "models" ? (p.models_list || []).join(", ") : name === "base_url" ? p.base_url || "" : p.label || "";
+    const before = name === "models" ? (p.models_list || []).join(", ") : name === "base_url" ? p.base_url || "" :
+      name === "context_tokens" ? (p.context_tokens ? String(p.context_tokens) : "") : p.label || "";
     if (v !== before) body[name] = v;
   }
   return body;
