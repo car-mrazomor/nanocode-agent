@@ -437,6 +437,8 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["rename"]:
             return await write_json(writer, 200, await self.rename(api_session_id(parts[2]), parse_json(body).get("title")))
+        if parts[:2] == ["v1", "cookbook"]:
+            return await self.cookbook(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if parts[:2] == ["v1", "email"]:
             return await self.email(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if method == "POST" and path == "/v1/log":
@@ -721,6 +723,84 @@ class ApiServer:
                     replies[part]["content"] = text
                 nc.save_session()
         return {"object": "nanocode.session", "id": session_id, "edited": True}
+
+    async def cookbook(self, method, rest, query, body, writer):
+        """The Cookbook (nanokit/cookbook.py): hardware, the models that fit, downloads, serves, servers. Looking is
+        allowed on a read-only server; starting, stopping and changing run commands, so they need edits allowed."""
+        try:
+            from nanokit import cookbook as cb
+        except ImportError:
+            raise ApiError(404, "the Cookbook needs nanokit/cookbook.py: nanocode update", "not_found") from None
+        data = parse_json(body) if method == "POST" and body else {}
+        if not isinstance(data, dict):
+            raise ApiError(400, "send a JSON object")
+        flag = lambda k: query.get(k) in ("1", "true")   # noqa: E731
+        call = lambda fn, *a, **k: asyncio.to_thread(fn, *a, **k)   # noqa: E731
+        try:
+            if method == "GET":
+                if rest == ["settings"]:
+                    return await write_json(writer, 200, await call(cb.settings))
+                if rest == ["hardware"]:
+                    return await write_json(writer, 200, await call(cb.hardware, query.get("server", "local"), flag("fresh")))
+                if rest == ["fit"]:
+                    num = lambda k, d: int(query[k]) if str(query.get(k, "")).lstrip("-").isdigit() else d   # noqa: E731
+                    manual = None
+                    if query.get("manual_vram") or query.get("manual_ram"):
+                        manual = {"gpus": num("manual_gpus", 0), "vram": float(query.get("manual_vram") or 0),
+                                  "ram": float(query.get("manual_ram") or 0), "backend": query.get("manual_backend", "")}
+                    if flag("refresh"):
+                        await call(cb.refresh_catalog, True)
+                    gpus = num("gpus", -1)
+                    out = await call(cb.fit, query.get("server", "local"), fresh=flag("fresh"),
+                                     gpus=None if gpus < 0 else gpus, ctx=num("ctx", 32768), quant=query.get("quant", ""),
+                                     use_case=query.get("use", "general"), search=query.get("q", ""), fit_only=flag("fit_only"),
+                                     engine=query.get("engine", ""), ignore_gpu=flag("no_gpu"), ignore_ram=flag("no_ram"),
+                                     manual=manual, sort=query.get("sort", "score"))
+                    return await write_json(writer, 200, out)
+                if rest == ["search"]:
+                    hw = await call(cb.hardware, query.get("server", "local"))
+                    rows = await call(cb.search_hf, query.get("q", ""))
+                    return await write_json(writer, 200, {"models": cb.rank(hw, models=rows, ctx=int(query.get("ctx") or 32768))})
+                if rest == ["gguf"]:
+                    return await write_json(writer, 200, {"files": await call(cb.gguf_files, query.get("repo", ""))})
+                if rest == ["cached"]:
+                    return await write_json(writer, 200, {"models": await call(cb.cached, query.get("server", "local"))})
+                if rest == ["dependencies"]:
+                    return await write_json(writer, 200, await call(cb.dependencies, query.get("server", "local"), flag("fresh")))
+                if rest == ["tasks"]:
+                    return await write_json(writer, 200, {"tasks": await call(cb.tasks, not flag("cached"))})
+                if len(rest) == 3 and rest[0] == "tasks" and rest[2] == "log":
+                    return await write_json(writer, 200, {"log": await call(cb.log_of, rest[1])})
+            if method == "POST":
+                if rest == ["serve"] and data.get("dry_run"):
+                    return await write_json(writer, 200, await call(cb.serve, data))
+                self.need_edits("the Cookbook (it runs commands)")
+                if rest == ["settings"]:
+                    return await write_json(writer, 200, await call(cb.set_settings, data))
+                if rest == ["servers"]:
+                    return await write_json(writer, 200, await call(cb.save_server, data))
+                if rest == ["key"]:
+                    return await write_json(writer, 200, await call(cb.make_key))
+                if len(rest) == 3 and rest[0] == "servers" and rest[2] == "test":
+                    return await write_json(writer, 200, await call(cb.test_server, rest[1]))
+                if len(rest) == 3 and rest[0] == "servers" and rest[2] == "trust":
+                    return await write_json(writer, 200, await call(cb.trust_server, rest[1], data.get("fingerprint")))
+                if len(rest) == 3 and rest[0] == "servers" and rest[2] == "delete":
+                    return await write_json(writer, 200, await call(cb.delete_server, rest[1]))
+                if rest == ["download"]:
+                    return await write_json(writer, 200, await call(cb.download, data))
+                if rest == ["serve"]:
+                    return await write_json(writer, 200, await call(cb.serve, data))
+                if rest == ["install"]:
+                    return await write_json(writer, 200, await call(cb.install, data))
+                if rest == ["catalog"]:
+                    return await write_json(writer, 200, await call(cb.refresh_catalog, True))
+                if len(rest) == 3 and rest[0] == "tasks" and rest[2] in ("stop", "remove"):
+                    fn = cb.stop if rest[2] == "stop" else cb.remove
+                    return await write_json(writer, 200, await call(fn, rest[1]))
+            raise ApiError(404, f"{method} /v1/cookbook/{'/'.join(rest)} isn't an endpoint", "not_found")
+        except cb.CookbookError as e:
+            raise ApiError(400, str(e)) from None
 
     async def email(self, method, rest, query, body, writer):
         """The page's mailbox (nanokit/email.py: the same IMAP/SMTP as the model's email tools): folders, a list,
@@ -1902,6 +1982,14 @@ async def serve(module, host=None, port=None, yes=False):
     except OSError as e:
         say(f"{nc.RED}⏺ can't listen on {host}:{port}: {e}{nc.RESET}")
         return 1
+    cookbook = sys.modules.get("nanokit.cookbook")
+    if cookbook is None:
+        try:
+            from nanokit import cookbook
+        except ImportError:
+            cookbook = None
+    if cookbook is not None:                         # served models that stopped while nanocode was closed
+        asyncio.get_running_loop().run_in_executor(None, cookbook.check_on_start)
     shown = key if (os.environ.get("NANOCODE_API_KEY") is None and sys.stderr.isatty()) else key[:4] + "…"
     say(f"{nc.GREEN}⏺ nanocode API{nc.RESET} on http://{host}:{port}/v1  {nc.DIM}·  {nc.pretty_model(nc.st.model)} · "
           f"{nc.provider_label()} · {os.getcwd()}{nc.RESET}\n"

@@ -10,6 +10,7 @@ nanokit/commands.py
 nanokit/compare.py
 nanokit/cron.py
 nanokit/editor.py
+nanokit/cookbook.py
 nanokit/email.py
 nanokit/environments.py
 nanokit/formatters.py

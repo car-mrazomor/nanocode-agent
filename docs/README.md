@@ -24,6 +24,7 @@ nanocode is a small, hackable coding agent with a chat app in your browser (`nan
 | [Voice](voice.md) | Replies read aloud, and speaking your messages |
 | [Compare](compare.md) | One prompt, several models, side by side |
 | [Email](email.md) | Inbox triage, drafts and sending over IMAP/SMTP |
+| [Cookbook](cookbook.md) | Open models on your machines: what fits, downloads, serving (llama.cpp, Ollama, vLLM, MLX), over SSH too |
 | [Background shells](shells.md) | Dev servers, watchers and REPLs |
 | [Memory, skills and learning](memory-and-skills.md) | What nanocode remembers and how it improves |
 | [Reverse engineering (REA)](rea.md) | The bundled REA MCP server |

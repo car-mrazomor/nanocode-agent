@@ -347,10 +347,11 @@ def sync_user_providers():
         label = str(value.get("label") or name)
         desc = str(value.get("description") or value.get("base_url"))
         current = nc.API_PROVIDERS.get(name)
+        local = value.get("local") is True               # a model you run yourself (the Cookbook's): sized like LocalAI
         if current is None:
-            nc.API_PROVIDERS[name] = Provider(name, label, desc, "", needs_key=False, max_tokens=None)
+            nc.API_PROVIDERS[name] = Provider(name, label, desc, "", needs_key=False, max_tokens=None, local=local)
         else:
-            current.label, current.desc = label, desc
+            current.label, current.desc, current.local = label, desc, local
         nc.PROVIDERS[name] = ("api", label, desc)
         USER_ADDED.add(name)
 
@@ -479,7 +480,13 @@ def update_provider(name, data, create=False):
             raise ValueError("a provider you added needs its base URL")
         else:
             settings.pop("base_url", None)           # back to the built-in address
-    if "context_tokens" in data and nc.API_PROVIDERS.get(name) and nc.API_PROVIDERS[name].local:
+    if user and "local" in data:
+        if data["local"] is True:
+            settings["local"] = True
+        else:
+            settings.pop("local", None)
+    local = settings.get("local") is True if user else bool(nc.API_PROVIDERS.get(name) and nc.API_PROVIDERS[name].local)
+    if "context_tokens" in data and local:
         tokens = check_context(data["context_tokens"])
         if tokens and tokens != LOCAL_CONTEXT:
             settings["context_tokens"] = tokens

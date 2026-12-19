@@ -1424,6 +1424,159 @@ main.welcome #composer { margin-bottom: 30vh; }
   .mail-bar .mbtn .lbl { display: none; }
 }
 
+/* ── Cookbook: open models on your machines (Odysseus's Cookbook) ── */
+.theme-win.cook-win { width: min(780px, 92vw); height: min(86vh, 880px); max-height: none; top: 24px; gap: 8px; font-size: 12px; }
+.cook-win .win-head { margin-bottom: 0; }
+.cb-tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; overflow-x: auto; scrollbar-width: none; }
+.cb-tab {
+  appearance: none; background: transparent; height: auto; padding: 6px 14px; font-size: 12px; color: color-mix(in srgb, var(--fg) 55%, transparent);
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.cb-tab .i { width: 12px; height: 12px; }
+.cb-tab:hover { color: var(--fg); background: transparent; border-color: transparent; border-bottom-color: color-mix(in srgb, var(--fg) 25%, transparent); }
+.cb-tab.on, .cb-tab.on:hover { color: var(--red); border-bottom-color: var(--red); }
+.cb-tab[hidden] { display: none; }
+.cb-count { font-size: 9px; font-weight: 700; min-width: 15px; height: 15px; line-height: 15px; border-radius: 8px; padding: 0 4px; background: var(--red); color: var(--bg); text-align: center; }
+.cb-errdot { width: 5px; height: 5px; border-radius: 50%; background: var(--color-error); animation: cb-pulse 2s ease-in-out infinite; }
+@keyframes cb-pulse { 50% { opacity: .35; } }
+.cb-srvbar { display: flex; align-items: center; gap: 6px; flex: none; font-size: 11px; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.cb-srvbar select { height: 26px; padding: 0 8px; font-size: 11px; border-radius: 6px; min-width: 160px; }
+.cb-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; overscroll-behavior: contain; padding-bottom: 6px; }
+.cb-card { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--fg) 2%, var(--bg)); display: flex; flex-direction: column; gap: 8px; }
+.cb-card h2 { margin: 0; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.cb-card h2 .i { width: 13px; height: 13px; color: var(--red); }
+.cb-card h2 .grow { flex: 1; }
+.cb-desc { margin: 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 60%, transparent); line-height: 1.45; }
+.cb-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.cb-row .grow { flex: 1; }
+#cookWin .cb-row input[type="text"], #cookWin .cb-row input[type="password"], #cookWin .cb-row input[type="number"], #cookWin .cb-row select, #cookWin .cb-form input:not([type="checkbox"]), #cookWin .cb-form select {
+  height: 28px; padding: 0 8px; font-size: 12px; border-radius: 6px; min-width: 0; width: auto; background: var(--bg);
+}
+#cookWin .cb-row input.wide { flex: 1; min-width: 160px; }
+.cbtn {
+  height: 28px; padding: 0 10px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg);
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.cbtn .i { width: 12px; height: 12px; }
+.cbtn:hover { background: color-mix(in srgb, var(--fg) 8%, var(--bg)); border-color: color-mix(in srgb, var(--red) 55%, var(--border)); }
+.cbtn.go { background: var(--red); border-color: var(--red); color: var(--bg); font-weight: 600; }
+.cbtn.go:hover { background: color-mix(in srgb, var(--red) 85%, var(--fg)); color: var(--bg); }
+.cbtn.on { background: color-mix(in srgb, var(--red) 15%, transparent); border-color: color-mix(in srgb, var(--red) 45%, transparent); color: var(--red); }
+.cbtn.small { height: 22px; padding: 0 7px; font-size: 10px; }
+.cbtn.danger:hover { color: var(--color-error); border-color: var(--color-error); }
+.cb-empty { padding: 26px 10px; text-align: center; color: color-mix(in srgb, var(--fg) 50%, transparent); font-size: 12px; line-height: 1.6; }
+.cb-note { font-size: 11px; padding: 7px 10px; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--color-warning) 45%, var(--border)); background: color-mix(in srgb, var(--color-warning) 8%, transparent); line-height: 1.45; }
+/* hardware */
+.cb-hw { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.cb-chip { font-size: 10px; padding: 0 8px; height: 19px; border-radius: 6px; background: color-mix(in srgb, var(--fg) 8%, transparent); display: inline-flex; align-items: center; gap: 4px; border: 0; color: var(--fg); }
+button.cb-chip { cursor: pointer; }
+button.cb-chip:hover { background: color-mix(in srgb, var(--fg) 14%, transparent); border: 0; }
+.cb-chip.off { opacity: .35; text-decoration: line-through; }
+.cb-chip.gpu { background: color-mix(in srgb, var(--color-success) 14%, transparent); color: var(--color-success); font-weight: 600; }
+.cb-chip.err { background: color-mix(in srgb, var(--color-error) 14%, transparent); color: var(--color-error); }
+.cb-gpus { display: inline-flex; gap: 2px; }
+.cb-gpus button { height: 24px; min-width: 24px; padding: 0 6px; font-size: 10px; border-radius: 4px; background: none; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.cb-gpus button.on { background: var(--red); color: var(--bg); border-color: var(--red); }
+/* the ranking */
+.hw-list { display: flex; flex-direction: column; gap: 1px; max-height: 52vh; overflow-y: auto; border-top: 1px solid var(--border); }
+.hw-row { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 6px; cursor: pointer; font-size: 11px; transition: background .1s; }
+.hw-row:hover { background: color-mix(in srgb, var(--fg) 6%, transparent); }
+.hw-row.have { opacity: .55; }
+.hw-row.on { background: color-mix(in srgb, var(--red) 8%, transparent); }
+.hw-head { cursor: default; position: sticky; top: 0; z-index: 1; background: var(--panel); border-bottom: 1px solid var(--border); padding: 4px 8px; }
+.hw-head:hover { background: var(--panel); }
+.hw-head .hw-c { font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; color: color-mix(in srgb, var(--fg) 55%, transparent); cursor: pointer; user-select: none; }
+.hw-head .hw-c.sorted { color: var(--red); }
+.hw-c { flex: none; white-space: nowrap; color: color-mix(in srgb, var(--fg) 70%, transparent); }
+.hw-fit { width: 62px; font-weight: 700; text-transform: uppercase; font-size: 9px; }
+.hw-fit.perfect { color: #50fa7b; } .hw-fit.good { color: #f1fa8c; } .hw-fit.marginal { color: #ffb86c; } .hw-fit.too_tight { color: #ff5555; }
+.hw-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; color: var(--fg); }
+.hw-vram { width: 46px; } .hw-par { width: 44px; } .hw-q { width: 62px; overflow: hidden; text-overflow: ellipsis; } .hw-ctx { width: 36px; }
+.hw-tps { width: 54px; } .hw-score { width: 38px; font-weight: 700; color: var(--fg); } .hw-eng { width: 62px; }
+.hw-tag { display: inline-block; padding: 0 4px; border-radius: 4px; margin-left: 4px; font-size: 8px; font-weight: 600; vertical-align: 1px; background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+.hw-tag.have { background: color-mix(in srgb, var(--color-success) 18%, transparent); color: var(--color-success); }
+.hw-panel {
+  border: 1px solid var(--border); border-left: 3px solid var(--red); border-radius: 0 6px 6px 6px; background: var(--panel); padding: 10px 12px; margin: 2px 0 6px;
+  display: flex; flex-direction: column; gap: 8px; animation: hw-in .15s ease-out;
+}
+@keyframes hw-in { from { opacity: 0; transform: translateY(-4px); } }
+.hw-panel .t { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; flex-wrap: wrap; }
+.hw-badge { font-size: 9px; padding: 2px 8px; border-radius: 10px; background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); font-weight: 600; }
+.hw-panel a { font-size: 11px; font-weight: 400; }
+.hw-panel .why { font-size: 11px; color: color-mix(in srgb, var(--fg) 65%, transparent); font-weight: 400; }
+/* models on a machine, and the serve form */
+.cb-models { display: flex; flex-direction: column; gap: 6px; }
+.cb-model { border: 1px solid var(--border); border-radius: 8px; background: color-mix(in srgb, var(--fg) 3%, transparent); }
+.cb-model > .h { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; }
+.cb-model > .h:hover { background: color-mix(in srgb, var(--fg) 4%, transparent); }
+.cb-model .n { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-model .s { font-size: 10px; color: color-mix(in srgb, var(--fg) 55%, transparent); white-space: nowrap; }
+.cb-model.open { border-color: color-mix(in srgb, var(--red) 45%, var(--border)); }
+.cb-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; padding: 0 10px 10px; }
+.cb-form label { display: flex; flex-direction: column; gap: 3px; font-size: 10px; font-weight: 600; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.cb-form label.wide { grid-column: 1 / -1; }
+#cookWin .cb-form input[type="checkbox"] { width: 14px; height: 14px; margin: 0; padding: 0; accent-color: var(--red); }
+.cb-form label.check { flex-direction: row; align-items: center; gap: 6px; font-weight: 400; font-size: 11px; color: var(--fg); }
+.cb-form .cmd { grid-column: 1 / -1; margin: 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: color-mix(in srgb, var(--fg) 4%, transparent); font: 11px/1.45 var(--font-family); white-space: pre-wrap; word-break: break-all; }
+.cb-form .acts { grid-column: 1 / -1; display: flex; gap: 6px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+/* tasks */
+.cb-section { display: flex; flex-direction: column; gap: 6px; }
+.cb-sec-h { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: color-mix(in srgb, var(--fg) 5%, transparent); font-weight: 600; }
+.cb-sec-h .grow { flex: 1; }
+.cb-dot { width: 8px; height: 8px; border-radius: 50%; background: #777; flex: none; }
+.cb-dot.ok { background: #50fa7b; box-shadow: 0 0 8px 1px color-mix(in srgb, #50fa7b 55%, transparent); }
+.cb-dot.bad { background: var(--color-error); }
+.cb-task { border: 1px solid var(--border); border-left: 3px solid color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--fg) 3%, var(--bg)); animation: msg-enter .2s ease-out both; }
+.cb-task[data-st="running"], .cb-task[data-st="ready"] { border-left-color: #50fa7b; }
+.cb-task[data-kind="download"][data-st="running"] { border-left-color: #00aaff; }
+.cb-task[data-st="starting"] { border-left-color: var(--color-warning, #f0ad4e); }
+.cb-task[data-st="error"] { border-left-color: var(--color-error); }
+.cb-task-h { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: color-mix(in srgb, var(--fg) 6%, transparent); min-height: 32px; cursor: pointer; }
+.cb-type { text-transform: uppercase; font-size: 9px; font-weight: 600; letter-spacing: .5px; padding: 1px 5px; border-radius: 3px; width: 64px; text-align: center; flex: none;
+  background: color-mix(in srgb, #00aaff 16%, transparent); color: #00aaff; }
+.cb-type.serve, .cb-type.done { background: color-mix(in srgb, #50fa7b 16%, transparent); color: #50fa7b; }
+.cb-type.install { background: color-mix(in srgb, var(--hl-keyword, #c678dd) 18%, transparent); color: var(--hl-keyword, #c678dd); }
+.cb-tname { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-wave { font-family: var(--font-family); font-size: 10px; color: #50fa7b; letter-spacing: -1px; }
+.cb-st { font-size: 9px; padding: 1px 6px; border-radius: 3px; font-weight: 600; line-height: 16px; white-space: nowrap; background: color-mix(in srgb, var(--fg) 10%, transparent); }
+.cb-st.ready, .cb-st.running { background: color-mix(in srgb, #50fa7b 20%, transparent); color: #50fa7b; }
+.cb-st.downloading { background: color-mix(in srgb, #00aaff 20%, transparent); color: #00aaff; }
+.cb-st.starting, .cb-st.stopped { background: color-mix(in srgb, var(--color-warning, #f0ad4e) 18%, transparent); color: var(--color-warning, #f0ad4e); }
+.cb-st.error { background: color-mix(in srgb, var(--color-error) 20%, transparent); color: var(--color-error); }
+.cb-st.done { background: color-mix(in srgb, #50fa7b 14%, transparent); color: #50fa7b; }
+.cb-task-sub { display: flex; gap: 12px; padding: 4px 10px 6px; font-size: 10px; color: color-mix(in srgb, var(--fg) 55%, transparent); flex-wrap: wrap; }
+.cb-task-sub code { font-size: 10px; }
+.cb-task-body { padding: 0 10px 10px; display: flex; flex-direction: column; gap: 6px; }
+.cb-task:not(.open) .cb-task-body pre { display: none; }
+.cb-task-body pre { margin: 0; padding: 8px 10px; background: color-mix(in srgb, var(--fg) 4%, transparent); border: 1px solid var(--border); border-radius: 6px; font: 11px/1.45 var(--font-family); white-space: pre-wrap; word-break: break-all; max-height: 200px; overflow-y: auto; }
+.cb-diag { padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--color-error) 8%, transparent); border: 1px solid color-mix(in srgb, var(--color-error) 30%, transparent); font-size: 11px; display: flex; flex-direction: column; gap: 6px; }
+.cb-diag b { color: var(--color-error); }
+.cb-menu { position: fixed; z-index: 1070; min-width: 180px; padding: 4px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); display: flex; flex-direction: column; }
+.cb-menu button { all: unset; box-sizing: border-box; display: flex; gap: 8px; align-items: center; padding: 6px 9px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+.cb-menu button .i { width: 13px; height: 13px; color: var(--red); }
+.cb-menu button:hover { background: color-mix(in srgb, var(--fg) 8%, transparent); }
+/* packages and servers */
+.cb-pkg { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.cb-pkg .n { font-weight: 600; font-size: 12px; }
+.cb-pkg .d { font-size: 11px; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.cb-pkg .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.cb-ok { color: var(--color-success); font-size: 11px; font-weight: 600; display: inline-flex; gap: 4px; align-items: center; }
+.cb-na { font-size: 11px; opacity: .5; }
+.cb-srv { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.cb-srv .t { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.cb-srv .t .grow { flex: 1; }
+.cb-srv .msg { font-size: 11px; font-weight: 400; }
+.cb-srv .msg.ok { color: var(--color-success); } .cb-srv .msg.err { color: var(--color-error); }
+.cb-key { width: 100%; min-height: 54px; font: 11px/1.4 var(--font-family); resize: vertical; }
+[data-panel="cookbook"].cb-live, [data-panel="cookbook"].cb-err { position: relative; }
+[data-panel="cookbook"].cb-live::after, [data-panel="cookbook"].cb-err::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; top: 8px; right: 10px; background: var(--color-success, #4caf50); animation: cb-pulse 2s ease-in-out infinite; }
+[data-panel="cookbook"].cb-err::after { background: var(--color-error); }
+.rail-btn[data-panel="cookbook"]::after { top: 5px !important; right: 5px !important; }
+@media (max-width: 768px) {
+  .theme-win.cook-win { top: 0; left: 0; translate: none; width: 100vw; height: var(--app-h, 100dvh); border-radius: 0; border: 0; }
+  .hw-par, .hw-ctx, .hw-eng { display: none; }
+}
+
 /* ── Tool windows: every tool page opens over the chat in a window like the Theme one ── */
 .theme-win.tool-win { width: min(760px, 94vw); max-height: min(88vh, 860px); }
 .tool-win .win-body { display: block; padding: 2px 4px 6px; overscroll-behavior: contain; }
@@ -2472,6 +2625,8 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="i-folder" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
   <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
@@ -2661,6 +2816,21 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
     <div class="mc-actions"><button type="button" class="mc-close" id="mcClose" title="Close"><svg class="i"><use href="#i-x"/></svg>Close</button><span class="grow"></span>
       <div class="mc-split"><button type="button" class="mc-send" id="mcSend" title="Send (Ctrl+Enter)"><svg class="i"><use href="#i-send"/></svg>Send</button><button type="button" class="mc-send caret" id="mcCaret" title="More" aria-haspopup="true"><svg class="i"><use href="#i-down"/></svg></button>
         <div class="mail-menu" id="mcMenu" hidden><button type="button" id="mcDraft"><svg class="i"><use href="#i-file"/></svg>Save draft</button></div></div></div>
+  </div>
+</div>
+<div id="cookWrap" class="mail-layer" hidden>
+  <div id="cookWin" class="theme-win cook-win" role="dialog" aria-label="Cookbook">
+    <div class="win-head" id="cookHead"><h4><svg class="i"><use href="#i-book"/></svg><span>Cookbook</span></h4>
+      <span class="win-tools"><button class="win-btn" id="cookClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+    <div class="cb-tabs" role="tablist">
+      <button class="cb-tab" data-tab="active" hidden><svg class="i"><use href="#i-play"/></svg>Active<span class="cb-count" id="cbCount">0</span><span class="cb-errdot" id="cbErr" hidden></span></button>
+      <button class="cb-tab" data-tab="launch"><svg class="i"><use href="#i-flame"/></svg>Launch</button>
+      <button class="cb-tab on" data-tab="download"><svg class="i"><use href="#i-download"/></svg>Download</button>
+      <button class="cb-tab" data-tab="deps"><svg class="i"><use href="#i-box"/></svg>Dependencies</button>
+      <button class="cb-tab" data-tab="settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
+    </div>
+    <div class="cb-srvbar" id="cbSrvBar"><span>Server</span><select id="cbServer" aria-label="Server"></select><span id="cbSrvNote"></span></div>
+    <div class="cb-body" id="cbBody"></div>
   </div>
 </div>
 <div id="menuPop" class="pop" hidden></div>
@@ -4596,6 +4766,7 @@ async function command(text, opts) {
 const PANELS = [
   { id: "notes", label: "Notes", icon: "note", desc: "Your notes: lists, todos and reminders. The model can read and change them too." },
   { id: "email", label: "Email", icon: "mail", desc: "Your mailbox: read, search, reply. The model can read it and write emails you check before they go." },
+  { id: "cookbook", label: "Cookbook", icon: "book", desc: "Open models on your own machines: what fits the hardware, downloads, and serving them (llama.cpp, Ollama, vLLM, MLX), here or on servers over SSH." },
   { id: "notebooks", label: "Notebooks", icon: "notebook", desc: "The project's Python notebooks, run on Jupyter. The model can read, change and run them too." },
   { id: "memory", label: "Memory", icon: "brain", cmd: "/memory", desc: "What nanocode remembers about you and this project.",
     forms: [{ placeholder: "Remember something… (e.g. use pnpm, not npm)", run: (v) => "# " + v, button: "Remember" }] },
@@ -4665,6 +4836,7 @@ function openPanel(id, arg) {
   if (id === "notes") return toggleNotes(undefined, "notes");
   if (id === "notebooks") return toggleNotes(undefined, "books");
   if (id === "email") return $("mailWrap").hidden ? openMail() : closeMail();
+  if (id === "cookbook") return $("cookWrap").hidden ? openCook() : closeCook();
   if (id === "search") return openSearch(arg);
   const p = PANELS.find((x) => x.id === id);
   if (!p) return;
@@ -6982,6 +7154,7 @@ document.addEventListener("keydown", (e) => {
     if (!$("drawWrap").hidden) { closeDrawing(); return; }
     if (!$("noteWrap").hidden) { closeNote(); return; }
     if (mailEscape()) return;
+    if (cookEscape()) return;
     if (!$("notesPane").hidden && (!$("toolWrap").hidden || !$("themeWrap").hidden) === false && document.activeElement !== $("input")) { toggleNotes(false); return; }
     closeTheme(); closeTool(); document.body.classList.remove("menu");
   }
@@ -7734,6 +7907,696 @@ function mailEscape() {
   if (!$("mailSetup").hidden && mail.settings && mail.settings.set_up) { mailSetupView(false); if (!mail.loaded) mailLoad(); return true; }
   if (mail.selecting) { mailSelecting(false); return true; }
   closeMail();
+  return true;
+}
+// --- Cookbook: open models on your machines (nanokit/cookbook.py over /v1/cookbook). What fits the hardware, downloads,
+// serving with llama.cpp / Ollama / vLLM / MLX; a served model becomes a provider in the model picker. ---
+const cook = { tab: "download", server: "local", servers: [], settings: null, fit: null, hw: {}, cached: {}, tasks: [], timer: null,
+               openRow: null, openModel: null, fitSeq: 0, pollSeq: 0, opts: { gpus: -1, ctx: 32768, quant: "", use: "general", engine: "", q: "",
+               fit_only: false, sort: "score", rev: false, no_gpu: false, no_ram: false } };
+try { Object.assign(cook.opts, JSON.parse(localStorage.getItem("nc.cook.fit") || "{}"), { q: "" }); } catch (e) { /* fresh */ }
+const CB_ENGINE = { "llama.cpp": "llama.cpp", ollama: "Ollama", vllm: "vLLM", mlx: "MLX" };
+const CB_WAVE = ["▁▂▃", "▂▃▄", "▃▄▅", "▄▅▆", "▅▆▅", "▆▅▄", "▅▄▃", "▄▃▂", "▃▂▁"];
+const cbEl = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const cbGb = (n) => n == null ? "?" : n >= 100 ? Math.round(n) + "G" : n.toFixed(1) + "G";
+const cbCtx = (n) => !n ? "auto" : n >= 1024 ? Math.round(n / 1024) + "k" : String(n);
+const cbSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB" : Math.round(b / 1e3) + " KB";
+const cbAgo = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? s + "s" : s < 3600 ? Math.floor(s / 60) + "m " + String(s % 60).padStart(2, "0") + "s" : Math.floor(s / 3600) + "h " + Math.floor(s % 3600 / 60) + "m"; };
+const cbServerName = (id) => (cook.servers.find((s) => s.id === id) || { name: id }).name;
+function cbSaveOpts() { try { localStorage.setItem("nc.cook.fit", JSON.stringify({ ...cook.opts, q: "" })); } catch (e) { /* private mode */ } }
+
+async function openCook(tab) {
+  const w = $("cookWrap");
+  if (w.hidden) { w.hidden = false; const st = $("cookWin").style; st.left = st.top = st.translate = ""; }
+  for (const n of document.querySelectorAll('[data-panel="cookbook"]')) n.classList.add("active");
+  if (matchMedia("(max-width: 768px)").matches) document.body.classList.remove("menu");
+  await cbLoadSettings();
+  await cbPoll(true);
+  cbTab(tab || (cook.tasks.some((t) => ["running", "starting", "ready"].includes(t.status)) ? "active" : cook.tab));
+}
+function closeCook() {
+  $("cookWrap").hidden = true;
+  cbMenuClose();
+  for (const n of document.querySelectorAll('[data-panel="cookbook"]')) n.classList.remove("active");
+}
+async function cbLoadSettings() {
+  try { cook.settings = await api("GET", "/v1/cookbook/settings"); } catch (e) { $("cbBody").innerHTML = '<div class="cb-empty"></div>'; $("cbBody").firstChild.textContent = "The Cookbook isn't available: " + e.message; return; }
+  cook.servers = cook.settings.servers;
+  if (!cook.servers.some((s) => s.id === cook.server)) cook.server = "local";
+  const sel = $("cbServer");
+  sel.innerHTML = "";
+  for (const s of cook.servers) { const o = document.createElement("option"); o.value = s.id; o.textContent = s.name + (s.host ? " · " + s.host : ""); sel.appendChild(o); }
+  sel.value = cook.server;
+}
+$("cbServer").onchange = () => { cook.server = $("cbServer").value; cook.fit = null; cook.openRow = cook.openModel = null; cbTab(cook.tab); };
+function cbTab(tab) {
+  cook.tab = tab;
+  for (const b of document.querySelectorAll(".cb-tab")) b.classList.toggle("on", b.dataset.tab === tab);
+  $("cbSrvBar").hidden = tab === "settings" || tab === "active";
+  cbMenuClose();
+  const body = $("cbBody");
+  body.innerHTML = "";
+  body.scrollTop = 0;
+  ({ active: cbActive, launch: cbLaunch, download: cbDownload, deps: cbDeps, settings: cbSettings })[tab]();
+}
+for (const b of document.querySelectorAll(".cb-tab")) b.onclick = () => cbTab(b.dataset.tab);
+
+// --- Download: one by name, or what fits this machine ---
+function cbDownload() {
+  const body = $("cbBody");
+  const direct = cbEl('<div class="cb-card"><h2>' + icon("download") + 'Direct download</h2>' +
+    '<p class="cb-desc">A Hugging Face repo (org/model), its link, or an Ollama model (qwen3:8b). For a GGUF repo, pick the quant.</p>' +
+    '<div class="cb-row"><input type="text" class="wide" id="cbRepo" placeholder="org/model-name, its link, or qwen3:8b" autocomplete="off" spellcheck="false">' +
+    '<select id="cbQuant" hidden aria-label="GGUF file"></select><button class="cbtn go" id="cbGet">' + icon("download") + 'Download</button></div></div>');
+  body.appendChild(direct);
+  let quantFor = "", quantTimer = null;
+  const repoIn = direct.querySelector("#cbRepo"), quantSel = direct.querySelector("#cbQuant");
+  repoIn.oninput = () => {
+    clearTimeout(quantTimer);
+    const v = repoIn.value.trim().replace(/^https?:\/\/(huggingface\.co|hf\.co)\//, "").split("/").slice(0, 2).join("/");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(v) || !/gguf/i.test(v)) { quantSel.hidden = true; quantFor = ""; return; }
+    quantTimer = setTimeout(async () => {
+      if (v === quantFor) return;
+      quantFor = v;
+      try {
+        const files = (await api("GET", "/v1/cookbook/gguf?repo=" + encodeURIComponent(v))).files;
+        quantSel.innerHTML = "";
+        for (const f of files) { const o = document.createElement("option"); o.value = f.include; o.textContent = f.quant + " · " + f.size_gb + " GB"; quantSel.appendChild(o); }
+        quantSel.hidden = !files.length;
+      } catch (e) { quantSel.hidden = true; }
+    }, 400);
+  };
+  const go = async () => {
+    const repo = repoIn.value.trim();
+    if (!repo) return repoIn.focus();
+    try {
+      await api("POST", "/v1/cookbook/download", { server: cook.server, repo, include: quantSel.hidden ? "" : quantSel.value });
+      toast("Downloading on " + cbServerName(cook.server), "success");
+      repoIn.value = ""; quantSel.hidden = true;
+      await cbPoll(true); cbTab("active");
+    } catch (e) { toast(e.message, "error"); }
+  };
+  direct.querySelector("#cbGet").onclick = go;
+  repoIn.onkeydown = (e) => { if (e.key === "Enter") go(); };
+
+  const scan = cbEl('<div class="cb-card"><h2>' + icon("cpu") + 'Scan / Download<span class="grow"></span>' +
+    '<button class="cbtn small" id="cbRescan" title="Look at the hardware again">' + icon("refresh") + 'Rescan</button>' +
+    '<button class="cbtn small" id="cbCatalog" title="Get the newest models from Hugging Face">' + icon("globe") + 'Update list</button></h2>' +
+    '<p class="cb-desc">The models this server can run, best first: how much memory each needs, how fast it should be, and how well it fits. Click one to download or run it.</p>' +
+    '<div class="cb-hw" id="cbHw"><span class="cb-chip">Looking at the hardware…</span></div>' +
+    '<div class="cb-row"><input type="text" class="wide" id="cbFind" placeholder="Search models… (qwen coder, 30b)" autocomplete="off" spellcheck="false">' +
+    '<button class="cbtn" id="cbHf" title="Search all of Hugging Face">' + icon("search") + 'Hugging Face</button></div>' +
+    '<div class="cb-row"><span class="cb-gpus" id="cbGpus"></span>' +
+    '<select id="cbUse" title="What for"><option value="general">General</option><option value="coding">Coding</option><option value="reasoning">Reasoning</option><option value="multimodal">Pictures too</option></select>' +
+    '<select id="cbEngine" title="Engine"><option value="">Every engine</option><option value="llama.cpp">llama.cpp</option><option value="ollama">Ollama</option><option value="vllm">vLLM</option><option value="mlx">MLX</option></select>' +
+    '<select id="cbQ" title="Quantization"><option value="">Any quant</option><option>Q4_K_M</option><option>Q5_K_M</option><option>Q6_K</option><option>Q8_0</option><option>Q3_K_M</option><option>BF16</option></select>' +
+    '<select id="cbCtxSel" title="Context: how much text it can hold"><option value="8192">8k ctx</option><option value="16384">16k ctx</option><option value="32768">32k ctx</option><option value="65536">64k ctx</option><option value="131072">128k ctx</option></select>' +
+    '<button class="cbtn small" id="cbFitOnly" title="Only the ones that fit">● fits</button></div>' +
+    '<div class="hw-list" id="cbList"></div></div>');
+  body.appendChild(scan);
+  const o = cook.opts;
+  for (const [id, key] of [["#cbUse", "use"], ["#cbEngine", "engine"], ["#cbQ", "quant"], ["#cbCtxSel", "ctx"]]) {
+    const el = scan.querySelector(id);
+    el.value = String(o[key]);
+    el.onchange = () => { o[key] = key === "ctx" ? Number(el.value) : el.value; cbSaveOpts(); cbFit(); };
+  }
+  const fitOnly = scan.querySelector("#cbFitOnly");
+  fitOnly.classList.toggle("on", o.fit_only);
+  fitOnly.onclick = () => { o.fit_only = !o.fit_only; fitOnly.classList.toggle("on", o.fit_only); cbSaveOpts(); cbFit(); };
+  let findTimer = null;
+  scan.querySelector("#cbFind").oninput = (e) => { clearTimeout(findTimer); findTimer = setTimeout(() => { o.q = e.target.value.trim(); cbFit(); }, 250); };
+  scan.querySelector("#cbHf").onclick = () => cbFit({ hf: true });
+  scan.querySelector("#cbRescan").onclick = () => cbFit({ fresh: true });
+  scan.querySelector("#cbCatalog").onclick = () => cbFit({ refresh: true });
+  cbFit();
+}
+async function cbFit(how) {
+  how = how || {};
+  const seq = ++cook.fitSeq, o = cook.opts, list = $("cbList");
+  if (!list) return;
+  if (how.fresh || how.refresh || !cook.fit) list.innerHTML = '<div class="cb-empty">' + (how.refresh ? "Getting the newest models from Hugging Face…" : how.fresh ? "Looking at the hardware…" : "Ranking models…") + "</div>";
+  const qs = new URLSearchParams({ server: cook.server, ctx: o.ctx, use: o.use, sort: o.sort });
+  if (o.gpus >= 0) qs.set("gpus", o.gpus);
+  for (const k of ["quant", "engine", "q"]) if (o[k]) qs.set(k, o[k]);
+  if (o.fit_only) qs.set("fit_only", "1");
+  if (o.no_gpu) qs.set("no_gpu", "1");
+  if (o.no_ram) qs.set("no_ram", "1");
+  if (how.fresh) qs.set("fresh", "1");
+  if (how.refresh) qs.set("refresh", "1");
+  try {
+    let data;
+    if (how.hf) {
+      if (!o.q) { toast("Type what to look for first", "warning"); return; }
+      list.innerHTML = '<div class="cb-empty">Searching Hugging Face…</div>';
+      data = await api("GET", "/v1/cookbook/search?" + new URLSearchParams({ server: cook.server, q: o.q, ctx: o.ctx }));
+      data.hardware = cook.hw[cook.server];
+    } else data = await api("GET", "/v1/cookbook/fit?" + qs);
+    if (seq !== cook.fitSeq) return;
+    cook.fit = data; cook.hw[cook.server] = data.hardware || cook.hw[cook.server];
+    if (!cook.cached[cook.server]) cbCached(cook.server).then(() => { if (seq === cook.fitSeq) cbRenderFit(); });
+    cbRenderHw(); cbRenderFit();
+  } catch (e) {
+    if (seq !== cook.fitSeq) return;
+    list.innerHTML = '<div class="cb-empty"></div>'; list.firstChild.textContent = e.message;
+    const hwEl = $("cbHw"); if (hwEl) { hwEl.innerHTML = '<span class="cb-chip err"></span>'; hwEl.firstChild.textContent = "Can't see the hardware"; }
+  }
+}
+async function cbCached(sid) {
+  try { cook.cached[sid] = (await api("GET", "/v1/cookbook/cached?server=" + encodeURIComponent(sid))).models; }
+  catch (e) { cook.cached[sid] = []; }
+  return cook.cached[sid];
+}
+function cbHave(id) {
+  const list = cook.cached[cook.server] || [];
+  return list.some((m) => m.repo === id && !m.incomplete && (m.kind === "ollama" || m.gguf.length || m.has_config));
+}
+function cbRenderHw() {
+  const hw = cook.hw[cook.server], el = $("cbHw"), gp = $("cbGpus");
+  if (!hw || !el) return;
+  const o = cook.opts, g = (hw.gpu_groups || [])[0];
+  el.innerHTML = "";
+  const chip = (text, cls, title, toggle) => {
+    const c = document.createElement(toggle ? "button" : "span");
+    c.className = "cb-chip " + (cls || ""); c.textContent = text; if (title) c.title = title;
+    if (toggle) { c.type = "button"; c.classList.toggle("off", !!o[toggle]); c.onclick = () => { o[toggle] = !o[toggle]; cbSaveOpts(); cbFit(); }; }
+    el.appendChild(c);
+  };
+  if (hw.gpu_error) chip("GPU driver error", "err", hw.gpu_error);
+  else if (g) chip((g.count > 1 ? g.count + "× " : "") + g.name.replace(/^NVIDIA (GeForce )?/, ""), "gpu", "Leave the GPU out of the ranking (click again to bring it back)", "no_gpu");
+  else chip("No GPU", "");
+  if (g) chip(cbGb(hw.gpu_vram_gb) + (hw.unified_memory ? " unified" : " VRAM"), "");
+  chip(hw.available_ram_gb + " / " + hw.total_ram_gb + " GB RAM", "", "Free / total memory. Click to leave it out", "no_ram");
+  if (hw.cpu_cores) chip(hw.cpu_cores + " cores", "", hw.cpu_name);
+  chip({ cuda: "CUDA", rocm: "ROCm", metal: "Metal", cpu_x86: "CPU", cpu_arm: "CPU (ARM)" }[hw.backend] || hw.backend, "");
+  gp.innerHTML = "";
+  const counts = ["RAM"];
+  if (g) { for (let n = 1; n <= g.count; n *= 2) counts.push(n); if (!counts.includes(g.count)) counts.push(g.count); }
+  for (const n of counts) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = n === "RAM" ? "RAM" : n === 1 ? "GPU" : n + " GPU";
+    b.title = n === "RAM" ? "Run from memory only (no GPU)" : "Use " + n + " GPU" + (n > 1 ? "s" : "");
+    const val = n === "RAM" ? 0 : n, cur = o.gpus < 0 ? (g ? g.count : 0) : o.gpus;
+    b.classList.toggle("on", cur === val);
+    b.onclick = () => { o.gpus = val; cbSaveOpts(); cbFit(); };
+    gp.appendChild(b);
+  }
+}
+function cbRenderFit() {
+  const list = $("cbList");
+  if (!list || !cook.fit) return;
+  const o = cook.opts, rows = cook.fit.models.slice();
+  if (o.rev) rows.reverse();
+  list.innerHTML = "";
+  const cols = [["fit", "Fit", "hw-fit", "score"], ["name", "Model", "hw-name", "newest"], ["vram", "VRAM", "hw-vram", "vram"], ["par", "Param", "hw-par", "params"],
+                ["q", "Quant", "hw-q", ""], ["ctx", "Ctx", "hw-ctx", "context"], ["tps", "Speed", "hw-tps", "speed"], ["score", "Score", "hw-score", "score"], ["eng", "Engine", "hw-eng", ""]];
+  const head = document.createElement("div");
+  head.className = "hw-row hw-head";
+  for (const [, label, cls, key] of cols) {
+    const c = document.createElement("span");
+    c.className = "hw-c " + cls + (key && key === o.sort ? " sorted" : "");
+    c.textContent = label + (key && key === o.sort ? (o.rev ? " ▲" : " ▼") : "");
+    if (key) c.onclick = () => { if (o.sort === key) o.rev = !o.rev; else { o.sort = key; o.rev = false; } cbSaveOpts(); cbFit(); };
+    head.appendChild(c);
+  }
+  list.appendChild(head);
+  if (!rows.length) { list.insertAdjacentHTML("beforeend", '<div class="cb-empty">No models match. Try another search, or <b>Hugging Face</b> to look everywhere.</div>'); return; }
+  for (const r of rows.slice(0, 250)) {
+    const have = cbHave(r.id);
+    const row = document.createElement("div");
+    row.className = "hw-row" + (have ? " have" : "") + (cook.openRow === r.id ? " on" : "");
+    row.innerHTML = '<span class="hw-c hw-fit ' + r.fit + '">' + r.fit.replace("_", " ") + '</span><span class="hw-name"></span>' +
+      '<span class="hw-c hw-vram">' + cbGb(r.required_gb) + '</span><span class="hw-c hw-par">' + (r.params_b >= 10 ? Math.round(r.params_b) : r.params_b) + 'B</span>' +
+      '<span class="hw-c hw-q"></span><span class="hw-c hw-ctx">' + cbCtx(r.ctx) + '</span><span class="hw-c hw-tps">' + (r.tps ? r.tps.toFixed(1) + " t/s" : "?") +
+      '</span><span class="hw-c hw-score">' + Math.round(r.score) + '</span><span class="hw-c hw-eng">' + (CB_ENGINE[r.engine] || r.engine) + "</span>";
+    const name = row.querySelector(".hw-name");
+    name.textContent = r.id;
+    name.title = r.id + " · " + r.use_case + (r.run_mode === "cpu_offload" ? " · partly in RAM" : r.run_mode === "cpu_only" ? " · on the CPU" : "");
+    if (r.moe) name.insertAdjacentHTML("beforeend", '<span class="hw-tag">MoE</span>');
+    if (have) name.insertAdjacentHTML("beforeend", '<span class="hw-tag have" title="Downloaded on this server">●</span>');
+    row.querySelector(".hw-q").textContent = r.quant;
+    row.onclick = () => { cook.openRow = cook.openRow === r.id ? null : r.id; cbRenderFit(); };
+    list.appendChild(row);
+    if (cook.openRow === r.id) list.appendChild(cbPanel(r, have));
+  }
+}
+function cbPanel(r, have) {
+  const p = document.createElement("div");
+  p.className = "hw-panel";
+  const hf = r.format !== "ollama" ? '<a href="https://huggingface.co/' + esc(r.id) + '" target="_blank" rel="noopener noreferrer">HF ↗</a>' : '<a href="https://ollama.com/library/' + esc(r.id.split(":")[0]) + '" target="_blank" rel="noopener noreferrer">Ollama ↗</a>';
+  p.innerHTML = '<div class="t"><span class="n"></span><span class="hw-badge">' + (CB_ENGINE[r.engine] || r.engine) + "</span>" + hf + "</div>" +
+    '<div class="why"></div><div class="cb-row"><select class="cb-pq" hidden aria-label="Which GGUF file"></select>' +
+    '<button class="cbtn go" data-a="run">' + icon("play") + (have ? "Run" : "Download & run") + '</button>' +
+    (have ? "" : '<button class="cbtn" data-a="get">' + icon("download") + "Download</button>") +
+    '<button class="cbtn" data-a="cfg">' + icon("sliders") + "Configure</button></div>";
+  p.querySelector(".n").textContent = r.id;
+  const mode = { gpu: "on the GPU", cpu_offload: "partly in RAM (slower)", cpu_only: "on the CPU", no_fit: "doesn't fit" }[r.run_mode];
+  p.querySelector(".why").textContent = "Needs about " + cbGb(r.required_gb).replace("G", " GB") + " at " + r.quant + " with " + cbCtx(r.ctx) +
+    " context · runs " + mode + (r.tps ? " · about " + Math.round(r.tps) + " tokens/s" : "") + ".";
+  const pq = p.querySelector(".cb-pq");
+  if (r.format === "gguf" && !have) {
+    api("GET", "/v1/cookbook/gguf?repo=" + encodeURIComponent(r.id)).then((d) => {
+      pq.innerHTML = "";
+      for (const f of d.files) { const o = document.createElement("option"); o.value = f.include; o.textContent = f.quant + " · " + f.size_gb + " GB"; pq.appendChild(o); }
+      const want = d.files.find((f) => f.quant === r.quant);
+      if (want) pq.value = want.include;
+      pq.hidden = !d.files.length;
+    }).catch(() => {});
+  }
+  const serveArgs = () => ({ engine: r.engine, model: r.format === "gguf" ? "" : r.id, ctx: r.ctx, use: true });
+  p.querySelector('[data-a="run"]').onclick = async () => {
+    try {
+      if (have || r.engine === "ollama") {
+        if (r.engine === "llama.cpp") return cbConfigure(r.id);
+        await api("POST", "/v1/cookbook/serve", { server: cook.server, ...serveArgs() });
+        toast("Starting " + r.id + ": it's added to the model picker when it's ready", "success");
+      } else {
+        await api("POST", "/v1/cookbook/download", { server: cook.server, repo: r.id, include: r.format === "gguf" ? pq.value || "*" + r.quant + "*.gguf" : "", then_serve: serveArgs() });
+        toast("Downloading " + r.id + ", then it starts", "success");
+      }
+      await cbPoll(true); cbTab("active");
+    } catch (e) { toast(e.message, "error"); }
+  };
+  const get = p.querySelector('[data-a="get"]');
+  if (get) get.onclick = async () => {
+    try {
+      await api("POST", "/v1/cookbook/download", { server: cook.server, repo: r.id, include: r.format === "gguf" ? pq.value || "*" + r.quant + "*.gguf" : "" });
+      toast("Downloading " + r.id, "success"); await cbPoll(true); cbTab("active");
+    } catch (e) { toast(e.message, "error"); }
+  };
+  p.querySelector('[data-a="cfg"]').onclick = () => have ? cbConfigure(r.id) : toast("Download it first: then Launch has every setting", "info");
+  return p;
+}
+function cbConfigure(repo) { cook.openModel = repo; cbTab("launch"); }
+
+// --- Launch: what's on the server, and serving it ---
+async function cbLaunch() {
+  const body = $("cbBody");
+  const card = cbEl('<div class="cb-card"><h2>' + icon("flame") + 'Models on this server<span class="grow"></span><button class="cbtn small" id="cbRescanModels">' + icon("refresh") + 'Rescan</button></h2>' +
+    '<p class="cb-desc">What\'s downloaded here (Hugging Face\'s cache and Ollama). Open one to serve it: when it\'s ready it shows up in the model picker.</p>' +
+    '<div class="cb-row"><input type="text" class="wide" id="cbModelFind" placeholder="Search models on this server…" autocomplete="off" spellcheck="false"></div>' +
+    '<div class="cb-models" id="cbModels"><div class="cb-empty">Looking…</div></div></div>');
+  body.appendChild(card);
+  card.querySelector("#cbRescanModels").onclick = async () => { $("cbModels").innerHTML = '<div class="cb-empty">Looking…</div>'; await cbCached(cook.server); cbRenderModels(); };
+  card.querySelector("#cbModelFind").oninput = () => cbRenderModels();
+  if (!cook.cached[cook.server]) await cbCached(cook.server);
+  if (cook.tab === "launch") cbRenderModels();
+}
+function cbRenderModels() {
+  const box = $("cbModels");
+  if (!box) return;
+  const find = ($("cbModelFind").value || "").toLowerCase();
+  const rows = (cook.cached[cook.server] || []).filter((m) => !find || m.repo.toLowerCase().includes(find));
+  box.innerHTML = "";
+  if (!rows.length) { box.innerHTML = '<div class="cb-empty">' + (find ? "None match." : "No models here yet: get one on the Download tab.") + "</div>"; return; }
+  for (const m of rows) {
+    const el = document.createElement("div");
+    el.className = "cb-model" + (cook.openModel === m.repo ? " open" : "");
+    el.innerHTML = '<div class="h"><span class="n"></span><span class="s"></span>' + m.engines.map((e) => '<span class="hw-badge">' + (CB_ENGINE[e] || e) + "</span>").join("") + "</div>";
+    el.querySelector(".n").textContent = m.repo;
+    el.querySelector(".s").textContent = (m.size ? cbSize(m.size) : "") + (m.kind === "ollama" ? " · Ollama" : m.gguf.length ? " · " + m.gguf.filter((g) => !g.mmproj).length + " GGUF" : "") + (m.incomplete ? " · incomplete" : "");
+    el.querySelector(".h").onclick = () => { cook.openModel = cook.openModel === m.repo ? null : m.repo; cbRenderModels(); };
+    if (cook.openModel === m.repo) el.appendChild(cbServeForm(m));
+    box.appendChild(el);
+  }
+  const open = box.querySelector(".cb-model.open");
+  if (open) open.scrollIntoView({ block: "nearest" });
+}
+function cbServeForm(m, prev) {
+  const f = document.createElement("div");
+  f.className = "cb-form";
+  const hw = cook.hw[cook.server] || {};
+  const engines = m.engines.filter((e) => e !== "mlx" || hw.backend === "metal" || !hw.backend).filter((e) => e !== "vllm" || !hw.backend || ["cuda", "rocm"].includes(hw.backend));
+  if (!engines.length) engines.push(m.engines[0]);
+  const ggufs = m.gguf.filter((g) => !g.mmproj && !/-0000[2-9]-of-|-000[1-9]\d-of-/.test(g.name)), projs = m.gguf.filter((g) => g.mmproj);
+  const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + "</option>";
+  f.innerHTML = '<label>Engine<select data-f="engine">' + engines.map((e) => opt(e, CB_ENGINE[e] || e)).join("") + "</select></label>" +
+    '<label class="wide" data-for="llama.cpp">GGUF file<select data-f="file">' + ggufs.map((g) => opt(g.path, g.name + " · " + cbSize(g.size))).join("") + "</select></label>" +
+    (projs.length ? '<label class="wide" data-for="llama.cpp">Vision (projector)<select data-f="mmproj">' + opt("", "none") + projs.map((g) => opt(g.path, g.name)).join("") + "</select></label>" : "") +
+    '<label>Port<input data-f="port" type="number" min="1024" max="65535" placeholder="auto"></label>' +
+    '<label>Context<input data-f="ctx" type="number" min="0" step="1024" placeholder="model default"></label>' +
+    '<label data-for="llama.cpp">Run on<select data-f="cpu">' + opt("", "GPU") + opt("1", "CPU only") + "</select></label>" +
+    '<label data-for="llama.cpp">KV cache<select data-f="kv">' + opt("", "f16 (best)") + opt("q8_0", "q8_0 (half)") + opt("q4_0", "q4_0 (quarter)") + "</select></label>" +
+    '<label data-for="vllm">GPUs (tensor parallel)<input data-f="tp" type="number" min="1" max="16" value="1"></label>' +
+    '<label data-for="vllm">GPU memory share<input data-f="gpu_mem" type="number" min="0.3" max="0.98" step="0.01" value="0.9"></label>' +
+    '<label data-for="vllm">Tool call parser<input data-f="tool_parser" type="text" placeholder="auto"></label>' +
+    '<label data-for="llama.cpp vllm">Which GPUs<input data-f="gpus" type="text" placeholder="all (or 0,1)"></label>' +
+    '<label data-for="llama.cpp vllm mlx">Name in the picker<input data-f="served_name" type="text" placeholder="auto"></label>' +
+    '<label class="wide">Extra arguments<input data-f="extra" type="text" placeholder="e.g. --n-cpu-moe 10" spellcheck="false"></label>' +
+    '<label class="check wide"><input type="checkbox" data-f="use" checked> Use it in the chat when it\'s ready</label>' +
+    '<pre class="cmd" title="The command it runs (the key is made when it starts)"></pre>' +
+    '<div class="acts"><span class="cb-desc warn"></span><button class="cbtn go" data-a="launch">' + icon("play") + "Launch</button></div>";
+  const field = (k) => f.querySelector('[data-f="' + k + '"]');
+  field("ctx").value = m.kind === "ollama" ? 16384 : cook.opts.ctx;
+  if (prev) for (const [k, v] of Object.entries(prev)) { const el = field(k); if (el && v != null && v !== "") { if (el.type === "checkbox") el.checked = !!v; else el.value = v === true ? "1" : v; } }
+  const values = () => {
+    const eng = field("engine").value, out = { server: cook.server, engine: eng };
+    for (const el of f.querySelectorAll("[data-f]")) {
+      const lab = el.closest("[data-for]");
+      if (lab && !lab.dataset.for.split(" ").includes(eng)) continue;
+      out[el.dataset.f] = el.type === "checkbox" ? el.checked : el.value;
+    }
+    if (eng !== "llama.cpp") out.model = m.kind === "ollama" ? m.repo : (m.path || m.repo);
+    if (eng === "mlx" || eng === "vllm") out.model = m.repo;
+    out.cpu = out.cpu === "1";
+    return out;
+  };
+  let t = null;
+  const preview = () => {
+    const eng = field("engine").value;
+    for (const lab of f.querySelectorAll("[data-for]")) lab.hidden = !lab.dataset.for.split(" ").includes(eng);
+    const warn = f.querySelector(".warn");
+    warn.textContent = cook.server !== "local" && (eng === "mlx" || eng === "ollama") ? "On a server, " + CB_ENGINE[eng] + " listens on the network without a key." : "";
+    clearTimeout(t);
+    t = setTimeout(async () => {
+      try { f.querySelector(".cmd").textContent = (await api("POST", "/v1/cookbook/serve", { ...values(), dry_run: true })).command; }
+      catch (e) { f.querySelector(".cmd").textContent = "⚠ " + e.message; }
+    }, 250);
+  };
+  f.addEventListener("input", preview);
+  f.addEventListener("change", preview);
+  preview();
+  f.querySelector('[data-a="launch"]').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const out = await api("POST", "/v1/cookbook/serve", values());
+      toast("Starting " + out.served_name + " on port " + out.port, "success");
+      await cbPoll(true); cbTab("active");
+    } catch (err) { toast(err.message, "error"); e.target.disabled = false; }
+  };
+  return f;
+}
+
+// --- Active: downloads, serves and installs, by server ---
+function cbActive() {
+  const body = $("cbBody");
+  body.innerHTML = "";
+  if (!cook.tasks.length) { body.innerHTML = '<div class="cb-empty">Nothing running. Download or launch a model and it shows here.</div>'; return; }
+  const by = {};
+  for (const t of cook.tasks.slice().reverse()) (by[t.server] = by[t.server] || []).push(t);
+  for (const [sid, ts] of Object.entries(by)) {
+    const sec = document.createElement("div");
+    sec.className = "cb-section";
+    const live = ts.some((t) => ["running", "starting", "ready"].includes(t.status)), bad = ts.some((t) => t.unreachable);
+    sec.innerHTML = '<div class="cb-sec-h"><span class="cb-dot ' + (bad ? "bad" : live ? "ok" : "") + '"></span><span></span><span class="grow"></span>' +
+      '<button class="cbtn small" data-a="clear">' + icon("trash") + "Clear finished</button>" + (live ? '<button class="cbtn small danger" data-a="stopall">' + icon("stop") + "Stop all</button>" : "") + "</div>";
+    sec.querySelector(".cb-sec-h span:nth-child(2)").textContent = cbServerName(sid) + (bad ? " · can't be reached" : "");
+    sec.querySelector('[data-a="clear"]').onclick = async () => { for (const t of ts.filter((x) => !["running", "starting", "ready"].includes(x.status))) await api("POST", "/v1/cookbook/tasks/" + t.id + "/remove").catch(() => {}); cbPoll(true); };
+    const sa = sec.querySelector('[data-a="stopall"]');
+    if (sa) sa.onclick = async () => {
+      if (await choose("Stop everything running on " + cbServerName(sid) + "?", [{ key: "go", label: "Stop all", danger: true }, { key: null, label: "Cancel" }]) !== "go") return;
+      for (const t of ts.filter((x) => ["running", "starting", "ready"].includes(x.status))) await api("POST", "/v1/cookbook/tasks/" + t.id + "/stop").catch(() => {});
+      cbPoll(true);
+    };
+    for (const t of ts) sec.appendChild(cbTaskCard(t));
+    body.appendChild(sec);
+  }
+}
+const cbOpenLogs = new Set();
+function cbStatus(t) {
+  if (t.unreachable) return ["error", "unreachable"];
+  if (t.kind === "download" && t.status === "running") return ["downloading", (t.progress != null ? t.progress + "%" : "starting") + (t.speed ? " · " + t.speed : "")];
+  if (t.status === "starting") return ["starting", t.phase ? t.phase.toLowerCase() : "loading"];
+  if (t.status === "ready") return ["ready", t.reachable === false ? "ready · not reachable from here" : "ready"];
+  return [t.status, t.status === "done" ? "finished" : t.status];
+}
+function cbTaskCard(t) {
+  const c = document.createElement("div");
+  c.className = "cb-task" + (cbOpenLogs.has(t.id) ? " open" : "");
+  c.dataset.st = t.status; c.dataset.kind = t.kind;
+  const [cls, text] = cbStatus(t), live = ["running", "starting", "ready"].includes(t.status);
+  const type = t.kind === "download" && t.status === "done" ? "finished" : t.kind;
+  c.innerHTML = '<div class="cb-task-h"><span class="cb-type ' + (type === "finished" ? "done" : t.kind) + '">' + type + '</span><span class="cb-tname"></span>' +
+    (live ? '<span class="cb-wave">' + CB_WAVE[0] + "</span>" : "") + '<span class="cb-st ' + cls + '"></span>' +
+    (live ? '<button class="cbtn small danger" data-a="stop" title="Stop">' + icon("stop") + "</button>" : "") +
+    '<button class="cbtn small" data-a="menu" title="More" aria-label="More">' + icon("more") + "</button></div>" +
+    '<div class="cb-task-sub"></div><div class="cb-task-body"></div>';
+  c.querySelector(".cb-tname").textContent = t.name;
+  c.querySelector(".cb-st").textContent = text;
+  const sub = c.querySelector(".cb-task-sub"), add = (s) => { const x = document.createElement("span"); x.textContent = s; sub.appendChild(x); };
+  const elapsed = ((t.ended || Date.now() / 1000) - t.started);
+  if (t.kind === "download" && t.status === "running" && t.progress >= 3) add("downloading: " + cbAgo(elapsed) + " · ETA " + cbAgo(elapsed / t.progress * (100 - t.progress)));
+  else add((live ? "uptime: " : "took: ") + cbAgo(elapsed));
+  if (t.kind === "serve") { add(t.base_url); if (t.provider && t.status === "ready") add("in the model picker as " + t.served_name); }
+  if (t.then_error) add("couldn't start it after: " + t.then_error);
+  if (t.register_error) add("not added to the picker: " + t.register_error);
+  const body = c.querySelector(".cb-task-body");
+  if (t.diagnosis && t.status === "error") {
+    const d = document.createElement("div");
+    d.className = "cb-diag";
+    d.innerHTML = "<div><b></b> <span></span></div>";
+    d.querySelector("b").textContent = t.diagnosis.message; d.querySelector("span").textContent = t.diagnosis.suggestion;
+    const fix = cbFix(t);
+    if (fix) { const b = document.createElement("button"); b.className = "cbtn small"; b.textContent = fix[0]; b.onclick = fix[1]; const r = document.createElement("div"); r.className = "cb-row"; r.appendChild(b); d.appendChild(r); }
+    body.appendChild(d);
+  }
+  const pre = document.createElement("pre");
+  pre.textContent = (t.log || "").trim() || "(nothing yet)";
+  body.appendChild(pre);
+  if (cbOpenLogs.has(t.id)) requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+  c.querySelector(".cb-task-h").onclick = (e) => {
+    if (e.target.closest("button")) return;
+    if (cbOpenLogs.has(t.id)) cbOpenLogs.delete(t.id); else cbOpenLogs.add(t.id);
+    c.classList.toggle("open"); pre.scrollTop = pre.scrollHeight;
+  };
+  const stop = c.querySelector('[data-a="stop"]');
+  if (stop) stop.onclick = async () => {
+    stop.disabled = true;
+    try { const r = await api("POST", "/v1/cookbook/tasks/" + t.id + "/stop"); if (r.note) toast(r.note, "warning"); cbPoll(true); }
+    catch (e) { toast(e.message, "error"); stop.disabled = false; }
+  };
+  c.querySelector('[data-a="menu"]').onclick = (e) => cbTaskMenu(t, e.currentTarget);
+  return c;
+}
+function cbRelaunch(t, change) {
+  return async () => {
+    const f = { ...(t.fields || {}), ...change, server: t.server, use: t.use };
+    if (f.engine === "llama.cpp") f.file = f.file || t.model;
+    try { await api("POST", "/v1/cookbook/tasks/" + t.id + "/remove"); await api("POST", "/v1/cookbook/serve", f); toast("Starting it again", "success"); cbPoll(true); }
+    catch (e) { toast(e.message, "error"); }
+  };
+}
+function cbFix(t) {
+  const fx = t.diagnosis && t.diagnosis.fix;
+  if (t.kind !== "serve" && fx !== "deps" && fx !== "token") return null;
+  if (fx === "less_ctx") { const c = (t.fields && t.fields.ctx) || 32768; return ["Retry with " + cbCtx(Math.max(2048, Math.floor(c / 2))) + " context", cbRelaunch(t, { ctx: Math.max(2048, Math.floor(c / 2)) })]; }
+  if (fx === "port") return ["Retry on a free port", cbRelaunch(t, { port: "" })];   // the server picks one that's free
+  if (fx === "trust") return ["Retry with --trust-remote-code", cbRelaunch(t, { extra: ((t.fields && t.fields.extra) || "") + " --trust-remote-code" })];
+  if (fx === "deps") return ["Open Dependencies", () => { cook.server = t.server; $("cbServer").value = t.server; cbTab("deps"); }];
+  if (fx === "token") return ["Set the token", () => cbTab("settings")];
+  return null;
+}
+let cbMenuEl = null;
+function cbMenuClose() { if (cbMenuEl) { cbMenuEl.remove(); cbMenuEl = null; } }
+function cbTaskMenu(t, anchor) {
+  if (cbMenuEl) { cbMenuClose(); return; }
+  const m = document.createElement("div");
+  m.className = "cb-menu";
+  const item = (ic, label, fn) => { const b = document.createElement("button"); b.innerHTML = icon(ic) + "<span></span>"; b.lastChild.textContent = label; b.onclick = () => { cbMenuClose(); fn(); }; m.appendChild(b); };
+  const copy = (text, what) => navigator.clipboard.writeText(text).then(() => toast(what + " copied", "success"), () => toast("Can't copy here", "error"));
+  if (t.kind === "serve" && t.status === "ready" && t.provider) item("chat", "Use in the chat", () => cbUse(t, true));
+  if (t.kind === "serve" && !["running", "starting", "ready"].includes(t.status)) item("play", "Launch again", cbRelaunch(t, {}));
+  if (t.kind === "serve") item("pencil", "Change & relaunch", () => { cook.server = t.server; cook.openModel = null; cbEditServe(t); });
+  if (t.kind === "download" && t.status === "done") item("flame", "Launch it", () => { cook.server = t.server; cook.openModel = t.repo; $("cbServer").value = t.server; delete cook.cached[t.server]; cbTab("launch"); });
+  if (t.command) item("copy", "Copy the command", () => copy(t.command, "Command"));
+  item("copy", "Copy the log", async () => { try { copy((await api("GET", "/v1/cookbook/tasks/" + t.id + "/log")).log, "Log"); } catch (e) { toast(e.message, "error"); } });
+  item("trash", ["running", "starting", "ready"].includes(t.status) ? "Stop & remove" : "Remove", async () => { await api("POST", "/v1/cookbook/tasks/" + t.id + "/remove").catch((e) => toast(e.message, "error")); cbPoll(true); });
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = Math.min(r.bottom + 4, innerHeight - m.offsetHeight - 8) + "px";
+  m.style.left = Math.max(8, r.right - m.offsetWidth) + "px";
+  cbMenuEl = m;
+}
+document.addEventListener("pointerdown", (e) => { if (cbMenuEl && !cbMenuEl.contains(e.target) && !e.target.closest('[data-a="menu"]')) cbMenuClose(); }, true);
+async function cbEditServe(t) {
+  $("cbServer").value = t.server;
+  cbTab("launch");
+  const models = cook.cached[t.server] || await cbCached(t.server);
+  const m = models.find((x) => x.repo === t.model || x.gguf.some((g) => g.path === t.model) || x.path === t.model);
+  if (!m) return toast("That model isn't on the server any more", "warning");
+  cook.openModel = m.repo;
+  cbRenderModels();
+  const form = $("cbModels").querySelector(".cb-model.open .cb-form");
+  if (form) form.replaceWith(cbServeForm(m, { ...t.fields, cpu: t.fields && t.fields.cpu ? "1" : "" }));
+}
+// A served model in the chat: the server switches to it (as the model picker does).
+async function cbUse(t, asked) {
+  if (state.busy) { if (asked) toast("Wait for the reply to finish, then pick it in the model menu", "warning"); return; }
+  try {
+    await api("POST", "/v1/provider", { provider: t.provider, model: t.served_name });
+    await loadWorkspace();
+    toast("The chat now uses " + t.served_name, "success");
+  } catch (e) { toast("Couldn't switch to it: " + e.message, "error"); }
+}
+let cbUsed = new Set();
+try { cbUsed = new Set(JSON.parse(localStorage.getItem("nc.cook.used") || "[]")); } catch (e) { /* fresh */ }
+// Where everything is: every 3 s while the window is open and something runs, else every 10 s while something runs.
+async function cbPoll(now) {
+  clearTimeout(cook.timer);
+  const seq = ++cook.pollSeq;
+  let list;
+  try { list = (await api("GET", "/v1/cookbook/tasks")).tasks; } catch (e) { list = null; }
+  if (seq !== cook.pollSeq) return;
+  if (list) {
+    const before = Object.fromEntries(cook.tasks.map((t) => [t.id, t.status]));
+    cook.tasks = list;
+    for (const t of list) {
+      const isNew = cook.loadedOnce && !(t.id in before);
+      if (t.kind === "serve" && t.status === "ready" && ((before[t.id] && before[t.id] !== "ready") || isNew)) {
+        toast(t.served_name + " is ready on " + cbServerName(t.server), "success");
+        if (t.use && t.provider && !cbUsed.has(t.id)) { cbUsed.add(t.id); try { localStorage.setItem("nc.cook.used", JSON.stringify([...cbUsed].slice(-50))); } catch (e) { /* private */ } cbUse(t, false); }
+      }
+      if (t.kind === "download" && t.status === "done" && before[t.id] === "running") { toast(t.name + " is downloaded", "success"); delete cook.cached[t.server]; }
+      if (t.kind === "install" && t.status === "done" && before[t.id] === "running") toast(t.name.replace("Installing", "Installed"), "success");
+      if (t.status === "error" && before[t.id] && before[t.id] !== "error") toast(t.name + ": " + ((t.diagnosis && t.diagnosis.message) || "it stopped with an error"), "error");
+    }
+  }
+  if (list) cook.loadedOnce = true;
+  const live = cook.tasks.filter((t) => ["running", "starting", "ready"].includes(t.status));
+  const errs = cook.tasks.some((t) => t.status === "error");
+  const tab = document.querySelector('.cb-tab[data-tab="active"]');
+  tab.hidden = !cook.tasks.length;
+  $("cbCount").textContent = live.length || cook.tasks.length;
+  $("cbErr").hidden = !errs;
+  for (const n of document.querySelectorAll('[data-panel="cookbook"]')) { n.classList.toggle("cb-live", live.length > 0 && !errs); n.classList.toggle("cb-err", errs); }
+  const open = !$("cookWrap").hidden;
+  if (open && cook.tab === "active" && !cbMenuEl) {
+    const body = $("cbBody"), top = body.scrollTop;
+    cbActive(); body.scrollTop = top;
+  }
+  if (open && cook.tab === "active" && !cook.tasks.length) cbTab("download");
+  const busy = live.some((t) => t.status !== "ready" || t.kind !== "serve");
+  if (busy || (open && live.length)) cook.timer = setTimeout(() => cbPoll(), open ? 3000 : 10000);
+  else if (live.length) cook.timer = setTimeout(() => cbPoll(), 60000);   // ready serves: checked now and then
+}
+setInterval(() => {                                // the running ones' wave
+  if ($("cookWrap").hidden) return;
+  const f = CB_WAVE[Math.floor(Date.now() / 160) % CB_WAVE.length];
+  for (const w of document.querySelectorAll(".cb-wave")) w.textContent = f;
+}, 160);
+setTimeout(() => { if (state.key) cbPoll(); }, 4000);
+
+// --- Dependencies ---
+async function cbDeps() {
+  const body = $("cbBody");
+  body.innerHTML = '<div class="cb-empty">Looking at what\'s installed…</div>';
+  let d;
+  try { d = await api("GET", "/v1/cookbook/dependencies?server=" + encodeURIComponent(cook.server)); }
+  catch (e) { body.innerHTML = '<div class="cb-empty"></div>'; body.firstChild.textContent = e.message; return; }
+  if (cook.tab !== "deps") return;
+  cook.hw[cook.server] = d.hardware;
+  body.innerHTML = "";
+  const card = cbEl('<div class="cb-card"><h2>' + icon("box") + 'What\'s installed<span class="grow"></span><button class="cbtn small" id="cbDepsAgain">' + icon("refresh") + 'Check again</button></h2>' +
+    '<p class="cb-desc"></p><div class="cb-models" id="cbPkgs"></div></div>');
+  const hw = d.hardware;
+  card.querySelector(".cb-desc").textContent = cbServerName(cook.server) + ": " + (hw.os === "Darwin" ? "macOS" : hw.os) + " " + hw.arch + " · " +
+    (hw.gpus.length ? hw.gpus.length + "× " + hw.gpus[0].name : "no GPU") + " · " + hw.total_ram_gb + " GB RAM. Installs run on the server, and show on the Active tab.";
+  card.querySelector("#cbDepsAgain").onclick = async () => { await api("GET", "/v1/cookbook/dependencies?fresh=1&server=" + encodeURIComponent(cook.server)).catch(() => {}); cbDeps(); };
+  for (const p of d.packages) {
+    const row = document.createElement("div");
+    row.className = "cb-pkg";
+    row.innerHTML = '<div class="grow"><span class="n"></span><span class="d"></span></div><span class="st"></span>';
+    row.querySelector(".n").textContent = p.name; row.querySelector(".d").textContent = p.desc;
+    const st = row.querySelector(".st");
+    if (p.ok) st.innerHTML = '<span class="cb-ok">' + icon("check") + "Installed</span>";
+    else if (p.na) st.innerHTML = '<span class="cb-na">Not for this machine</span>';
+    else if (p.can) {
+      const b = document.createElement("button"); b.className = "cbtn"; b.innerHTML = icon("download") + "Install";
+      b.onclick = async () => { b.disabled = true; try { await api("POST", "/v1/cookbook/install", { server: cook.server, what: p.id }); toast("Installing " + p.name, "success"); await cbPoll(true); cbTab("active"); } catch (e) { toast(e.message, "error"); b.disabled = false; } };
+      st.appendChild(b);
+    } else if (p.hint) {
+      const b = document.createElement("button"); b.className = "cbtn"; b.innerHTML = icon("copy") + "Copy install command"; b.title = p.hint;
+      b.onclick = () => navigator.clipboard.writeText(p.hint).then(() => toast("Run it on the server: " + p.hint, "info"), () => toast(p.hint, "info"));
+      st.appendChild(b);
+    }
+    card.querySelector("#cbPkgs").appendChild(row);
+  }
+  body.appendChild(card);
+}
+
+// --- Settings: the Hugging Face token, servers, the SSH key ---
+async function cbSettings() {
+  await cbLoadSettings();
+  const s = cook.settings, body = $("cbBody");
+  if (!s || cook.tab !== "settings") return;
+  body.innerHTML = "";
+  const tok = cbEl('<div class="cb-card"><h2>' + icon("key") + 'Hugging Face token</h2><p class="cb-desc">For gated models (Llama, Gemma…) and faster downloads. Make one at huggingface.co/settings/tokens (read access is enough). It\'s kept in ~/.nanocode/cookbook.json, only readable by you.</p>' +
+    '<div class="cb-row"><input type="password" class="wide" id="cbTok" autocomplete="off" spellcheck="false"><button class="cbtn go" id="cbTokSave">Save</button>' + (s.hf_token ? '<button class="cbtn danger" id="cbTokDel">Remove</button>' : "") + "</div></div>");
+  tok.querySelector("#cbTok").placeholder = s.hf_token ? "✓ Stored (" + s.hf_token_masked + "): enter a new one to replace it" : "hf_…";
+  tok.querySelector("#cbTokSave").onclick = async () => { try { await api("POST", "/v1/cookbook/settings", { hf_token: $("cbTok").value }); toast("Token saved", "success"); cbSettings(); } catch (e) { toast(e.message, "error"); } };
+  const del = tok.querySelector("#cbTokDel");
+  if (del) del.onclick = async () => { await api("POST", "/v1/cookbook/settings", { hf_token: "" }).catch((e) => toast(e.message, "error")); cbSettings(); };
+  body.appendChild(tok);
+  const srv = cbEl('<div class="cb-card"><h2>' + icon("globes") + 'Servers<span class="grow"></span><button class="cbtn small" id="cbAddSrv">' + icon("plus") + 'Add a server</button></h2>' +
+    '<p class="cb-desc">Other machines, over SSH with a key (no passwords): user@address. Models download and run there; nanocode reaches them at their address. Optionally a Python venv to use there (for vLLM or MLX).</p><div class="cb-models" id="cbSrvs"></div></div>');
+  body.appendChild(srv);
+  const list = srv.querySelector("#cbSrvs");
+  const row = (x) => {
+    const el = document.createElement("div");
+    el.className = "cb-srv";
+    el.innerHTML = '<div class="t"><span class="nm"></span><span class="msg"></span><span class="grow"></span>' + (x.id && x.id !== "local" ? '<button class="cbtn small" data-a="test">Test</button>' : "") + "</div>" +
+      (x.id === "local" ? '<p class="cb-desc">Where nanocode runs. Always here.</p>' :
+      '<div class="cb-row"><input type="text" data-k="name" placeholder="Name" style="width:110px"><input type="text" data-k="host" class="wide" placeholder="user@192.168.1.20" spellcheck="false">' +
+      '<input type="number" data-k="port" placeholder="22" style="width:70px" title="SSH port"><input type="text" data-k="env" placeholder="venv folder (optional)" style="width:170px" spellcheck="false"></div>' +
+      '<div class="cb-row"><span class="grow"></span>' + (x.id ? '<button class="cbtn small danger" data-a="del">' + icon("trash") + "Delete</button>" : '<button class="cbtn small" data-a="cancel">Cancel</button>') +
+      '<button class="cbtn small go" data-a="save">Save</button></div>');
+    el.querySelector(".nm").textContent = x.id === "local" ? "This machine" : x.name || "New server";
+    for (const inp of el.querySelectorAll("[data-k]")) inp.value = x[inp.dataset.k] != null ? String(x[inp.dataset.k]).replace("$HOME/", "~/") : "";
+    const msg = el.querySelector(".msg");
+    const test = el.querySelector('[data-a="test"]');
+    if (test) test.onclick = async () => {
+      msg.className = "msg"; msg.textContent = "Connecting…";
+      try {
+        let r = await api("POST", "/v1/cookbook/servers/" + x.id + "/test");
+        if (r.needs_trust) {                           // first connection: you check the host key before it's trusted
+          msg.className = "msg"; msg.textContent = r.message;
+          if (!confirm(r.message + "\n\nCompare it with the server's own (on it: ssh-keygen -lf /etc/ssh/ssh_host_" +
+            (r.key_type === "ssh-ed25519" ? "ed25519" : r.key_type.startsWith("ecdsa") ? "ecdsa" : "rsa") +
+            "_key.pub). Trust this key?")) { msg.textContent = "Not trusted: nanocode won't connect to it until you do."; return; }
+          r = await api("POST", "/v1/cookbook/servers/" + x.id + "/trust", { fingerprint: r.fingerprint });
+        }
+        msg.className = "msg ok"; msg.textContent = "✓ reached (" + r.os + ")";
+      } catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+    };
+    const save = el.querySelector('[data-a="save"]');
+    if (save) save.onclick = async () => {
+      const data = { id: x.id || "" };
+      for (const inp of el.querySelectorAll("[data-k]")) data[inp.dataset.k] = inp.value.trim();
+      try { const saved = await api("POST", "/v1/cookbook/servers", data); toast("Saved " + saved.name, "success"); await cbSettings(); }
+      catch (e) { msg.className = "msg err"; msg.textContent = e.message; }
+    };
+    const delb = el.querySelector('[data-a="del"]');
+    if (delb) delb.onclick = async () => {
+      if (await choose("Remove " + x.name + " from the Cookbook? (Nothing on it is deleted.)", [{ key: "go", label: "Remove", danger: true }, { key: null, label: "Cancel" }]) !== "go") return;
+      try { await api("POST", "/v1/cookbook/servers/" + x.id + "/delete"); cbSettings(); } catch (e) { toast(e.message, "error"); }
+    };
+    const cancel = el.querySelector('[data-a="cancel"]');
+    if (cancel) cancel.onclick = () => el.remove();
+    return el;
+  };
+  for (const x of s.servers) list.appendChild(row(x));
+  srv.querySelector("#cbAddSrv").onclick = () => { const r = row({}); list.appendChild(r); r.querySelector('[data-k="host"]').focus(); };
+  const key = cbEl('<div class="cb-card"><h2>' + icon("shield") + 'SSH key</h2><p class="cb-desc"></p><div class="cb-row" id="cbKeyRow"></div></div>');
+  const krow = key.querySelector("#cbKeyRow");
+  if (s.public_key) {
+    key.querySelector(".cb-desc").textContent = "This machine's public key. Put it on a server once (the command below, run here in a terminal), then the Cookbook can reach it.";
+    const ta = document.createElement("textarea"); ta.className = "cb-key"; ta.readOnly = true; ta.value = "ssh-copy-id user@your-server\n\n# or add this line to the server's ~/.ssh/authorized_keys:\n" + s.public_key;
+    krow.appendChild(ta);
+  } else {
+    key.querySelector(".cb-desc").textContent = "There's no SSH key on this machine yet. Make one, then put it on your servers.";
+    const b = document.createElement("button"); b.className = "cbtn go"; b.textContent = "Make a key";
+    b.onclick = async () => { try { await api("POST", "/v1/cookbook/key"); cbSettings(); } catch (e) { toast(e.message, "error"); } };
+    krow.appendChild(b);
+  }
+  body.appendChild(key);
+}
+$("cookClose").onclick = closeCook;
+draggable($("cookWin"), $("cookHead"));
+function cookEscape() {
+  if ($("cookWrap").hidden) return false;
+  if (cbMenuEl) { cbMenuClose(); return true; }
+  if (cook.openRow && cook.tab === "download") { cook.openRow = null; cbRenderFit(); return true; }
+  if (cook.openModel && cook.tab === "launch") { cook.openModel = null; cbRenderModels(); return true; }
+  closeCook();
   return true;
 }
 buildNav();

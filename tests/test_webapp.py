@@ -694,3 +694,59 @@ def test_markdown_lists_nest_and_number_like_the_source(browser, app):
     assert "__init__.py" in md("see __init__.py")
     assert "<code>npm i</code>" in md("1. Install:\n   ```bash\n   npm i\n   ```")
     page.context.close()
+
+
+# --- The Cookbook: what fits, a download, serving it and using it in the chat (fake hf / llama-server) ---
+from test_cookbook import fakes_fixture, free_port  # noqa: E402
+
+assert fakes_fixture   # the `fakes` fixture, for the tests here
+
+
+def test_the_cookbook(browser, app, fakes, monkeypatch):
+    from nanokit import cookbook as cb
+    monkeypatch.setattr(cb, "http_json", lambda url, **k: ({"siblings": [{"rfilename": "tiny-Q4_K_M.gguf", "size": 2048}]}, ""))
+    page = open_page(browser, app)
+    page.click('#tools [data-panel="cookbook"]')
+    until(page, "document.querySelectorAll('#cbList .hw-row:not(.hw-head)').length > 5")
+    assert page.locator(".cb-tab.on").inner_text() == "Download" and page.locator("#cbHw .cb-chip").count() >= 3
+    page.fill("#cbFind", "qwen3-8b")
+    until(page, "[...document.querySelectorAll('#cbList .hw-row:not(.hw-head) .hw-name')].every(n => n.textContent.toLowerCase().includes('qwen3-8b'))")
+    page.click("#cbList .hw-row:not(.hw-head)")
+    until(page, "!!document.querySelector('.hw-panel')")
+    shot(page, "cookbook-fit")
+    page.fill("#cbRepo", "acme/Tiny-GGUF")                          # a direct download, with its quant picked
+    until(page, "!document.querySelector('#cbQuant').hidden")
+    page.click("#cbGet")
+    until(page, "document.querySelector('.cb-tab.on').dataset.tab === 'active'")
+    until(page, "!!document.querySelector('.cb-task[data-kind=\"download\"][data-st=\"done\"]')", timeout=30)
+    shot(page, "cookbook-active-download")
+    page.click('.cb-tab[data-tab="launch"]')
+    until(page, "[...document.querySelectorAll('.cb-model .n')].some(n => n.textContent === 'acme/Tiny-GGUF')")
+    page.click(".cb-model .h:has-text('acme/Tiny-GGUF')")
+    until(page, "document.querySelector('.cb-form .cmd').textContent.includes('llama-server --model')")
+    port = free_port()
+    page.fill('.cb-form [data-f="port"]', str(port))
+    until(page, f"document.querySelector('.cb-form .cmd').textContent.includes('--port {port}')")
+    shot(page, "cookbook-launch")
+    page.click('.cb-form [data-a="launch"]')
+    until(page, "!!document.querySelector('.cb-task[data-kind=\"serve\"][data-st=\"ready\"]')", timeout=30)
+    until(page, "state.ws && state.ws.provider && state.ws.provider.startsWith('cb-')")      # it's the chat's model now
+    assert nc.st.provider.startswith("cb-") and nc.st.model == "tiny-Q4_K_M"
+    shot(page, "cookbook-active-serve")
+    page.click('.cb-task[data-kind="serve"] [data-a="stop"]')
+    until(page, "!!document.querySelector('.cb-task[data-kind=\"serve\"][data-st=\"stopped\"]')")
+    page.click('.cb-tab[data-tab="settings"]')                       # a server, and the token
+    until(page, "!!document.querySelector('#cbAddSrv')")
+    page.click("#cbAddSrv")
+    page.fill('.cb-srv:last-child [data-k="name"]', "gpu box")
+    page.fill('.cb-srv:last-child [data-k="host"]', "me@10.0.0.5")
+    page.click('.cb-srv:last-child [data-a="save"]')
+    until(page, "[...document.querySelectorAll('.cb-srv .nm')].some(n => n.textContent === 'gpu box')")
+    assert [s["host"] for s in cb.load()["servers"]] == ["me@10.0.0.5"]
+    page.fill("#cbTok", "hf_abcdefghijklmnop")
+    page.click("#cbTokSave")
+    until(page, "document.querySelector('#cbTok').placeholder.includes('Stored')")
+    shot(page, "cookbook-settings")
+    page.keyboard.press("Escape")
+    until(page, "document.querySelector('#cookWrap').hidden")
+    assert not page.errors, page.errors
