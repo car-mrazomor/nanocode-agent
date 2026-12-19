@@ -584,7 +584,7 @@ body.temp #title { cursor: default; }
 .note-win.color-blue { background: color-mix(in srgb, var(--hl-function) 10%, var(--bg)); }
 .note-win.color-purple { background: color-mix(in srgb, var(--hl-keyword) 10%, var(--bg)); }
 .nw-title { font-size: 16px; font-weight: 600; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
-.nw-title:focus { border-color: var(--red); }
+#nwTitle:focus, #nwTitle:focus-visible { outline: none; border-color: var(--border); }   /* no focus ring or red line on the title */
 .nw-body { min-height: 180px; height: 34vh; resize: vertical; padding: 8px 2px; border: 0; background: transparent; font: inherit; font-size: 13px; line-height: 1.55; color: var(--fg); }
 .nw-body:focus { outline: none; }
 .nw-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; border-top: 1px solid var(--border); }
