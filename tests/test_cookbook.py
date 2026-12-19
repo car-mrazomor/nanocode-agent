@@ -39,7 +39,7 @@ print(snap)
 '''
 
 FAKE_LLAMA = r'''#!/usr/bin/env python3
-import http.server, json, sys
+import http.server, json, socketserver, sys
 a = sys.argv[1:]
 import os
 port, key, alias = int(a[a.index("--port") + 1]), os.environ["LLAMA_API_KEY"], a[a.index("--alias") + 1]
@@ -53,7 +53,10 @@ class H(http.server.BaseHTTPRequestHandler):
         body = json.dumps({"data": [{"id": alias}]}).encode()
         self.send_response(200); self.send_header("Content-Type", "application/json"); self.end_headers(); self.wfile.write(body)
     def log_message(self, *a): pass
-s = http.server.HTTPServer(("127.0.0.1", port), H)
+class S(http.server.HTTPServer):
+    def server_bind(self):   # no getfqdn(): its reverse DNS lookup stalls on macOS CI runners
+        socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = "127.0.0.1", port
+s = S(("127.0.0.1", port), H)
 print("main: server is listening on http://127.0.0.1:%d" % port, flush=True)
 s.serve_forever()
 '''
