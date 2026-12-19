@@ -435,6 +435,37 @@ def test_ticking_a_note_s_checkbox_changes_only_that_line(browser, app):
     page.context.close()
 
 
+def test_every_checkbox_has_the_same_look(browser, app):
+    page = open_page(browser, app)
+    send(page, "hello")
+    look = """[...document.querySelectorAll(SEL)].filter(i => i.offsetParent).map(i => { const c = getComputedStyle(i);
+      return [c.appearance, c.width, c.borderRadius, i.checked ? c.backgroundColor : ''] })"""
+    red = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--red').trim()")
+    page.evaluate("openPanel('settings', 'chats')")
+    until(page, "document.querySelectorAll('#picks input').length > 0")
+    page.click("#picks .pick")
+    shot(page, "checkbox-settings")
+    boxes = page.evaluate(look.replace("SEL", "'#toolBody input[type=checkbox]'"))
+    assert boxes and all(b[:3] == ["none", "16px", "5px"] for b in boxes)
+    assert any(b[3] for b in boxes)                                         # ticked: the accent fills it
+    assert page.evaluate("getComputedStyle(document.querySelector('#picks input:checked'), '::after').transform") != "none"
+    page.keyboard.press("Escape")
+    page.evaluate("openTheme(); setThemeTab('customize')")
+    until(page, "document.querySelectorAll('#themeWrap .check input').length > 0")
+    boxes = page.evaluate(look.replace("SEL", "'#themeWrap .check input'"))
+    assert boxes and all(b[:3] == ["none", "16px", "5px"] for b in boxes)
+    page.keyboard.press("Escape")
+    page.evaluate("applyTheme('light', true)")                              # and on a light theme
+    page.evaluate("openPanel('settings', 'chats')")
+    until(page, "document.querySelectorAll('#picks input').length > 0")
+    page.click("#picks .pick")
+    shot(page, "checkbox-light")
+    assert page.evaluate("getComputedStyle(document.querySelector('#picks input:checked')).backgroundColor") != \
+        page.evaluate("getComputedStyle(document.querySelector('#picks input:not(:checked)') || document.body).backgroundColor")
+    assert red and not page.errors, page.errors
+    page.context.close()
+
+
 def test_the_line_under_a_reply_is_there_after_a_reload(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
