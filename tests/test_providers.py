@@ -10,7 +10,7 @@ from test_nanocode import mock_http, plain, run, sse
 
 KEY_VARS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY",
             "GROQ_API_KEY", "MISTRAL_API_KEY", "XAI_API_KEY", "TOGETHER_API_KEY", "FIREWORKS_API_KEY",
-            "LMSTUDIO_API_KEY", "LOCALAI_API_KEY", "CUSTOM_API_KEY")
+            "LMSTUDIO_API_KEY", "LOCALAI_API_KEY", "LLAMA_API_KEY", "CUSTOM_API_KEY")
 
 
 @pytest.fixture(autouse=True)
@@ -19,11 +19,12 @@ def no_keys(monkeypatch):
         monkeypatch.delenv(var, raising=False)
     for api in nc.API_PROVIDERS.values():
         api._models.clear()
+        api._served_ctx.clear()
 
 
 def test_providers_are_registered():
     for name in ("openai", "anthropic", "gemini", "deepseek", "groq", "mistral", "xai", "together", "fireworks",
-                 "lmstudio", "localai", "custom"):
+                 "lmstudio", "localai", "llamacpp", "custom"):
         assert nc.PROVIDERS[name][0] == "api" and name in nc.API_PROVIDERS
     assert list(nc.PROVIDERS)[:3] == ["claude", "openrouter", "ollama"]
 
@@ -162,7 +163,7 @@ def test_provider_key_command_and_switch(sandbox, monkeypatch):
 
 
 def test_setup_wizard_more_providers(sandbox, monkeypatch):
-    answers = iter(["6", "deepseek", "", "1"])   # More providers (after LocalAI, LM Studio) → DeepSeek → first model → ask first
+    answers = iter(["7", "deepseek", "", "1"])   # More providers (after llama.cpp, LocalAI, LM Studio) → DeepSeek → first model → ask first
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     monkeypatch.setattr(nc.getpass, "getpass", lambda prompt="": "sk-deep")
     monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
@@ -316,13 +317,13 @@ def test_web_provider_list_says_when_localai_is_down(sandbox, monkeypatch):
     listed = run(server.api_providers())
     rows = {p["id"]: p for p in listed["data"]}
     ids = [p["id"] for p in listed["data"]]
-    assert ids[:5] == ["claude", "openrouter", "ollama", "localai", "lmstudio"]   # the local ones together
+    assert ids[:6] == ["claude", "openrouter", "ollama", "llamacpp", "localai", "lmstudio"]   # the local ones together
     assert not rows["localai"]["ready"] and "isn't running" in rows["localai"]["problem"]
     assert rows["localai"]["local"] and rows["localai"]["context_tokens"] == 16384
 
 
 def test_setup_offers_localai_next_to_ollama(sandbox, monkeypatch):
-    answers = iter(["4", "1", "32768", "1"])   # LocalAI → its first model → context → ask first
+    answers = iter(["5", "1", "32768", "1"])   # LocalAI → its first model → context → ask first
     monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
     monkeypatch.setattr(nc.httpx, "get", lambda url, **kw: httpx.Response(
         200, json={"data": [{"id": "qwen3-coder-30b"}]}, request=httpx.Request("GET", url)))
@@ -331,3 +332,58 @@ def test_setup_offers_localai_next_to_ollama(sandbox, monkeypatch):
     cfg = json.loads(nc.config_file().read_text())
     assert cfg["provider"] == "localai" and cfg["models"]["localai"] == "qwen3-coder-30b"
     assert cfg["providers"] == {"localai": {"context_tokens": 32768}}
+
+
+def llama_server(ctx=None, seen=None):
+    """A fake llama-server: its model at /v1/models, the context it was started with at /props."""
+    def get(url, **kw):
+        if seen is not None:
+            seen.append((url, (kw.get("headers") or {}).get("Authorization")))
+        if url.endswith("/props"):
+            if ctx is None:
+                return httpx.Response(404, request=httpx.Request("GET", url))
+            return httpx.Response(200, json={"default_generation_settings": {"n_ctx": ctx}}, request=httpx.Request("GET", url))
+        return httpx.Response(200, json={"data": [{"id": "qwen3-coder-30b-q4_k_m.gguf"}]}, request=httpx.Request("GET", url))
+    return get
+
+
+def test_llamacpp_serves_a_local_model_sized_to_what_it_was_started_with(sandbox, monkeypatch):
+    api = nc.API_PROVIDERS["llamacpp"]
+    nc.st.config = {"provider": "llamacpp"}
+
+    def down(url, **kw):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(nc.httpx, "get", down)
+    problem = nc.apply_config()
+    assert "llama.cpp isn't running at http://localhost:8080/v1" in problem and "llama-server -m" in problem
+    api._models.clear()
+    seen = []
+    monkeypatch.setattr(nc.httpx, "get", llama_server(32768, seen))
+    assert nc.apply_config() is None and nc.st.model == "qwen3-coder-30b-q4_k_m.gguf"
+    assert ("http://localhost:8080/props", None) in seen                 # at the server's root, not under /v1
+    assert api.context_tokens() == 32768 and nc.local_context() == 32768  # what llama-server says, not 16384
+    assert api.models()["qwen3-coder-30b-q4_k_m.gguf"] == "local" and nc.fmt_cost(0) == "free (local)"
+    nc.st.config = {"provider": "llamacpp", "providers": {"llamacpp": {"context_tokens": 8192}}}
+    assert nc.apply_config() is None and api.context_tokens() == 8192    # a size you set wins
+    monkeypatch.setenv("LLAMA_API_KEY", "llama-secret")                 # llama-server --api-key / LLAMA_API_KEY
+    assert api.headers()["Authorization"] == "Bearer llama-secret"
+
+
+def test_llamacpp_without_props_falls_back_to_the_default_context(sandbox, monkeypatch):
+    monkeypatch.setattr(nc.httpx, "get", llama_server(None))
+    nc.st.config = {"provider": "llamacpp"}
+    assert nc.apply_config() is None and nc.local_context() == 16384
+
+
+def test_llamacpp_context_from_the_web_app(sandbox, monkeypatch):
+    monkeypatch.setattr(nc.httpx, "get", llama_server(65536))
+    nc.st.config = {"provider": "llamacpp"}
+    nc.apply_config()
+    info = providers.describe_provider("llamacpp")
+    assert info["local"] and info["context_tokens"] == 65536 and info["takes_base_url"] and not info["needs_key"]
+    providers.update_provider("llamacpp", {"context_tokens": "65536"})   # the server's own: followed, not saved
+    assert "providers" not in nc.load_config()
+    providers.update_provider("llamacpp", {"context_tokens": "16384", "base_url": "http://gpu-box:8080/v1"})
+    assert nc.load_config()["providers"]["llamacpp"] == {"context_tokens": 16384, "base_url": "http://gpu-box:8080/v1"}
+    assert nc.API_PROVIDERS["llamacpp"].url() == "http://gpu-box:8080/v1/chat/completions"

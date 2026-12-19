@@ -446,7 +446,7 @@ else
   say "Open a new terminal (or run: ${BOLD}export PATH=\"$BIN:\$PATH\"${RESET}), then:  ${BOLD}nanocode${RESET}"
 fi
 say ""
-say "${DIM}The first start asks for a provider: Claude subscription, OpenRouter, or Ollama (local).${RESET}"
+say "${DIM}The first start asks for a provider: Claude subscription, OpenRouter, or a local model (Ollama, llama.cpp, LocalAI, LM Studio).${RESET}"
 say "${DIM}Later: nanocode setup · nanocode doctor · nanocode update · nanocode uninstall${RESET}"
 if ! command -v claude >/dev/null 2>&1; then
   say "${DIM}  Claude subscription needs Claude Code: curl -fsSL https://claude.ai/install.sh | bash${RESET}"

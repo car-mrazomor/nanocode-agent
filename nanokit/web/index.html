@@ -5616,7 +5616,7 @@ async function settingsPanel(out) {
   providersSection(out.querySelector("#provBox"), () => settingsPanel(out));
 }
 // Settings → Providers: every provider with whether it can be used; switch to one; save or remove its key, its
-// address (Ollama, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
+// address (Ollama, llama.cpp, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
 // sent back by the server, only their first and last characters.
 async function providersSection(box, redraw) {
   box.innerHTML = '<div class="empty-note">loading providers…</div>';

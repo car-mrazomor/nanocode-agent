@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """nanocode: a small coding agent for the terminal.
 
-Runs on a Claude subscription (Claude Agent SDK), any OpenRouter model, or local models via Ollama, LocalAI or
-LM Studio.
+Runs on a Claude subscription (Claude Agent SDK), any OpenRouter model, or local models via Ollama,
+llama.cpp, LocalAI or LM Studio.
 https://github.com/car-mrazomor/nanocode-agent
 """
 
@@ -3391,7 +3391,7 @@ def estimate_tokens(obj):
 
 
 def local_context():
-    """The context the local model runs with (Ollama's num_ctx, LocalAI's or LM Studio's "context_tokens"), or None
+    """The context the local model runs with (Ollama's num_ctx, llama.cpp's, LocalAI's or LM Studio's), or None
     when the model isn't local."""
     if st.backend == "ollama":
         return st.num_ctx
@@ -4460,7 +4460,7 @@ def provider_status(name):
             return "Ollama isn't running (open the Ollama app, or run: ollama serve)"
     if name in API_PROVIDERS:
         api = API_PROVIDERS[name]
-        if getattr(api, "local", False):       # is LocalAI / LM Studio running? (the web app asks in a thread)
+        if getattr(api, "local", False):       # is llama.cpp / LocalAI / LM Studio running? (the web app asks in a thread)
             try:
                 asyncio.get_running_loop()
             except RuntimeError:
@@ -6832,7 +6832,7 @@ def setup_wizard():
     if sdk is None:
         print(f"  {YELLOW}claude-agent-sdk isn't installed here, so the Claude subscription won't work; the other providers will.{RESET}")
     saved_provider = st.config.get("provider", "claude" if sdk else "openrouter")
-    local = lambda k: k in API_PROVIDERS and getattr(API_PROVIDERS[k], "local", False)   # LocalAI, LM Studio
+    local = lambda k: k in API_PROVIDERS and getattr(API_PROVIDERS[k], "local", False)   # llama.cpp, LocalAI, LM Studio
     options = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k not in API_PROVIDERS or local(k)]
     more = [(k, v[1], v[2]) for k, v in PROVIDERS.items() if k in API_PROVIDERS and not local(k)]
     if more:                                   # OpenAI, Anthropic, Gemini… (nanokit/providers.py)
@@ -7005,10 +7005,11 @@ def doctor():
             print(f"  {bad} {api.label} not reachable at {api.base()}")
         else:
             print(f"  {ok} {api.label} at {api.base()} ({len(names)} model{'' if len(names) == 1 else 's'})")
-            if st.model and names and st.model not in names:
+            if st.model and names and st.model not in names and not api.props:   # llama-server serves its one model
                 print(f"  {bad} model {st.model} isn't in {api.label}'s list: pick one with nanocode setup")
+            told = api.served_context() and not api.settings().get("context_tokens")
             print(f"  {ok} context: {api.context_tokens()} tokens "
-                  f"{DIM}(change: nanocode setup, or the web app's Settings){RESET}")
+                  f"{DIM}({'what llama-server was started with' if told else 'change: nanocode setup, or the web app Settings'}){RESET}")
     if st.backend == "sdk":
         cli = shutil.which("claude")
         print(f"  {ok if cli else warn} claude CLI {cli or 'not on PATH (the SDK uses its bundled copy)'}")

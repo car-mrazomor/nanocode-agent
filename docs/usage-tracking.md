@@ -4,7 +4,7 @@ Trackers that count what each coding agent spends can recognize nanocode in two 
 
 ## 1. It introduces itself to every provider
 
-Every model call (OpenRouter, OpenAI, Anthropic API, Gemini, DeepSeek, Groq, Mistral, xAI, LocalAI, LM Studio, any OpenAI-compatible endpoint, and Ollama) carries:
+Every model call (OpenRouter, OpenAI, Anthropic API, Gemini, DeepSeek, Groq, Mistral, xAI, llama.cpp, LocalAI, LM Studio, any OpenAI-compatible endpoint, and Ollama) carries:
 
 ```
 User-Agent: nanocode/<version> (<os>; <surface>)

@@ -1,6 +1,6 @@
 # More providers
 
-Besides the Claude subscription, OpenRouter and Ollama, nanocode can talk directly to any OpenAI-compatible API: cloud ones with your own key (you pay the provider directly), and local ones (LocalAI, LM Studio) for free.
+Besides the Claude subscription, OpenRouter and Ollama, nanocode can talk directly to any OpenAI-compatible API: cloud ones with your own key (you pay the provider directly), and local ones (llama.cpp, LocalAI, LM Studio) for free.
 
 | Provider | Name | Key (config or environment) | Default model |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Besides the Claude subscription, OpenRouter and Ollama, nanocode can talk direct
 | xAI | `xai` | `XAI_API_KEY` | `grok-4.7` |
 | Together AI | `together` | `TOGETHER_API_KEY` | `Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8` |
 | Fireworks AI | `fireworks` | `FIREWORKS_API_KEY` | `accounts/fireworks/models/kimi-k2-instruct` |
+| llama.cpp | `llamacpp` | none (local, `http://localhost:8080/v1`); `LLAMA_API_KEY` if you started `llama-server` with `--api-key` | the model it has loaded |
 | LocalAI | `localai` | none (local, `http://localhost:8080/v1`); `LOCALAI_API_KEY` if you started it with keys | the first model it has |
 | LM Studio | `lmstudio` | none (local, `http://localhost:1234/v1`) | the first loaded model |
 | Any other API | `custom` | in the config | the first in its `models` |
@@ -34,21 +35,22 @@ Or while nanocode is running:
 /model                               # the provider's models, from its own model list
 ```
 
-The model list is asked from the provider in the background and kept for 10 minutes, so `/model` never waits for the network (the first time, it may show only the known models; open it again a moment later for the full list). `/provider` doesn't go to the network either: for LocalAI and LM Studio it says they aren't running only when the last look at their models failed. (The web app's provider list does ask them, briefly, so it can show which local servers are up.)
+The model list is asked from the provider in the background and kept for 10 minutes, so `/model` never waits for the network (the first time, it may show only the known models; open it again a moment later for the full list). `/provider` doesn't go to the network either: for llama.cpp, LocalAI and LM Studio it says they aren't running only when the last look at their models failed. (The web app's provider list does ask them, briefly, so it can show which local servers are up.)
 
 Keys are saved under `"api_keys"`. A key in the environment (`OPENAI_API_KEY`…) works too. If both are set, the saved key is used.
 
-## Local: LocalAI and LM Studio
+## Local: llama.cpp, LocalAI and LM Studio
 
-Both run models on your machine and serve them through an OpenAI-compatible API. nanocode lists them next to Ollama in `nanocode setup`, and needs no key.
+They run models on your machine and serve them through an OpenAI-compatible API. nanocode lists them next to Ollama in `nanocode setup`, and needs no key.
 
 ```sh
-local-ai run                     # or: docker run -p 8080:8080 localai/localai
-nanocode setup                   # pick LocalAI, a model it has, and the context size the model runs with
+llama-server -m model.gguf --port 8080 -c 32768 --jinja   # llama.cpp (--jinja: tool calls)
+local-ai run                     # or LocalAI (docker run -p 8080:8080 localai/localai)
+nanocode setup                   # pick it, a model it has, and the context size the model runs with
 ```
 
 - **Models** come from the server's own list (`GET /v1/models`). Embedding, speech and image models are left out.
-- **The context size** (`context_tokens`, default 16384) is the context the model is loaded with. nanocode trims the chat to fit it and caps each reply at a quarter of it, so a small local model doesn't overflow. Its instructions and tools take about 4.5k tokens: 16k or more works best. The web app's context meter uses it too.
+- **The context size** (`context_tokens`, default 16384) is the context the model is loaded with. nanocode trims the chat to fit it and caps each reply at a quarter of it, so a small local model doesn't overflow. Its instructions and tools take about 4.5k tokens: 16k or more works best. The web app's context meter uses it too. **llama.cpp** reports the context it was started with (`GET /props`), so nanocode follows `-c` on its own; a size you set wins.
 - **Another address**, like a GPU box on your network: `"base_url"`, or Settings → Providers → Edit in the web app.
 - **When it isn't running**, `/provider`, the web app and `nanocode doctor` say so and how to start it.
 
@@ -94,10 +96,10 @@ An entry under `"providers"` with a name that isn't a built-in provider is a pro
 The web page's **Settings → Providers** adds, edits and removes these, and saves any provider's key, without editing the file.
 | `max_tokens` | A cap on the reply length, if the API rejects 16000 |
 | `reasoning` | `true` to send the `/think` level as `reasoning_effort` |
-| `context_tokens` | LocalAI and LM Studio: the context the model runs with (default 16384) |
+| `context_tokens` | llama.cpp, LocalAI and LM Studio: the context the model runs with (default: what llama-server says, else 16384) |
 
 ## Thinking and cost
 
 - `/think` is sent as `reasoning_effort` to OpenAI, Gemini and Groq. If a model rejects it, nanocode sends the request again without it.
-- The cost after each reply comes from a small price table. Models not in it show **cost unknown**. LocalAI and LM Studio show **free (local)**.
+- The cost after each reply comes from a small price table. Models not in it show **cost unknown**. llama.cpp, LocalAI and LM Studio show **free (local)**.
 - `/compare` takes these providers too: `/compare openai:gpt-5.6-luna, gemini:gemini-3.8-flash`.

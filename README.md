@@ -25,7 +25,7 @@ It runs on:
 - **your Claude subscription**, through the Claude Agent SDK
 - **any OpenRouter model**: Claude, GLM, GPT, Gemini, DeepSeek, Kimi, or OpenRouter's auto router
 - **your own API keys**: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, or any OpenAI-compatible endpoint
-- **local models through Ollama, LocalAI or LM Studio**: free, private and offline, with the context sized to your model
+- **local models through Ollama, llama.cpp, LocalAI or LM Studio**: free, private and offline, with the context sized to your model
 
 The same agent is also a full terminal app (tabs, plan mode, undo), an OpenAI-compatible HTTP API, an editor agent (ACP), a GitHub bot, and a chat bot on Telegram, Discord, Slack, WhatsApp or Matrix. Pick the one that suits the moment: they share the same chats, memory, skills and settings.
 
@@ -72,7 +72,7 @@ nanocode web        # starts nanocode on 127.0.0.1:8765 and opens the chat in yo
    - **Claude subscription** uses your Max or Pro plan. Log in once with [Claude Code](https://claude.com/claude-code) (`claude`, then `/login`).
    - **OpenRouter** works with any cloud model and charges per token. Paste a key from [openrouter.ai/keys](https://openrouter.ai/keys). The default model is `openrouter/auto-code`.
    - **Ollama** runs local models. Install [Ollama](https://ollama.com/download) and pull a model with tool support, such as `ollama pull qwen3`.
-   - **LocalAI** and **LM Studio** run local models too. Start their server; nanocode finds it at `localhost:8080` and `localhost:1234` ([local models](#local-models)).
+   - **llama.cpp**, **LocalAI** and **LM Studio** run local models too. Start their server; nanocode finds it at `localhost:8080` (llama.cpp's `llama-server` and LocalAI) or `localhost:1234` (LM Studio) ([local models](#local-models)).
    - Or any of the others: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, or a custom OpenAI-compatible API.
 2. **A model.**
 3. **Whether nanocode asks before it edits files or runs commands.**
@@ -429,23 +429,25 @@ When a task needs one you don't have, nanocode tells you what to install and car
 
 ## Local models
 
-nanocode runs on models on your own machine through **Ollama**, **LocalAI** or **LM Studio**: free, private, and offline once the model is downloaded. Pick one in `nanocode setup` (they're listed together, right after OpenRouter) or in the web app's **Settings → Providers**.
+nanocode runs on models on your own machine through **Ollama**, **llama.cpp**, **LocalAI** or **LM Studio**: free, private, and offline once the model is downloaded. Pick one in `nanocode setup` (they're listed together, right after OpenRouter) or in the web app's **Settings → Providers**.
 
 | | Start it | nanocode finds it at | Name |
 |---|---|---|---|
 | [Ollama](https://ollama.com/download) | the Ollama app, or `ollama serve`; then `ollama pull qwen3` | `http://localhost:11434` | `ollama` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | `llama-server -m model.gguf --port 8080 -c 16384` | `http://localhost:8080/v1` | `llamacpp` |
 | [LocalAI](https://localai.io) | `local-ai run`, or `docker run -p 8080:8080 localai/localai` | `http://localhost:8080/v1` | `localai` |
 | [LM Studio](https://lmstudio.ai) | load a model, then start the server (or `lms server start`) | `http://localhost:1234/v1` | `lmstudio` |
 
 ```sh
 nanocode web --provider localai              # the web app on LocalAI, with the first model it has
 nanocode --provider localai -m qwen3-coder   # the terminal, with a given model
+nanocode web --provider llamacpp             # the model llama-server has loaded
 ```
 
-- **Use a model with tool support**, otherwise it can't edit files or run commands. `/model` and `nanocode doctor` flag the Ollama ones that don't. For LocalAI, pick a model whose config enables function calling.
-- **The context size matters.** nanocode trims the chat to fit the model's context, and caps each reply at a quarter of it. Its instructions and tools take about 4.5k tokens, so load the model with **16k or more**. Tell nanocode the size you use in `nanocode setup`, in **Settings → Providers → Edit → Context size**, or in the config (`"providers": {"localai": {"context_tokens": 32768}}`).
+- **Use a model with tool support**, otherwise it can't edit files or run commands. `/model` and `nanocode doctor` flag the Ollama ones that don't. For LocalAI, pick a model whose config enables function calling. For llama.cpp, start `llama-server` with `--jinja` so the model's chat template handles tool calls.
+- **The context size matters.** nanocode trims the chat to fit the model's context, and caps each reply at a quarter of it. Its instructions and tools take about 4.5k tokens, so load the model with **16k or more**. Tell nanocode the size you use in `nanocode setup`, in **Settings → Providers → Edit → Context size**, or in the config (`"providers": {"localai": {"context_tokens": 32768}}`). llama.cpp needs none of that: nanocode asks `llama-server` for the context it was started with (`-c`).
 - **Ollama's context is picked from your RAM**: 8k, 16k or 32k. A context too large for your machine spills onto the CPU and gets very slow. On an 8 GB Mac, one reply took 12 minutes at 32k and 10 seconds at 8k.
-- **On another machine?** Change the address in Settings (or `"base_url"`), like `http://gpu-box:8080/v1`. LocalAI started with API keys takes one too: `LOCALAI_API_KEY`, or the key field in Settings.
+- **On another machine?** Change the address in Settings (or `"base_url"`), like `http://gpu-box:8080/v1`. A server started with an API key takes one too: `LLAMA_API_KEY` (llama-server's `--api-key`), `LOCALAI_API_KEY`, or the key field in Settings.
 - `nanocode doctor` says whether the server is running, how many models it has, and the context in use.
 
 ## Safety

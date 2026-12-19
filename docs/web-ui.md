@@ -39,7 +39,7 @@ A sidebar with every nanocode feature, and the chat next to it:
 | Environment | Where commands run: here, Docker, SSH, Apptainer |
 | Hooks, Plugins | What's set up; trust this project's plugins |
 | Theme | A window over the chat. **Themes**: 19 presets, nanocode's own themes, and the ones you save. **Customize**: every color (or a whole palette generated from one accent), font, density, frosted glass, and the background effect (pattern, color, intensity, size, speed). Themes import and export as JSON; all of it is kept in this browser |
-| Settings | Delete chats (pick several, or all), what this server runs, and its providers: switch to one, save or remove an API key, change an address or a local model's context size (Ollama, LocalAI, LM Studio, custom APIs), add your own OpenAI-compatible provider |
+| Settings | Delete chats (pick several, or all), what this server runs, and its providers: switch to one, save or remove an API key, change an address or a local model's context size (Ollama, llama.cpp, LocalAI, LM Studio, custom APIs), add your own OpenAI-compatible provider |
 | Help | Every command |
 
 Above the chat: its title, how many messages, what it has cost, and a **context ring** (how full the chat's context window is; click it for the numbers, the **Auto compact** switch and a **Compact** button). The ⌄ next to it (or a click on the title) has **Rename**, **Copy chat** (as Markdown), **Fork**, **Recap**, **Export** Markdown or JSON, and **Delete chat**.

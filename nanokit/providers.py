@@ -1,6 +1,6 @@
-"""More providers: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, LM Studio, LocalAI
-and any other OpenAI-compatible API ("custom"). They all run in the core's OpenRouter loop (backend "api"); each one
-here says where to send the request, with which key, which fields it takes, what its models are and cost."""
+"""More providers: OpenAI, Anthropic, Gemini, DeepSeek, Groq, Mistral, xAI, Together, Fireworks, llama.cpp,
+LM Studio, LocalAI and any other OpenAI-compatible API ("custom"). They all run in the core's OpenRouter loop (backend
+"api"); each one here says where to send the request, with which key, which fields it takes, what its models are and cost."""
 import asyncio
 import getpass
 import os
@@ -36,7 +36,7 @@ class Provider:
 
     def __init__(self, name, label, desc, base_url, env=(), default=None, models=(), keys_url="",
                  needs_key=True, reasoning=False, max_tokens="max_tokens", usage_option=True, local=False, vision=None,
-                 start=""):
+                 start="", props=False):
         self.name, self.label, self.desc, self.base_url = name, label, desc, base_url
         self.env, self.default, self.known = tuple(env), default, list(models)
         self.keys_url, self.needs_key, self.reasoning, self.local = keys_url, needs_key, reasoning, local
@@ -44,6 +44,8 @@ class Provider:
         self.usage_option = usage_option  # sends stream_options.include_usage (Mistral rejects unknown fields)
         self.vision = vision              # model name -> whether it takes images; None: assume it does (or learn)
         self.start = start                # local ones: how to start its server, for "isn't running"
+        self.props = props                # llama-server: GET /props says the context it was started with (-c)
+        self._served_ctx = {}             # (url, key) -> that context, from the last look at its models
         self._models = {}                 # (url, key) -> (when, {model: description}, reachable: True/False/None)
         self._fetching = {}               # (url, key) -> the background task asking the API
 
@@ -59,15 +61,33 @@ class Provider:
         return value if isinstance(value, dict) else {}
 
     def context_tokens(self):
-        """The context a local model runs with ("context_tokens" in its settings, else LOCAL_CONTEXT): the chat is
-        trimmed to fit it. None for cloud APIs, which use the global "context_tokens"."""
+        """The context a local model runs with ("context_tokens" in its settings, else what its server says it was
+        started with (llama.cpp), else LOCAL_CONTEXT): the chat is trimmed to fit it. None for cloud APIs, which use
+        the global "context_tokens"."""
         if not self.local:
             return None
         value = self.settings().get("context_tokens")
+        default = self.served_context() or LOCAL_CONTEXT
         try:
-            return max(1024, int(value)) if value not in (None, "") else LOCAL_CONTEXT
+            return max(1024, int(value)) if value not in (None, "") else default
         except (TypeError, ValueError):
-            return LOCAL_CONTEXT
+            return default
+
+    def served_context(self):
+        """The context its server reported (llama-server's /props), or None."""
+        return self._served_ctx.get((self.base(), self.key())) if self.props else None
+
+    def fetch_context(self, timeout=3):
+        """llama-server's context, from GET /props (at the server's root, not under /v1), or None."""
+        root = re.sub(r"/v1$", "", self.base())
+        try:
+            resp = httpx.get(root + "/props", headers={**nc.client_headers(), **self.headers(require=False)},
+                             timeout=timeout)
+            data = resp.json() if resp.status_code == 200 else {}
+            n = (data.get("default_generation_settings") or {}).get("n_ctx") or data.get("n_ctx")
+            return int(n) if isinstance(n, int) and n >= 1024 else None
+        except Exception:
+            return None
 
     def base(self):
         return (self.settings().get("base_url") or self.base_url or "").rstrip("/")
@@ -149,9 +169,17 @@ class Provider:
         if not self.base() or (self.needs_key and not self.key()):
             return [], None
         try:
-            return self.fetch_models(timeout=timeout), True
+            names = self.fetch_models(timeout=timeout)
         except Exception:
             return [], False
+        if self.props:
+            ctx = self.fetch_context(timeout=timeout)
+            cache = (self.base(), self.key())
+            if ctx:
+                self._served_ctx[cache] = ctx
+            else:
+                self._served_ctx.pop(cache, None)
+        return names, True
 
     def _store(self, cache, fetched, reachable):
         names = list(dict.fromkeys(self.known + list(self.settings().get("models") or []) + sorted(fetched)))
@@ -264,7 +292,7 @@ class Provider:
             size = nc.ask("Context size the model runs with, in tokens (the chat is trimmed to fit)",
                           str(self.context_tokens()))
             own = nc.st.config.setdefault("providers", {}).setdefault(self.name, {})
-            if size.isdigit() and int(size) >= 1024 and int(size) != LOCAL_CONTEXT:
+            if size.isdigit() and int(size) >= 1024 and int(size) != (self.served_context() or LOCAL_CONTEXT):
                 own["context_tokens"] = int(size)
             else:
                 own.pop("context_tokens", None)
@@ -274,6 +302,9 @@ class Provider:
 
 PROVIDER_LIST = [
     # local first: shown next to Ollama in `nanocode setup` and the web app
+    Provider("llamacpp", "llama.cpp", "a model served by llama-server, free and private", "http://localhost:8080/v1",
+             ["LLAMA_API_KEY"], needs_key=False, max_tokens=4096, local=True, props=True,
+             start="start it: llama-server -m model.gguf --port 8080 -c 16384"),
     Provider("localai", "LocalAI", "local models in LocalAI, free and private", "http://localhost:8080/v1",
              ["LOCALAI_API_KEY"], needs_key=False, max_tokens=4096, local=True,
              start="start it: local-ai run, or docker run -p 8080:8080 localai/localai"),
@@ -488,7 +519,9 @@ def update_provider(name, data, create=False):
     local = settings.get("local") is True if user else bool(nc.API_PROVIDERS.get(name) and nc.API_PROVIDERS[name].local)
     if "context_tokens" in data and local:
         tokens = check_context(data["context_tokens"])
-        if tokens and tokens != LOCAL_CONTEXT:
+        api = nc.API_PROVIDERS.get(name)
+        default = (api.served_context() if api is not None and not user else None) or LOCAL_CONTEXT
+        if tokens and tokens != default:              # the server's own (llama.cpp) or 16384: not saved, followed
             settings["context_tokens"] = tokens
         else:
             settings.pop("context_tokens", None)

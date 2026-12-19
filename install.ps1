@@ -233,5 +233,5 @@ try { Install-Rea } catch { Warn "REA skipped: $($_.Exception.Message)" }
 if ($LASTEXITCODE -ne 0) { Fail "nanocode doesn't start; run $Launcher --version to see why" }
 
 Write-Host "`nnanocode is installed. Open a new terminal, then run it in any project folder: nanocode" -ForegroundColor Green
-Write-Host "The first start asks for a provider: Claude subscription, OpenRouter, or Ollama (local)."
+Write-Host "The first start asks for a provider: Claude subscription, OpenRouter, or a local model (Ollama, llama.cpp, LocalAI, LM Studio)."
 Write-Host "Later: nanocode setup | nanocode doctor | nanocode update | nanocode uninstall"

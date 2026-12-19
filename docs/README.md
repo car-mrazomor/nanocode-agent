@@ -7,7 +7,7 @@ nanocode is a small, hackable coding agent with a chat app in your browser (`nan
 | [Web app](web-ui.md) | `nanocode web`: chat in the browser, installable as an app |
 | [Install and update](install.md) | Installers, where files go, updates, uninstalling |
 | [Getting started](getting-started.md) | First setup, providers, models, thinking |
-| [More providers](providers.md) | OpenAI, Anthropic API, Gemini, DeepSeek, Groq, Mistral, xAI, LocalAI, LM Studio, any OpenAI-compatible API |
+| [More providers](providers.md) | OpenAI, Anthropic API, Gemini, DeepSeek, Groq, Mistral, xAI, llama.cpp, LocalAI, LM Studio, any OpenAI-compatible API |
 | [Using nanocode](using.md) | Commands, the interface, keys, mouse, images and pastes, tab title and notifications, theme, scripting |
 | [Tools](tools.md) | Every tool the model can use |
 | [Agents and planning](agents.md) | Plans and sub-agents |

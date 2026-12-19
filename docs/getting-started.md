@@ -22,6 +22,7 @@ Everything is saved in `~/.nanocode/config.json`. `nanocode doctor` checks that 
 | **Claude subscription** | Claude Max or Pro. Log in once with [Claude Code](https://claude.com/claude-code): `claude`, then `/login` | Covered by your plan |
 | **OpenRouter** | A key from [openrouter.ai/keys](https://openrouter.ai/keys) (or `OPENROUTER_API_KEY`) | Per token |
 | **Ollama** | [Ollama](https://ollama.com/download) and a model with tool support, e.g. `ollama pull qwen3` | Free, local |
+| **llama.cpp** | [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server` running a GGUF model (`llama-server -m model.gguf --port 8080`) | Free, local |
 | **LocalAI** | [LocalAI](https://localai.io) running (`local-ai run`, or Docker) with a model | Free, local |
 | **LM Studio** | [LM Studio](https://lmstudio.ai) with a model loaded and its server started | Free, local |
 

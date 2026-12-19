@@ -900,7 +900,7 @@ def ports_in_use(srv, ports):
 
 
 def pick_port(st, srv, wanted=None):
-    """wanted, if nothing listens there; else (no port asked for) the first free one from 8081 (8080 is LocalAI's)."""
+    """wanted, if nothing listens there; else (no port asked for) the first free one from 8081 (8080 is LocalAI's and llama-server's own default)."""
     if wanted:
         if wanted in ports_in_use(srv, [wanted]):
             free = pick_port(st, srv)
