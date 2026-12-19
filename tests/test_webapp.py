@@ -383,6 +383,58 @@ def test_a_shared_note_page_works_under_the_strict_policy(browser, app):
     page.context.close()
 
 
+def test_settings_has_a_tab_for_each_part(browser, app):
+    page = open_page(browser, app)
+    page.evaluate("store.set('nanocode.settings.tab', null)")
+    page.click("#settingsBtn")
+    until(page, "!!document.querySelector('#toolBody .st-tab.on')")
+    tabs = [t.strip() for t in page.locator("#toolBody .st-tab").all_inner_texts()]
+    assert tabs == ["General", "Providers", "Chats", "Shortcuts", "This browser"]
+    assert page.locator(".st-tab.on").inner_text().strip() == "General" and page.locator("#providerBtn").count() == 1
+    page.click('.st-tab[data-tab="providers"]')
+    until(page, "!!document.querySelector('#provBox .card, #provBox .prov, #provBox button')")
+    assert page.locator("#providerBtn").count() == 0                       # one part at a time
+    shot(page, "settings-providers")
+    page.click('.st-tab[data-tab="shortcuts"]')
+    shot(page, "settings-shortcuts")
+    assert "Search your chats" in page.inner_text(".st-pane") and page.locator(".st-keys kbd").count() >= 8
+    page.keyboard.press("ArrowRight")                                       # arrows move between the tabs
+    until(page, "document.querySelector('.st-tab.on').dataset.tab === 'browser'")
+    assert page.locator("#forget").count() == 1
+    page.keyboard.press("Escape")
+    page.click("#settingsBtn")                                              # the last tab, when it opens again
+    until(page, "document.querySelector('.st-tab.on') && document.querySelector('.st-tab.on').dataset.tab === 'browser'")
+    page.evaluate("openPanel('settings', 'chats')")                         # or the one asked for
+    until(page, "document.querySelector('.st-tab.on').dataset.tab === 'chats' && !!document.querySelector('#delAll')")
+    shot(page, "settings-chats")
+    assert not page.errors, page.errors
+    page.context.close()
+
+
+def test_ticking_a_note_s_checkbox_changes_only_that_line(browser, app):
+    page = open_page(browser, app)
+    note = page.evaluate("api('POST', '/v1/notes', {title: 'Trip', content: '- [ ] passport\\n- [ ] tickets'})")
+    page.evaluate("api('POST', '/v1/notes', {title: 'Other', content: 'just text'})")
+    page.evaluate("openPanel('notes')")
+    until(page, "document.querySelectorAll('#npBody .note-card').length === 2")
+    until(page, "document.querySelector('#npBody').classList.contains('still')")
+    card = f"#npBody .note-card[data-id='{note['id']}']"
+    page.evaluate(f"window.mark = document.querySelector(\"{card}\"); window.other = document.querySelector('#npBody .note-card:not([data-id=\"{note['id']}\"])')")
+    page.click(f"{card} .nt-task[data-i='0']")
+    until(page, f"document.querySelector(\"{card} .nt-progress\").textContent === '1/2'")
+    assert page.evaluate(f"document.querySelector(\"{card}\") === window.mark && document.querySelector('#npBody').contains(window.other)")  # not redrawn
+    assert page.evaluate(f"document.querySelector(\"{card} .nt-task[data-i='0']\").classList.contains('done')")
+    shot(page, "notes-ticked")
+    assert page.evaluate("[...document.querySelectorAll('#npBody .note-card')].every(c => getComputedStyle(c).animationName === 'none')")
+    page.click(f"{card} .nt-task[data-i='0']")                             # and back
+    until(page, f"document.querySelector(\"{card} .nt-progress\").textContent === '0/2'")
+    assert page.evaluate(f"api('GET', '/v1/notes').then(r => r.data.find(n => n.id === '{note['id']}').content)") == "- [ ] passport\n- [ ] tickets"
+    page.click(f"{card} .nt-task[data-i='1']")
+    until(page, f"api('GET', '/v1/notes').then(r => r.data.find(n => n.id === '{note['id']}').content.includes('- [x] tickets'))")
+    assert not page.errors, page.errors
+    page.context.close()
+
+
 def test_the_line_under_a_reply_is_there_after_a_reload(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

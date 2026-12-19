@@ -560,6 +560,7 @@ body.temp #title { cursor: default; }
 .nt-task { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 3px; cursor: pointer; }
 .nt-task input { margin: 2px 0 0; accent-color: var(--red); flex: none; cursor: pointer; }
 .nt-task.done span { text-decoration: line-through; opacity: .55; }
+#npBody.still .note-card { animation: none; }   /* cards fade in when the pane opens, not on every tick or save */
 .nt-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .nt-reminder, .nt-progress { display: inline-flex; align-items: center; gap: 4px; font-size: 9px; font-weight: 500; padding: 2px 7px; border-radius: 10px;
   background: color-mix(in srgb, var(--red) 12%, transparent); color: var(--red); }
@@ -1160,6 +1161,22 @@ main.welcome #composer { margin-bottom: 30vh; }
 .picklist { border: 1px solid var(--border); border-radius: 8px; max-height: 50vh; overflow-y: auto; margin: 0 0 12px; }
 .picklist .empty-note { padding: 10px; }
 .section { margin: 0 0 26px; }
+/* Settings: a tab per part, the one you were on kept in this browser */
+.st-tabs { display: flex; margin: 0 0 16px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none;
+  position: sticky; top: -2px; z-index: 2; background: var(--bg); }
+.st-tab { appearance: none; background: transparent; height: auto; padding: 7px 14px; font-size: 12px; color: color-mix(in srgb, var(--fg) 55%, transparent);
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.st-tab .i { width: 13px; height: 13px; }
+.st-tab:hover { color: var(--fg); background: transparent; border-color: transparent; border-bottom-color: color-mix(in srgb, var(--fg) 25%, transparent); }
+.st-tab.on, .st-tab.on:hover { color: var(--red); border-bottom-color: var(--red); }
+.st-tab:focus-visible { outline: none; box-shadow: inset 0 -2px 0 var(--red); color: var(--fg); }
+.st-pane > .section:last-child { margin-bottom: 6px; }
+.st-pane .lead { margin: 0 0 14px; font-size: 12px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.st-pane { min-height: min(380px, 60vh); }   /* the window keeps its size between tabs */
+.st-keys { display: grid; grid-template-columns: 150px 1fr; gap: 8px 18px; align-items: center; font-size: 13px; }
+.st-keys span { color: color-mix(in srgb, var(--fg) 75%, transparent); }
+.st-keys kbd { display: inline-block; font-family: var(--font-family); font-size: 11px; line-height: 1; padding: 4px 6px; margin-right: 3px;
+  border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 5px; background: var(--panel); color: var(--fg); white-space: nowrap; }
 .section h3 { font-size: .75rem; color: color-mix(in srgb, var(--fg) 65%, transparent); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 10px; }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; color: color-mix(in srgb, var(--fg) 65%, transparent); font-size: .85em; }
 .kv b { color: var(--fg); font-weight: 400; overflow-wrap: anywhere; }
@@ -4853,7 +4870,7 @@ function openPanel(id, arg) {
   panel.querySelector(".desc").textContent = p.desc;
   panel.scrollTop = 0;
   const actions = panel.querySelector(".actions"), out = panel.querySelector("#out");
-  if (id === "settings") return settingsPanel(out);
+  if (id === "settings") { panel.querySelector(".desc").remove(); return settingsPanel(out, arg); }
   const show = (cmd) => {
     const term = document.createElement("div");
     term.className = "term";
@@ -4906,6 +4923,7 @@ function toggleNotes(open, what) {
   for (const n of document.querySelectorAll('[data-panel="notes"], [data-panel="notebooks"]'))
     n.classList.toggle("active", open && n.dataset.panel === (what === "books" ? "notebooks" : "notes"));
   if (!open) { closeNote(); return; }
+  $("npBody").classList.remove("still");
   if (matchMedia("(max-width: 768px)").matches) document.body.classList.remove("menu");
   if (what === "notes") { for (const n of document.querySelectorAll('[data-panel="notes"]')) n.classList.remove("fired"); firedSeen(); }
   setNotesTab(what);
@@ -4978,6 +4996,7 @@ function renderNotes() {
     body.appendChild(cards);
   }
   updateBulk();
+  if (!body.classList.contains("still") && notes.loaded) setTimeout(() => body.classList.add("still"), 300);
 }
 function noteCard(n) {
   const c = document.createElement("div");
@@ -5014,8 +5033,14 @@ function noteCard(n) {
     e.stopPropagation();
     const i = Number(t.dataset.i), done = !t.classList.contains("done");
     t.classList.toggle("done", done); t.querySelector("input").checked = done;
-    try { replaceNote(await api("POST", "/v1/notes/" + n.id + "/toggle", { index: i, done })); }
-    catch (err) { toast(err.message, "error"); loadNotes(); }
+    try {                                         // only this line and the card's count change: no redraw
+      const saved = await api("POST", "/v1/notes/" + n.id + "/toggle", { index: i, done });
+      const at = notes.list.findIndex((x) => x.id === n.id);
+      if (at >= 0) notes.list[at] = saved;
+      Object.assign(n, saved);
+      const count = c.querySelector(".nt-progress");
+      if (count && saved.total) count.textContent = saved.done + "/" + saved.total;
+    } catch (err) { toast(err.message, "error"); loadNotes(); }
   };
   return c;
 }
@@ -5569,28 +5594,71 @@ $("searchInput").addEventListener("keydown", (e) => {
   } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); }
 });
 $("searchWrap").addEventListener("mousedown", (e) => { if (e.target === $("searchWrap")) closeSearch(); });
-async function settingsPanel(out) {
-  await loadSessions();
+// Settings: tabs for each part (General, Providers, Chats, Shortcuts, This browser). openPanel("settings", "chats")
+// opens one; otherwise the one you were on last.
+const SETTINGS_TABS = [
+  { id: "general", label: "General", icon: "sliders" },
+  { id: "providers", label: "Providers", icon: "cpu" },
+  { id: "chats", label: "Chats", icon: "chat" },
+  { id: "shortcuts", label: "Shortcuts", icon: "type" },
+  { id: "browser", label: "This browser", icon: "key" },
+];
+async function settingsPanel(out, tab, focus) {
+  if (!SETTINGS_TABS.some((t) => t.id === tab)) tab = store.get("nanocode.settings.tab");
+  if (!SETTINGS_TABS.some((t) => t.id === tab)) tab = "general";
+  store.set("nanocode.settings.tab", tab);
+  out.innerHTML = '<div class="st-tabs" role="tablist" aria-label="Settings">' + SETTINGS_TABS.map((t) =>
+    '<button class="st-tab' + (t.id === tab ? " on" : "") + '" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === tab) +
+    '" tabindex="' + (t.id === tab ? 0 : -1) + '">' + icon(t.icon) + esc(t.label) + "</button>").join("") +
+    '</div><div class="st-pane" role="tabpanel"></div>';
+  const tabs = [...out.querySelectorAll(".st-tab")];
+  if (focus) out.querySelector(".st-tab.on").focus();       // the keyboard stays on the tabs
+  for (const b of tabs) b.onclick = () => settingsPanel(out, b.dataset.tab, true);
+  out.querySelector(".st-tabs").onkeydown = (e) => {     // arrows move between the tabs
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const next = tabs[(tabs.findIndex((b) => b.dataset.tab === tab) + step + tabs.length) % tabs.length];
+    settingsPanel(out, next.dataset.tab, true);
+  };
+  const pane = out.querySelector(".st-pane");
+  const redraw = () => settingsPanel(out, tab);
+  if (tab === "general") return settingsGeneral(pane);
+  if (tab === "providers") {
+    pane.innerHTML = '<p class="lead">Where the model runs: switch to one, save a key, change a local server\'s address or context, or add your own OpenAI-compatible API.</p><div id="provBox"></div>';
+    return providersSection(pane.querySelector("#provBox"), redraw);
+  }
+  if (tab === "chats") return settingsChats(pane, redraw);
+  if (tab === "shortcuts") return settingsShortcuts(pane);
+  if (tab === "browser") return settingsBrowser(pane);
+}
+function settingsGeneral(pane) {
   const ws = state.ws || {};
-  out.innerHTML = '<div class="section"><h3>Chats</h3><div class="actions">' +
-    '<label class="pick" style="border:0;padding:0"><input type="checkbox" id="pickAll"> <span>Select all</span></label>' +
-    '<button id="delSel" class="danger" disabled>' + icon("trash") + ' Delete selected</button>' +
-    '<button id="delAll" class="danger">Delete all chats</button></div><div class="picklist" id="picks"></div>' +
-    '<p class="desc">Deleting removes the chat from this folder\'s saved chats and from search. It can\'t be undone. ' +
-    'In the terminal: <code>/delete</code>, <code>/delete 2-5</code>, <code>/delete all</code>.</p></div>' +
-    '<div class="section"><h3>Server</h3><div class="card"><div class="kv">' +
+  pane.innerHTML = '<div class="section"><h3>This server</h3><div class="card"><div class="kv">' +
     [["Folder", ws.folder], ["Version", ws.version], ["Provider", ws.provider_label], ["Model", ws.model],
      ["Edits and commands", ws.permissions === "auto" ? "allowed" : "off (read-only; nanocode serve --yes allows them)"]]
       .map(([k, v]) => "<span>" + esc(k) + "</span><b>" + esc(v || "") + "</b>").join("") +
     '</div></div><div class="actions"><button id="providerBtn">' + icon("cpu") + ' Provider or model…</button></div></div>' +
-    '<div class="section"><h3>Providers</h3><div id="provBox"></div></div>' +
-    '<div class="section"><h3>This browser</h3><div class="actions"><button id="forget">Forget the API key</button></div></div>';
-  const picks = out.querySelector("#picks"), sel = new Set();
+    '<div class="section"><h3>Look</h3><div class="actions"><button id="stTheme">' + icon("palette") + ' Theme…</button></div>' +
+    '<p class="desc">Colors, font, bubbles and the background pattern. Kept in this browser.</p></div>';
+  pane.querySelector("#providerBtn").onclick = (e) => { e.stopPropagation(); modelMenu(pane.querySelector("#providerBtn"), { below: true }); };
+  pane.querySelector("#stTheme").onclick = () => { closeTool(); openTheme(); };
+}
+async function settingsChats(pane, redraw) {
+  pane.innerHTML = '<div class="empty-note">loading chats…</div>';
+  await loadSessions();
+  pane.innerHTML = '<div class="section"><h3>Chats in this folder</h3><div class="actions">' +
+    '<label class="pick" style="border:0;padding:0"><input type="checkbox" id="pickAll"> <span>Select all</span></label>' +
+    '<button id="delSel" class="danger" disabled>' + icon("trash") + ' Delete selected</button>' +
+    '<button id="delAll" class="danger">Delete all chats</button></div><div class="picklist" id="picks"></div>' +
+    '<p class="desc">Deleting removes the chat from this folder\'s saved chats and from search. It can\'t be undone. ' +
+    'In the terminal: <code>/delete</code>, <code>/delete 2-5</code>, <code>/delete all</code>.</p></div>';
+  const picks = pane.querySelector("#picks"), sel = new Set();
   const update = () => {
-    const b = out.querySelector("#delSel");
+    const b = pane.querySelector("#delSel");
     b.disabled = !sel.size;
     b.innerHTML = icon("trash") + " Delete selected" + (sel.size ? " (" + sel.size + ")" : "");
-    out.querySelector("#pickAll").checked = sel.size && sel.size === state.sessions.length;
+    pane.querySelector("#pickAll").checked = sel.size && sel.size === state.sessions.length;
   };
   picks.innerHTML = state.sessions.length ? "" : '<div class="empty-note" style="padding:10px">no chats yet</div>';
   for (const c of state.sessions) {
@@ -5602,18 +5670,34 @@ async function settingsPanel(out) {
     row.querySelector("input").onchange = (e) => { e.target.checked ? sel.add(c.id) : sel.delete(c.id); update(); };
     picks.appendChild(row);
   }
-  out.querySelector("#pickAll").onchange = (e) => {
+  pane.querySelector("#pickAll").onchange = (e) => {
     sel.clear();
     if (e.target.checked) state.sessions.forEach((c) => sel.add(c.id));
     picks.querySelectorAll("input").forEach((i) => { i.checked = e.target.checked; });
     update();
   };
-  out.querySelector("#delSel").onclick = async () => { if (await deleteChats([...sel])) settingsPanel(out); };
-  out.querySelector("#delAll").onclick = async () => { if (await deleteChats([], true)) settingsPanel(out); };
-  out.querySelector("#forget").onclick = () => { store.set("nanocode.key", null); askKey(""); };
-  out.querySelector("#providerBtn").onclick = (e) => { e.stopPropagation(); modelMenu(out.querySelector("#providerBtn"), { below: true }); };
+  pane.querySelector("#delSel").onclick = async () => { if (await deleteChats([...sel])) redraw(); };
+  pane.querySelector("#delAll").onclick = async () => { if (await deleteChats([], true)) redraw(); };
   update();
-  providersSection(out.querySelector("#provBox"), () => settingsPanel(out));
+}
+function settingsShortcuts(pane) {
+  const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+  const keys = (k) => k.split(" ").map((x) => "<kbd>" + esc(x) + "</kbd>").join("");
+  const rows = [
+    ["In the chat", [["Enter", "Send"], ["Shift Enter", "A new line"], ["/", "Commands (Tab or Enter picks one)"],
+      ["Shift Tab", "Switch Plan and Build"], ["Esc", "Stop a reply, or close a window"]]],
+    ["Anywhere", [[(mac ? "⌘" : "Ctrl") + " K", "Search your chats"], ["Ctrl Shift O", "New chat"],
+      ["Ctrl Alt I", "Temporary chat (not saved)"]]],
+  ];
+  pane.innerHTML = rows.map(([title, list]) => '<div class="section"><h3>' + esc(title) + '</h3><div class="st-keys">' +
+    list.map(([k, what]) => "<div>" + keys(k) + "</div><span>" + esc(what) + "</span>").join("") + "</div></div>").join("") +
+    '<p class="desc">Every command: the Help panel, or <code>/help</code> in the chat.</p>';
+}
+function settingsBrowser(pane) {
+  pane.innerHTML = '<div class="section"><h3>API key</h3><p class="desc" style="margin-top:0">This page keeps the server\'s API key in this ' +
+    'browser, so it can talk to nanocode. Forgetting it asks for the key again (it\'s in <code>~/.nanocode/config.json</code> under "api").</p>' +
+    '<div class="actions"><button id="forget" class="danger">' + icon("key") + ' Forget the API key</button></div></div>';
+  pane.querySelector("#forget").onclick = () => { store.set("nanocode.key", null); askKey(""); };
 }
 // Settings → Providers: every provider with whether it can be used; switch to one; save or remove its key, its
 // address (Ollama, llama.cpp, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
@@ -6406,7 +6490,7 @@ function toggleGroup(button, group) {
   setTimeout(done, 2000);                                     // in case one never ends
 }
 $("chatsToggle").onclick = (e) => {
-  if (e.target.closest(".act")) return openPanel("settings");
+  if (e.target.closest(".act")) return openPanel("settings", "chats");
   toggleGroup($("chatsToggle"), $("sessions"));
 };
 $("toolsToggle").onclick = () => toggleGroup($("toolsToggle"), $("tools"));
