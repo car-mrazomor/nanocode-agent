@@ -87,7 +87,8 @@ def until(fn, timeout=20):
         if v:
             return v
         time.sleep(0.3)
-    raise AssertionError("timed out")
+    state = [{k: t.get(k) for k in ("id", "kind", "status", "diagnosis", "log")} for t in cb.load()["tasks"]]
+    raise AssertionError("timed out; tasks: " + json.dumps(state, indent=1)[-4000:])
 
 
 def free_port():
