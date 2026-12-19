@@ -8445,7 +8445,7 @@ async function cbPoll(now) {
         toast(t.served_name + " is ready on " + cbServerName(t.server), "success");
         if (t.use && t.provider && !cbUsed.has(t.id)) { cbUsed.add(t.id); try { localStorage.setItem("nc.cook.used", JSON.stringify([...cbUsed].slice(-50))); } catch (e) { /* private */ } cbUse(t, false); }
       }
-      if (t.kind === "download" && t.status === "done" && before[t.id] === "running") { toast(t.name + " is downloaded", "success"); delete cook.cached[t.server]; }
+      if (t.kind === "download" && t.status === "done" && (before[t.id] === "running" || isNew)) { toast(t.name + " is downloaded", "success"); delete cook.cached[t.server]; }
       if (t.kind === "install" && t.status === "done" && before[t.id] === "running") toast(t.name.replace("Installing", "Installed"), "success");
       if (t.status === "error" && before[t.id] && before[t.id] !== "error") toast(t.name + ": " + ((t.diagnosis && t.diagnosis.message) || "it stopped with an error"), "error");
     }
