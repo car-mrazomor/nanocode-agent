@@ -8051,6 +8051,7 @@ function cbTab(tab) {
   const body = $("cbBody");
   body.innerHTML = "";
   body.scrollTop = 0;
+  body.dataset.view = tab;
   ({ active: cbActive, launch: cbLaunch, download: cbDownload, deps: cbDeps, settings: cbSettings })[tab]();
 }
 for (const b of document.querySelectorAll(".cb-tab")) b.onclick = () => cbTab(b.dataset.tab);
@@ -8256,7 +8257,8 @@ function cbPanel(r, have) {
       pq.hidden = !d.files.length;
     }).catch(() => {});
   }
-  const serveArgs = () => ({ engine: r.engine, model: r.format === "gguf" ? "" : r.id, ctx: r.ctx, use: true });
+  // (llama.cpp: no context, so llama-server sizes it to the free memory with every layer on the GPU)
+  const serveArgs = () => ({ engine: r.engine, model: r.format === "gguf" ? "" : r.id, ctx: r.engine === "llama.cpp" ? 0 : r.ctx, use: true });
   p.querySelector('[data-a="run"]').onclick = async () => {
     try {
       if (have || r.engine === "ollama") {
@@ -8327,7 +8329,7 @@ function cbServeForm(m, prev) {
     '<label class="wide" data-for="llama.cpp">GGUF file<select data-f="file">' + ggufs.map((g) => opt(g.path, g.name + " · " + cbSize(g.size))).join("") + "</select></label>" +
     (projs.length ? '<label class="wide" data-for="llama.cpp">Vision (projector)<select data-f="mmproj">' + opt("", "none") + projs.map((g) => opt(g.path, g.name)).join("") + "</select></label>" : "") +
     '<label>Port<input data-f="port" type="number" min="1024" max="65535" placeholder="auto"></label>' +
-    '<label>Context<input data-f="ctx" type="number" min="0" step="1024" placeholder="model default"></label>' +
+    '<label>Context<input data-f="ctx" type="number" min="0" step="1024" placeholder="auto (fits the memory)"></label>' +
     '<label data-for="llama.cpp">Run on<select data-f="cpu">' + opt("", "GPU") + opt("1", "CPU only") + "</select></label>" +
     '<label data-for="llama.cpp">KV cache<select data-f="kv">' + opt("", "f16 (best)") + opt("q8_0", "q8_0 (half)") + opt("q4_0", "q4_0 (quarter)") + "</select></label>" +
     '<label data-for="vllm">GPUs (tensor parallel)<input data-f="tp" type="number" min="1" max="16" value="1"></label>' +
@@ -8340,7 +8342,10 @@ function cbServeForm(m, prev) {
     '<pre class="cmd" title="The command it runs (the key is made when it starts)"></pre>' +
     '<div class="acts"><span class="cb-desc warn"></span><button class="cbtn go" data-a="launch">' + icon("play") + "Launch</button></div>";
   const field = (k) => f.querySelector('[data-f="' + k + '"]');
-  field("ctx").value = m.kind === "ollama" ? 16384 : cook.opts.ctx;
+  // llama.cpp: empty, so llama-server fits the context to the free memory (one that doesn't fit puts layers on the CPU: slow)
+  const ctxDefault = (eng) => eng === "ollama" ? 16384 : eng === "llama.cpp" ? "" : cook.opts.ctx;
+  field("ctx").value = ctxDefault(field("engine").value);
+  field("engine").addEventListener("change", () => { field("ctx").value = ctxDefault(field("engine").value); });
   if (prev) for (const [k, v] of Object.entries(prev)) { const el = field(k); if (el && v != null && v !== "") { if (el.type === "checkbox") el.checked = !!v; else el.value = v === true ? "1" : v; } }
   const values = () => {
     const eng = field("engine").value, out = { server: cook.server, engine: eng };
@@ -8381,15 +8386,47 @@ function cbServeForm(m, prev) {
 }
 
 // --- Active: downloads, serves and installs, by server ---
+// The Active tab is drawn again on every poll: into a copy, which the shown one is then patched to match, so cards that
+// are there already stay (no entrance animation again, open logs keep their scroll) and only what changed changes.
 function cbActive() {
-  const body = $("cbBody");
-  body.innerHTML = "";
+  const shown = $("cbBody"), body = document.createElement("div");
+  cbActiveInto(body);
+  const atEnd = new Set([...shown.querySelectorAll(".cb-task.open pre")].filter((p) => p.scrollHeight - p.scrollTop - p.clientHeight < 24).map((p) => p.closest(".cb-task").dataset.key));
+  cbMorphChildren(shown, body);
+  for (const p of shown.querySelectorAll(".cb-task.open pre")) if (atEnd.has(p.closest(".cb-task").dataset.key) || !p.dataset.seen) { p.scrollTop = p.scrollHeight; p.dataset.seen = "1"; }
+}
+// Makes node a like b, keeping a's elements: attributes, text and click handlers come from b; children with a
+// data-key are matched by it. Returns the node that ends up in the page.
+function cbMorph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || (a.nodeType === 1 && a.dataset.key !== b.dataset.key)) { a.replaceWith(b); return b; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return a; }
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && name !== "data-seen") a.removeAttribute(name);
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  for (const k of ["onclick", "oninput", "onchange"]) if (a[k] !== b[k]) a[k] = b[k];
+  cbMorphChildren(a, b);
+  return a;
+}
+function cbMorphChildren(a, b) {
+  const old = [...a.childNodes], fresh = [...b.childNodes], used = new Set();   // (b's nodes move into a as they're used)
+  const keyed = new Map(old.filter((n) => n.nodeType === 1 && n.dataset.key).map((n) => [n.dataset.key, n]));
+  fresh.forEach((n, i) => {
+    const k = n.nodeType === 1 && n.dataset.key;
+    let o = k ? keyed.get(k) : old[i];
+    if (o && (used.has(o) || (!k && o.nodeType === 1 && o.dataset.key))) o = null;
+    let node = n;
+    if (o) { used.add(o); node = cbMorph(o, n); }
+    if (a.childNodes[i] !== node) a.insertBefore(node, a.childNodes[i] || null);
+  });
+  while (a.childNodes.length > fresh.length) a.lastChild.remove();
+}
+function cbActiveInto(body) {
   if (!cook.tasks.length) { body.innerHTML = '<div class="cb-empty">Nothing running. Download or launch a model and it shows here.</div>'; return; }
   const by = {};
   for (const t of cook.tasks.slice().reverse()) (by[t.server] = by[t.server] || []).push(t);
   for (const [sid, ts] of Object.entries(by)) {
     const sec = document.createElement("div");
     sec.className = "cb-section";
+    sec.dataset.key = "srv:" + sid;
     const live = ts.some((t) => ["running", "starting", "ready"].includes(t.status)), bad = ts.some((t) => t.unreachable);
     sec.innerHTML = '<div class="cb-sec-h"><span class="cb-dot ' + (bad ? "bad" : live ? "ok" : "") + '"></span><span></span><span class="grow"></span>' +
       '<button class="cbtn small" data-a="clear">' + icon("trash") + "Clear finished</button>" + (live ? '<button class="cbtn small danger" data-a="stopall">' + icon("stop") + "Stop all</button>" : "") + "</div>";
@@ -8416,6 +8453,7 @@ function cbStatus(t) {
 function cbTaskCard(t) {
   const c = document.createElement("div");
   c.className = "cb-task" + (cbOpenLogs.has(t.id) ? " open" : "");
+  c.dataset.key = t.id;
   c.dataset.st = t.status; c.dataset.kind = t.kind;
   const [cls, text] = cbStatus(t), live = ["running", "starting", "ready"].includes(t.status);
   const type = t.kind === "download" && t.status === "done" ? "finished" : t.kind;
@@ -8434,7 +8472,7 @@ function cbTaskCard(t) {
   if (t.then_error) add("couldn't start it after: " + t.then_error);
   if (t.register_error) add("not added to the picker: " + t.register_error);
   const body = c.querySelector(".cb-task-body");
-  if (t.diagnosis && t.status === "error") {
+  if (t.diagnosis && (t.status === "error" || (t.kind === "serve" && live))) {
     const d = document.createElement("div");
     d.className = "cb-diag";
     d.innerHTML = "<div><b></b> <span></span></div>";
@@ -8446,14 +8484,16 @@ function cbTaskCard(t) {
   const pre = document.createElement("pre");
   pre.textContent = (t.log || "").trim() || "(nothing yet)";
   body.appendChild(pre);
-  if (cbOpenLogs.has(t.id)) requestAnimationFrame(() => { pre.scrollTop = pre.scrollHeight; });
+  // (handlers find their card from the event: the card shown may be an earlier one, patched to match this one)
   c.querySelector(".cb-task-h").onclick = (e) => {
     if (e.target.closest("button")) return;
     if (cbOpenLogs.has(t.id)) cbOpenLogs.delete(t.id); else cbOpenLogs.add(t.id);
-    c.classList.toggle("open"); pre.scrollTop = pre.scrollHeight;
+    const card = e.currentTarget.closest(".cb-task"), log = card.querySelector("pre");
+    card.classList.toggle("open"); log.scrollTop = log.scrollHeight;
   };
   const stop = c.querySelector('[data-a="stop"]');
-  if (stop) stop.onclick = async () => {
+  if (stop) stop.onclick = async (e) => {
+    const stop = e.currentTarget;
     stop.disabled = true;
     try { const r = await api("POST", "/v1/cookbook/tasks/" + t.id + "/stop"); if (r.note) toast(r.note, "warning"); cbPoll(true); }
     catch (e) { toast(e.message, "error"); stop.disabled = false; }

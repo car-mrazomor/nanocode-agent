@@ -379,10 +379,13 @@ def sync_user_providers():
         desc = str(value.get("description") or value.get("base_url"))
         current = nc.API_PROVIDERS.get(name)
         local = value.get("local") is True               # a model you run yourself (the Cookbook's): sized like LocalAI
+        # a local one is told the reply's length (capped to fit its context); some servers stop early without it
+        # (mlx_lm.server at 512 tokens)
+        max_tokens = "max_tokens" if local else None
         if current is None:
-            nc.API_PROVIDERS[name] = Provider(name, label, desc, "", needs_key=False, max_tokens=None, local=local)
+            nc.API_PROVIDERS[name] = Provider(name, label, desc, "", needs_key=False, max_tokens=max_tokens, local=local)
         else:
-            current.label, current.desc, current.local = label, desc, local
+            current.label, current.desc, current.local, current.max_tokens = label, desc, local, max_tokens
         nc.PROVIDERS[name] = ("api", label, desc)
         USER_ADDED.add(name)
 

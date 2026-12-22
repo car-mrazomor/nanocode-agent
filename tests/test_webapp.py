@@ -816,6 +816,15 @@ def test_the_cookbook(browser, app, fakes, monkeypatch):
     until(page, "state.ws && state.ws.provider && state.ws.provider.startsWith('cb-')")      # it's the chat's model now
     assert nc.st.provider.startswith("cb-") and nc.st.model == "tiny-Q4_K_M"
     shot(page, "cookbook-active-serve")
+    # polls patch the cards in place: the same elements stay (no entrance animation again, no flicker), an open
+    # log stays open, and the buttons on them still work
+    page.click('.cb-task[data-kind="serve"] .cb-task-h .cb-tname')
+    page.evaluate("window.cbCard = document.querySelector('.cb-task[data-kind=\"serve\"]'); window.cbAll = document.querySelectorAll('.cb-task').length")
+    for _ in range(3):
+        page.evaluate("cbPoll(true)")
+        page.wait_for_timeout(300)
+    assert page.evaluate("document.querySelector('.cb-task[data-kind=\"serve\"]') === window.cbCard && window.cbCard.isConnected")
+    assert page.evaluate("window.cbCard.classList.contains('open') && document.querySelectorAll('.cb-task').length === window.cbAll")
     page.click('.cb-task[data-kind="serve"] [data-a="stop"]')
     until(page, "!!document.querySelector('.cb-task[data-kind=\"serve\"][data-st=\"stopped\"]')")
     page.click('.cb-tab[data-tab="settings"]')                       # a server, and the token

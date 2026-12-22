@@ -425,3 +425,28 @@ def test_a_new_servers_host_key_is_confirmed_before_its_trusted(fakes, monkeypat
     answers.update(out="@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@", code=255)
     with pytest.raises(cb.CookbookError, match="CHANGED"):
         cb.test_server(remote["id"])
+
+
+def test_each_engine_serves_what_its_server_can_really_run(fakes):
+    local = cb.server("local")
+    # llama.cpp on the GPU: no -ngl 999, so llama-server fits the model to the free memory (forcing every layer onto
+    # the GPU ran an 8 GB Mac out of it: "Compute error"); an older llama-server without --fit still gets it
+    gpu = cb.serve_fields({"engine": "llama.cpp", "file": "/m/q-Q4_K_M.gguf", "ctx": 32768}, cb.load(), local)
+    assert "-ngl" not in cb.serve_command(local, gpu, "K")
+    assert "-ngl 0" in cb.serve_command(local, dict(gpu, cpu=True), "K")
+    assert 'grep -q -- "--fit"' in cb.LLAMA_NGL
+    # Ollama: the context asked for is a copy of the model made with that num_ctx (its OpenAI API can't be told,
+    # and a running Ollama ignores OLLAMA_CONTEXT_LENGTH)
+    ollama = cb.serve_fields({"engine": "ollama", "model": "qwen3:8b", "ctx": 16384, "port": 11500}, cb.load(), local)
+    assert ollama["served_name"] == "qwen3:8b-ctx16k"
+    body = cb.ollama_body(ollama, cb.serve_command(local, ollama, ""), "serve-t")
+    assert "export OLLAMA_HOST=127.0.0.1:11500" in body and "PARAMETER num_ctx" in body and "ollama create qwen3:8b-ctx16k" in body
+    assert cb.ollama_model_name("llama3", 8192) == "llama3:latest-ctx8k" and cb.ollama_model_name("qwen3:8b", 0) == "qwen3:8b"
+    # MLX: mlx_lm.server loads whatever model a request names, so the name in the picker is the repo
+    mlx = cb.serve_fields({"engine": "mlx", "model": "mlx-community/Qwen3-0.6B-4bit"}, cb.load(), local)
+    assert mlx["served_name"] == "mlx-community/Qwen3-0.6B-4bit"
+    # a provider's name fits in 32 characters, however long the model's is
+    pid, err = cb.register({"served_name": "Qwen3-Coder-30B-A3B-Instruct-UD-Q4_K_XL", "server": "local", "port": 8123,
+                            "base_url": "http://127.0.0.1:8123/v1", "fields": {"ctx": 8192}})
+    assert not err and len(pid) <= 32 and pid.endswith("-8123") and pid in nc.PROVIDERS
+    assert nc.API_PROVIDERS[pid].max_tokens == "max_tokens"               # mlx_lm stops at 512 tokens without it

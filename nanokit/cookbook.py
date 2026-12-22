@@ -732,8 +732,16 @@ HFCLI=hf; command -v hf >/dev/null 2>&1 || HFCLI="huggingface-cli"
 
 
 def download_body(repo, include, token):
-    if model_format(repo) == "ollama":
-        return f"ollama pull {q(repo)}"
+    if model_format(repo) == "ollama":               # Ollama pulls through its server: one is started if none runs
+        return ('command -v ollama >/dev/null 2>&1 || { echo "ollama isn\'t installed (Dependencies: Ollama)"; exit 127; }\n'
+                'srv=""\n'
+                'if ! curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null; then\n'
+                '  echo "Starting Ollama for the download"; ollama serve > /dev/null 2>&1 & srv=$!\n'
+                '  for i in $(seq 60); do curl -s -m 2 http://127.0.0.1:11434/api/version >/dev/null && break; sleep 1; done\n'
+                'fi\n'
+                f'ollama pull {q(repo)} < /dev/null; code=$?\n'
+                '[ -n "$srv" ] && kill $srv 2>/dev/null\n'
+                'exit $code')
     inc = f" --include {q(include)}" if include else ""
     return PIP + HF_ENV + f'''n=0; code=1; last=$(mktemp)
 while [ $n -lt 10 ]; do
@@ -920,8 +928,13 @@ def serve_command(srv, f, key):
     extra = " ".join(q(a) for a in shlex.split(str(f.get("extra") or "")))
     name = f["served_name"]
     if eng == "llama.cpp":
-        parts = ["llama-server", "--model", q(f["file"]), "--host", host, "--port", str(port), "--jinja", "--alias", q(name),
-                 "-ngl", "0" if f.get("cpu") else "999"]   # its key: LLAMA_API_KEY, from the runner's private file
+        # its key: LLAMA_API_KEY, from the runner's private file. On the GPU there's no -ngl: llama-server fits the
+        # layers (and, with no -c, the context) to the memory that's free. -ngl 999 turns that off, and a model that
+        # doesn't fit then fails on its first request ("Compute error"). An older llama-server, without --fit, is
+        # given -ngl 999 by the runner ($NGL in serve()).
+        parts = ["llama-server", "--model", q(f["file"]), "--host", host, "--port", str(port), "--jinja", "--alias", q(name)]
+        if f.get("cpu"):
+            parts += ["-ngl", "0"]
         if ctx:
             parts += ["-c", str(ctx)]
         if not f.get("cpu"):
@@ -984,8 +997,53 @@ def serve_fields(data, st, srv):
     base = re.sub(r"(-\d{5}-of-\d{5})?\.gguf$", "", base)
     f["served_name"] = re.sub(r"[^\w.:-]", "-", str(data.get("served_name") or base))[:80] or "model"
     if eng == "ollama":
+        f["served_name"] = ollama_model_name(f["model"], f["ctx"])
+    if eng == "mlx":                                  # mlx_lm.server loads whatever model a request names: it's the repo
         f["served_name"] = f["model"]
     return f
+
+
+# a llama-server that can't fit a model to memory by itself (no --fit) puts every layer on the GPU, as before it could
+LLAMA_NGL = 'NGL=""; llama-server --help 2>&1 | grep -q -- "--fit" || NGL="-ngl 999"\n'
+
+
+def ollama_model_name(model, ctx):
+    """The Ollama model that's served: the one asked for or, when a context is asked for, a copy of it made with
+    that num_ctx (qwen3:8b-ctx16k). Ollama's OpenAI API can't be told the context, and an Ollama that's running
+    already ignores OLLAMA_CONTEXT_LENGTH. The copy shares the weights, so it takes no space."""
+    if not ctx:
+        return model
+    name = model if ":" in model.rsplit("/", 1)[-1] else model + ":latest"
+    size = f"{ctx // 1024}k" if ctx % 1024 == 0 else str(ctx)
+    return re.sub(r"-ctx\w+$", "", name) + f"-ctx{size}"
+
+
+def ollama_body(f, cmd, tid):
+    """Ollama: one server for every model. It's started if it isn't running on the port, the model is pulled if
+    it isn't there, and the copy with the context asked for is made. Ready only after all that."""
+    port, model, served, ctx = f["port"], q(f["model"]), q(f["served_name"]), int(f.get("ctx") or 0)
+    api = f"http://127.0.0.1:{port}"
+    make = ""
+    if f["served_name"] != f["model"]:
+        make = (f"printf 'FROM %s\\nPARAMETER num_ctx %s\\n' {model} {ctx} > \"$RUN/{tid}.Modelfile\"\n"
+                f"ollama create {served} -f \"$RUN/{tid}.Modelfile\" < /dev/null 2>&1 | tail -n 2\n"
+                f"[ ${{PIPESTATUS[0]}} -eq 0 ] || fail \"couldn't make {f['served_name']} with a {ctx} context\"\n"
+                f"rm -f \"$RUN/{tid}.Modelfile\"\n")
+    return (f'command -v ollama >/dev/null 2>&1 || {{ echo "ollama isn\'t installed (Dependencies: Ollama)"; exit 127; }}\n'
+            f"export OLLAMA_HOST=127.0.0.1:{port}\n"
+            'srv=""\n'
+            'fail() { echo "$1"; [ -n "$srv" ] && kill $srv 2>/dev/null; exit 1; }\n'
+            f"if curl -s -m 2 {api}/api/version >/dev/null; then\n"
+            f'  echo "Ollama is running already on port {port}"\n'
+            "else\n"
+            f'  echo "Starting Ollama on port {port}"\n'
+            f"  {cmd} &\n"
+            "  srv=$!\n"
+            f"  for i in $(seq 60); do curl -s -m 2 {api}/api/version >/dev/null && break; kill -0 $srv 2>/dev/null || exit 1; sleep 1; done\n"
+            "fi\n"
+            f"ollama show {model} >/dev/null 2>&1 || ollama pull {model} < /dev/null || fail \"couldn't pull {f['model']}\"\n"
+            f'{make}echo "Ollama API ready on port {port}"\n'
+            'if [ -n "$srv" ]; then wait $srv; else exec sleep 2147483647; fi')
 
 
 def serve(data):
@@ -996,7 +1054,8 @@ def serve(data):
     if data.get("dry_run"):
         return {"command": serve_command(srv, f, "<key>")}
     for t in st["tasks"]:
-        if t["kind"] == "serve" and t["server"] == srv["id"] and t.get("port") == f["port"] and t["status"] in ("running", "ready", "starting"):
+        if t["kind"] == "serve" and t["server"] == srv["id"] and t.get("port") == f["port"] and t["status"] in ("running", "ready", "starting") \
+                and not (f["engine"] == t.get("engine") == "ollama"):   # one Ollama serves every model
             raise CookbookError(f"port {f['port']} is in use by {t['name']}: stop it, or pick another port")
     if f["engine"] != "ollama":                        # Ollama may be running already: its body handles that
         f["port"] = pick_port(st, srv, int(data["port"]) if data.get("port") else None)
@@ -1004,12 +1063,12 @@ def serve(data):
     cmd = serve_command(srv, f, key)
     tid = new_id("serve")
     body = cmd
-    if f["engine"] == "ollama":                      # Ollama: one server for every model; it's started if it isn't running
-        body = (f'if curl -s -m 2 http://127.0.0.1:{f["port"]}/api/version >/dev/null; then echo "Ollama is running already on port {f["port"]}";\n'
-                f'  ollama pull {q(f["model"])} || true; echo "Ollama API ready on port {f["port"]}"; exec sleep 2147483647; fi\n'
-                f'(sleep 4; ollama pull {q(f["model"])} >/dev/null 2>&1; echo "Ollama API ready on port {f["port"]}") &\n{cmd}')
+    if f["engine"] == "ollama":
+        body = ollama_body(f, cmd, tid)
     elif f["engine"] == "llama.cpp":
-        body = ('command -v llama-server >/dev/null 2>&1 || { echo "llama-server isn\'t installed (Dependencies: llama.cpp)"; exit 127; }\n' + cmd)
+        gpu_layers = "" if f.get("cpu") or re.search(r"(^|\s)(-ngl|--n-gpu-layers|--gpu-layers)\b", f["extra"]) else LLAMA_NGL
+        body = ('command -v llama-server >/dev/null 2>&1 || { echo "llama-server isn\'t installed (Dependencies: llama.cpp)"; exit 127; }\n'
+                + gpu_layers + (cmd.replace("llama-server ", "llama-server $NGL ", 1) if gpu_layers else cmd))
     elif f["engine"] == "vllm":
         body = ('command -v vllm >/dev/null 2>&1 || { echo "vllm isn\'t installed (Dependencies: vLLM)"; exit 127; }\n' + cmd)
     elif f["engine"] == "mlx":
@@ -1107,8 +1166,10 @@ echo "@@END"
 '''
 
 PROGRESS_RE = re.compile(r"(\d{1,3})%\|")
+OOM_RE = (r"out of memory|OutOfMemory|Insufficient Memory|failed to allocate|insufficient memory|ggml_backend_.*alloc.*failed|"
+          r"Compute error|backend is in error state")
 DIAGNOSES = [
-    (r"out of memory|CUDA error: out of memory|failed to allocate|OutOfMemoryError|insufficient memory|ggml_backend_.*alloc.*failed",
+    (OOM_RE + "|CUDA error: out of memory|failed to allocate|OutOfMemoryError|insufficient memory|ggml_backend_.*alloc.*failed",
      "It ran out of memory.", "Use a smaller context, a smaller quant, or (vLLM) a lower GPU memory share.", "less_ctx"),
     (r"address already in use|bind.*failed|couldn't bind", "The port is taken by another program.", "Pick another port.", "port"),
     (r"isn't installed \(Dependencies", "The engine isn't installed on this server.", "Install it on the Dependencies tab.", "deps"),
@@ -1127,7 +1188,7 @@ DIAGNOSES = [
     (r"Traceback \(most recent call last\)", "It stopped with an error.", "The log below has the details.", ""),
 ]
 READY_RE = re.compile(r"server is listening on|Uvicorn running on|Application startup complete|Ollama API ready on port|"
-                      r"Starting httpd on|main: server is listening", re.I)
+                      r"Starting httpd|main: server is listening", re.I)
 
 
 def diagnose(log):
@@ -1169,13 +1230,35 @@ def probe(url, key, timeout=2.5):
         return False
 
 
+def served_context(task, timeout=3):
+    """The context a server picked itself (none was asked for): llama-server's from /props (it fits it to the
+    memory), vLLM's max_model_len from its model list. 0 when it doesn't say."""
+    headers = {"Authorization": f"Bearer {task['key']}"} if task.get("key") else {}
+    try:
+        if task.get("engine") == "llama.cpp":
+            data = nc.httpx.get(re.sub(r"/v1$", "", task["base_url"]) + "/props", headers=headers, timeout=timeout).json()
+            n = (data.get("default_generation_settings") or {}).get("n_ctx") or data.get("n_ctx")
+        elif task.get("engine") == "vllm":
+            data = nc.httpx.get(task["base_url"] + "/models", headers=headers, timeout=timeout).json()
+            n = next((m.get("max_model_len") for m in data.get("data") or [] if m.get("max_model_len")), 0)
+        else:
+            return 0
+        return int(n) if isinstance(n, int) and n >= 1024 else 0
+    except Exception:
+        return 0
+
+
 def register(task):
     """The served model as a nanocode provider (in the model picker): its name, address and key."""
     from nanokit import providers
-    pid = "cb-" + re.sub(r"[^a-z0-9-]", "-", f"{task['served_name'].lower()}-{task['server']}-{task['port']}")[:40].strip("-")
+    # a provider's name is at most 32 characters: the model's name is shortened, its server and port are kept
+    tail = f"-{task['port']}" if task["server"] == "local" else f"-{task['server']}-{task['port']}"
+    tail = re.sub(r"[^a-z0-9-]", "-", tail.lower())[-20:]
+    base = re.sub(r"[^a-z0-9-]", "-", task["served_name"].split("/")[-1].lower())
+    pid = re.sub(r"-+", "-", "cb-" + base[:32 - 3 - len(tail)].strip("-") + tail)
     srv_name = server(task["server"])["name"] if task["server"] != "local" else ""
     label = (task["served_name"] + (f" · {srv_name}" if srv_name else ""))[:40]
-    ctx = int((task.get("fields") or {}).get("ctx") or 0)
+    ctx = int((task.get("fields") or {}).get("ctx") or 0) or served_context(task)
     body = {"base_url": task["base_url"], "label": label, "models": [task["served_name"]], "api_key": task.get("key") or "",
             "local": True, "context_tokens": ctx if ctx >= 1024 else ""}   # trimmed to fit it, like LocalAI
     existing = pid in nc.PROVIDERS
@@ -1265,8 +1348,14 @@ def _tasks(refresh):
                 if info["alive"]:
                     if t["kind"] == "serve":
                         reachable = probe(t["base_url"], t.get("key"))
-                        if reachable or READY_RE.search(log):
-                            if t["status"] != "ready":
+                        oom = re.search(OOM_RE, log, re.I)  # it runs, but a request ran out of memory
+                        t["diagnosis"] = {"message": "It ran out of memory on a request.", "fix": "less_ctx",
+                                          "suggestion": "Launch it again with a smaller context or quant."} if oom else None
+                        # Ollama answers before the model is pulled: it's ready when its runner says so. Once ready,
+                        # it stays ready while it runs (requests' log lines push the ready line out of the log's end)
+                        said = READY_RE.search(log)
+                        if t.get("ready_at") or (said if t.get("engine") == "ollama" else (reachable or said)):
+                            if not t.get("ready_at"):
                                 t["ready_at"] = time.time()
                                 pid, err = register(t)
                                 t["provider"], t["register_error"] = pid, err
