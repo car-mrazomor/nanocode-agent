@@ -815,6 +815,7 @@ def test_the_cookbook(browser, app, fakes, monkeypatch):
     until(page, "!!document.querySelector('.cb-task[data-kind=\"serve\"][data-st=\"ready\"]')", timeout=30)
     until(page, "state.ws && state.ws.provider && state.ws.provider.startsWith('cb-')")      # it's the chat's model now
     assert nc.st.provider.startswith("cb-") and nc.st.model == "tiny-Q4_K_M"
+    until(page, "document.querySelector('#tools [data-panel=\"cookbook\"] .cb-side').textContent === '1 running'")
     shot(page, "cookbook-active-serve")
     # polls patch the cards in place: the same elements stay (no entrance animation again, no flicker), an open
     # log stays open, and the buttons on them still work

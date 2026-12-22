@@ -1603,9 +1603,14 @@ button.cb-chip:hover { background: color-mix(in srgb, var(--fg) 14%, transparent
 .cb-srv .msg { font-size: 11px; font-weight: 400; }
 .cb-srv .msg.ok { color: var(--color-success); } .cb-srv .msg.err { color: var(--color-error); }
 .cb-key { width: 100%; min-height: 54px; font: 11px/1.4 var(--font-family); resize: vertical; }
-[data-panel="cookbook"].cb-live, [data-panel="cookbook"].cb-err { position: relative; }
-[data-panel="cookbook"].cb-live::after, [data-panel="cookbook"].cb-err::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; top: 8px; right: 10px; background: var(--color-success, #4caf50); animation: cb-pulse 2s ease-in-out infinite; }
-[data-panel="cookbook"].cb-err::after { background: var(--color-error); }
+.cb-side { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; flex: none; font-size: 9px; line-height: 1; color: color-mix(in srgb, var(--fg) 55%, transparent); white-space: nowrap; }
+.cb-side[hidden] { display: none; }
+.cb-side::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--color-success, #4caf50); animation: cb-pulse 2s ease-in-out infinite; }
+.cb-side.err { color: var(--color-error); }
+.cb-side.err::after { background: var(--color-error); }
+.rail-btn[data-panel="cookbook"].cb-live, .rail-btn[data-panel="cookbook"].cb-err { position: relative; }
+.rail-btn[data-panel="cookbook"].cb-live::after, .rail-btn[data-panel="cookbook"].cb-err::after { content: ""; position: absolute; width: 6px; height: 6px; border-radius: 50%; top: 8px; right: 10px; background: var(--color-success, #4caf50); animation: cb-pulse 2s ease-in-out infinite; }
+.rail-btn[data-panel="cookbook"].cb-err::after { background: var(--color-error); }
 .rail-btn[data-panel="cookbook"]::after { top: 5px !important; right: 5px !important; }
 @media (max-width: 768px) {
   .theme-win.cook-win { top: 0; left: 0; translate: none; width: 100vw; height: var(--app-h, 100dvh); border-radius: 0; border: 0; }
@@ -8592,6 +8597,17 @@ async function cbPoll(now) {
   $("cbCount").textContent = live.length || cook.tasks.length;
   $("cbErr").hidden = !errs;
   for (const n of document.querySelectorAll('[data-panel="cookbook"]')) { n.classList.toggle("cb-live", live.length > 0 && !errs); n.classList.toggle("cb-err", errs); }
+  const side = document.querySelector('#tools [data-panel="cookbook"]');   // the sidebar: what's going on, in words
+  if (side) {
+    let tag = side.querySelector(".cb-side");
+    if (!tag) { tag = document.createElement("span"); tag.className = "cb-side"; side.appendChild(tag); }
+    const dl = live.find((t) => t.kind === "download" && t.status === "running"), loading = live.find((t) => t.status === "starting");
+    const serving = live.filter((t) => t.kind === "serve" && t.status === "ready").length;
+    tag.textContent = errs ? "failed" : dl ? "downloading" + (dl.progress != null ? " " + dl.progress + "%" : "") : loading ? "loading"
+      : live.some((t) => t.kind === "install") ? "installing" : serving ? serving + " running" : "";
+    tag.hidden = !tag.textContent;
+    tag.classList.toggle("err", errs);
+  }
   const open = !$("cookWrap").hidden;
   if (open && cook.tab === "active" && !cbMenuEl) {
     const body = $("cbBody"), top = body.scrollTop;
