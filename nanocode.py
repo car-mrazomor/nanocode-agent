@@ -547,7 +547,7 @@ def default_num_ctx():
 
 # What belongs to one chat. nanocode can have several chats open in tabs, each running on its own; `st.<field>`
 # for these means the field of the tab the code runs for (see State).
-TAB_FIELDS = frozenset(['client_signature', 'activity', 'changed', 'client', 'ctx_budget', 'ctx_tokens', 'file_stamps', 'home', 'interrupt_armed', 'last_error', 'last_reply', 'lines_dropped', 'live', 'live_dirty', 'live_md', 'live_rendered_at', 'messages', 'model', 'output', 'output_started', 'pending_permission', 'permission_lock', 'queue', 'routed_model', 'scroll_top', 'sdk_streaming', 'selection', 'session', 'task', 'task_started', 'thinking_now', 'todos', 'tool_log', 'trim_notice', 'turn_errors', 'undo', 'unseen', 'usage'])
+TAB_FIELDS = frozenset(['client_signature', 'activity', 'changed', 'client', 'ctx_budget', 'ctx_tokens', 'file_stamps', 'home', 'interrupt_armed', 'last_error', 'last_reply', 'lines_dropped', 'live', 'live_dirty', 'live_md', 'live_rendered_at', 'messages', 'model', 'output', 'output_started', 'pending_permission', 'permission_lock', 'queue', 'routed_model', 'scroll_top', 'sdk_streaming', 'selection', 'session', 'steer', 'task', 'task_started', 'thinking_now', 'todos', 'tool_log', 'trim_notice', 'turn_errors', 'undo', 'unseen', 'usage'])
 CURRENT_TAB = contextvars.ContextVar("current_tab", default=None)  # set in each tab's own turns
 
 
@@ -567,6 +567,7 @@ class Tab:
         self.last_reply = ""  # the last reply's markdown, for /copy
         self.sdk_streaming = False  # a Claude subscription query is being answered
         self.queue = []  # messages typed while a reply runs; sent one by one when it ends
+        self.steer = []  # messages sent into the running turn: the model gets them at its next step
         self.tool_log = []  # (label, full output) of recent tool calls, for ctrl+o
         self.scroll_top = None  # (absolute line, row in it) at the top of the chat when scrolled back; None = follow
         self.lines_dropped = 0  # lines trimmed off the top of the transcript, so positions stay valid
@@ -1562,7 +1563,7 @@ def last_reply(items):
 
 
 # nanocode's own fields on a message (when it was said, a reply's numbers, its earlier versions): never sent to a model
-OWN_FIELDS = ("time", "stats", "variants", "stopped")
+OWN_FIELDS = ("time", "stats", "variants", "stopped", "steered")
 
 
 # --- Permissions ---
@@ -3610,7 +3611,9 @@ async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
             for i, tc in sorted(tool_calls.items())
         ]
     return message, {"input": usage.get("prompt_tokens") or 0, "output": usage.get("completion_tokens") or 0,
-                     "cost": (api.cost(call_model(), usage) if api else usage.get("cost")) or 0}
+                     "cost": (api.cost(call_model(), usage) if api else usage.get("cost")) or 0,
+                     "cached": (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+                     or usage.get("cache_read_input_tokens") or 0}
 
 
 def with_cache_marks(messages):
@@ -3921,7 +3924,7 @@ async def auto_compact():
 async def api_query(text, images=None):
     """One user turn: call the model, run its tools, repeat until it answers without tools."""
     started = time.time()
-    totals = {"input": 0, "output": 0, "cost": 0.0}
+    totals = {"input": 0, "output": 0, "cost": 0.0, "cached": 0}
     await auto_compact()
     guard = RepeatGuard()
     st.messages.append({"role": "user", "content": text, "time": time.time(), **({"images": list(images)} if images else {})})
@@ -3943,13 +3946,14 @@ async def api_query(text, images=None):
             message["time"] = time.time()              # nanocode's own: never sent to a model (see with_images)
             st.messages.append(message)
             calls = message.get("tool_calls") or []
-            if not calls and not step and not (message.get("content") or "").strip():
+            if not calls and not step and not (message.get("content") or "").strip() and not st.steer:
                 st.messages.pop()
                 raise RuntimeError("the model sent back an empty reply: try again, or another model")
-            if not calls:
+            if not calls and not st.steer:
                 break
             for call, result in zip(calls, await run_tool_calls(calls, guard)):
                 st.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
+            take_steering()
         else:
             notice("stopped after 100 steps in one turn")
     except BaseException as e:
@@ -3959,10 +3963,24 @@ async def api_query(text, images=None):
             st.messages.append({"role": "assistant", "content": clean_reply(partial).strip() or partial,
                                 "time": time.time(), "stopped": True})
         st.messages[:] = repair_history(st.messages)
+        st.steer.clear()      # not read before the turn ended: the app sends it as a message of its own
         raise
+    st.steer.clear()
+    if totals["cached"]:                         # prompt tokens the provider read from its cache (cheaper, faster)
+        st.usage["cached"] = st.usage.get("cached", 0) + totals["cached"]
     show_usage(totals["input"], totals["output"], totals["cost"], time.time() - started)
     if st.routed_model and (st.model or "").startswith("openrouter/"):
         out(f"  {DIM}routed to {st.routed_model}{RESET}")
+
+
+def take_steering():
+    """Messages sent into the running turn (steering) join the conversation before the model's next step."""
+    while st.steer:
+        text = st.steer.pop(0)
+        st.messages.append({"role": "user", "content": text, "time": time.time(), "steered": True})
+        if st.serving:
+            save_session()
+        emit("steered", text=text)
 
 
 async def compact():
@@ -3987,6 +4005,44 @@ async def compact():
     st.trim_notice = False
     st.ctx_tokens = estimate_tokens(st.messages)
     out(f"{GREEN}⏺ Compacted{RESET} {DIM}{fmt_tokens(before)} → {fmt_tokens(estimate_tokens(st.messages))} tokens{RESET}\n")
+
+
+async def handoff(focus=""):
+    """A new chat that starts from a summary of this one (with what to focus on), for when the context is full or
+    the work moves on. This chat stays as it is, with a note where it went; the new one says where it came from."""
+    if st.backend == "sdk":
+        out(f"{YELLOW}⏺ hand off works with the models nanocode talks to itself; on the Claude subscription use "
+            f"/compact{RESET}\n")
+        return
+    if not st.messages or not st.session.get("title"):
+        out(f"{DIM}nothing to hand off yet{RESET}\n")
+        return
+    out(f"{DIM}⏺ summarizing the chat for the new one…{RESET}")
+    prompt = COMPACT_PROMPT + (f"\n\nFocus on: {focus.strip()}" if focus.strip() else "")
+    history, _ = fit_history(st.messages + [{"role": "user", "content": prompt}], context_budget(build_system_prompt()))
+    message, _ = await model_call(build_system_prompt(), history, use_tools=False)
+    summary = (message.get("content") or "").strip()
+    if not summary:
+        raise RuntimeError("the model returned an empty summary; nothing was handed off")
+    old_id, old_title = st.session["id"], st.session["title"]
+    new_id, now = make_session_id(), time.time()
+    data = {"id": new_id, "title": f"{old_title} (continued)"[:120], "created": now, "updated": now,
+            "sdk_session_id": None, "handed_off_from": old_id, "backend": st.backend, "model": st.model,
+            "provider": st.provider, "version": __version__,
+            "messages": [{"role": "user", "time": now, "content":
+                          f"Handed off from the chat “{old_title}” (id {old_id}). Summary of it:\n\n{summary}"},
+                         {"role": "assistant", "time": now, "content": "Got it. I have the context; what's next?"}],
+            "usage": {"input": 0, "output": 0, "cost": 0.0}, "activity": [], "changed": {}, "screen": ""}
+    ensure_project_dir()
+    sessions_dir().mkdir(parents=True, exist_ok=True)
+    path = sessions_dir() / f"{new_id}.json"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    st.session["handed_off_to"] = new_id
+    save_session()
+    out(f"{GREEN}⏺ Handed off{RESET} {DIM}to a new chat “{data['title']}” ({new_id}); /resume {new_id} opens it{RESET}\n")
+    emit("chat.opened", session_id=new_id)
 
 
 async def recap():
@@ -4180,7 +4236,8 @@ def messages_to_turns(messages):
             if m.get("stopped"):
                 when["stopped"] = True
         if role == "user" and text:
-            turns.append({"role": "user", "text": text, **when, **({"images": list(m["images"])} if m.get("images") else {})})
+            turns.append({"role": "user", "text": text, **when, **({"images": list(m["images"])} if m.get("images") else {}),
+                          **({"steered": True} if m.get("steered") else {})})
         elif role == "assistant":
             if text.strip():
                 turns.append({"role": "assistant", "text": text, **when})
@@ -4400,6 +4457,7 @@ COMMANDS = {
     "/theme": "colors: /theme opencode|nanocode, /theme accent #ff79c6, /theme reset",
     "/resume": "list saved chats, or /resume <n>",
     "/compact": "summarize the chat to free up context",
+    "/handoff": "go on in a new chat that starts from a summary of this one (/handoff [what to focus on])",
     "/undo": "revert the last file change",
     "/learn": "learn from this chat: save lessons and skills",
     "/memory": "show memory",
@@ -4889,7 +4947,14 @@ def expand_mentions(text, images=None):
                 continue
             attached.append(f'<file path="{raw}">\n{cap(content, 100_000)}\n</file>')
             out(f"  {DIM}⎿  attached {raw}{RESET}")
-    return text + ("\n\n" + "\n\n".join(attached) if attached else "")
+    text = text + ("\n\n" + "\n\n".join(attached) if attached else "")
+    if "@note:" in text or "@chat:" in text:            # notes and other chats (nanokit/mentions.py)
+        try:
+            from nanokit import mentions
+        except ImportError:
+            return text
+        text = mentions.expand(text)
+    return text
 
 
 def cmd_theme(arg):
@@ -5264,6 +5329,8 @@ async def run_input(text):
             await resume_session(arg)
         elif word == "/compact":
             await compact()
+        elif word == "/handoff":
+            await handoff(arg)
         elif word == "/undo":
             cmd_undo()
         elif word == "/learn":

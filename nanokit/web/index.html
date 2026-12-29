@@ -259,6 +259,23 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .session.running .star:not(.logo) { border-color: var(--red); }
 .session .kind { flex-shrink: 0; opacity: .35; display: inline-flex; align-items: center; color: var(--fg); }
 .session .kind svg { width: 12px; height: 12px; }
+body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none; }
+/* The model's question (ask_user), in the chat and in the Inbox */
+.msg.question { align-self: flex-start; margin-left: 8px; max-width: min(560px, 92%); background: var(--panel); border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border)); border-radius: 8px; gap: 8px; }
+.msg.question .q-head, .inbox-q .q-head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--red); font-weight: 600; }
+.msg.question .q-head .i, .inbox-q .q-head .i { width: 13px; height: 13px; }
+.q-text { font-size: 13px; color: var(--fg); white-space: pre-wrap; }
+.q-opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.q-opts button { height: auto; min-height: 28px; padding: 4px 10px; white-space: normal; text-align: left; }
+.q-form { display: flex; gap: 6px; }
+.q-form input { flex: 1; min-width: 0; }
+.q-decline { align-self: flex-start; background: none; border: 0; padding: 0; height: auto; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); text-decoration: underline; text-underline-offset: 3px; }
+.q-done { font-size: 12px; color: color-mix(in srgb, var(--fg) 65%, transparent); }
+.q-done b { color: var(--fg); font-weight: 500; }
+.inbox-q { display: flex; flex-direction: column; gap: 8px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
+.inbox-q .q-chat { font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); display: flex; gap: 8px; align-items: center; }
+.inbox-q .q-chat a { color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.session .unread-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--red); flex-shrink: 0; }
 .session .t { flex: 1; min-width: 0; color: var(--fg); font-size: 9.75px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .show-more { display: block; width: 100%; background: none; border: none; color: var(--fg); opacity: .4; font-size: .8em; padding: 6px 8px; cursor: pointer;
   text-align: center; transition: opacity .15s; min-height: 0; height: auto; }
@@ -403,6 +420,8 @@ body.temp #meta { left: 54px; max-width: calc(100% - 98px); }
 .ctx-pop .compact:hover { background: color-mix(in srgb, var(--red) 18%, transparent); }
 .ctx-pop .compact svg circle:last-child { stroke: var(--red); transition: stroke-dasharray .22s ease; }
 .ctx-pop .compact:hover svg circle:last-child { stroke-dasharray: 35 0; }
+.ctx-pop .handoff { margin-top: 6px; }
+.ctx-pop .handoff .i { width: 12px; height: 12px; }
 @media (max-width: 768px) {
   .more-menu { min-width: 200px; padding: 6px; border-radius: 10px; }
   .more-item { padding: 12px 14px; font-size: 14px; gap: 12px; min-height: 44px; }
@@ -2900,7 +2919,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <div id="updateBar" hidden role="status"><span></span><button type="button" id="updateReload">Reload</button><button type="button" class="x" id="updateClose" title="Not now" aria-label="Not now"><svg class="i"><use href="#i-x"/></svg></button></div>
 <div id="searchWrap" class="search-overlay" hidden>
   <div class="search-popup" role="dialog" aria-label="Search chats">
-    <input type="text" id="searchInput" placeholder="Search chats…" autocomplete="off" spellcheck="false">
+    <input type="text" id="searchInput" placeholder="Search chats, or what to do…" autocomplete="off" spellcheck="false">
     <div class="search-results" id="searchResults" role="listbox"></div>
   </div>
 </div>
@@ -3173,7 +3192,7 @@ function checkVersion(h) {
 $("updateReload").onclick = () => location.reload();
 $("updateClose").onclick = () => { $("updateBar").hidden = true; };
 setInterval(() => { if (!document.hidden && state.key) checkHealth(); }, 5 * 60000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && state.key) checkHealth(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && state.key) { checkHealth(); if (!state.panel) readMarks.seen(state.session); } });
 
 // --- Markdown (small, safe: everything is escaped first) ---
 function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
@@ -3838,6 +3857,7 @@ function toolEl(name, args) {
     '<span class="node-preview"></span><span class="node-status">running</span><span class="node-elapsed"></span><span class="node-chevron"></span></summary>' +
     '<div class="node-content"></div>';
   d.querySelector(".node-tool").textContent = name;
+  if (document.body.classList.contains("detail-3")) d.open = true;
   d._name = name; d._args = args;
   d.querySelector(".node-preview").textContent = String(preview).split("\n")[0].slice(0, 140);
   d.querySelector(".node-preview").title = String(preview).slice(0, 400);
@@ -4368,10 +4388,12 @@ async function loadSessions() {
 function renderSessions() {
   const list = $("sessions");
   list.innerHTML = state.sessions.length ? "" : '<div class="empty-note">no chats yet</div>';
-  const shown = chatList.all ? state.sessions : state.sessions.slice(0, CHATS_SHOWN);
+  const pinned = state.sessions.filter((c) => c.pinned), rest = state.sessions.filter((c) => !c.pinned);
+  const shown = pinned.concat(chatList.all ? rest : rest.slice(0, CHATS_SHOWN));
+  readMarks.init(state.sessions);
   let day = null, closed = false;
   for (const s of shown) {
-    const label = dayLabel(s.updated);
+    const label = s.pinned ? "Pinned" : dayLabel(s.updated);
     if (label !== day) {
       day = label; closed = !!chatList.closed[label];
       const h = document.createElement("div");
@@ -4390,11 +4412,12 @@ function renderSessions() {
     if (closed) continue;
     const running = state.running[s.id] || s.running, logo = providerLogo(s.model);
     const b = document.createElement("div");
-    b.className = "session" + (s.id === state.session && !state.panel ? " active" : "") + (running ? " running" : "");
+    const unread = !running && s.id !== state.session && readMarks.unread(s);
+    b.className = "session" + (s.id === state.session && !state.panel ? " active" : "") + (running ? " running" : "") + (unread ? " unread" : "");
     b.tabIndex = 0;
     b.innerHTML = '<span class="star' + (logo ? " logo" : "") + '">' + (logo || "") + '</span>' +
       '<span class="kind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg></span>' +
-      '<span class="t"></span><button class="more" title="Fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
+      '<span class="t"></span>' + (unread ? '<span class="unread-dot" title="A new answer you haven\'t read"></span>' : "") + '<button class="more" title="Pin, fork, export, delete"><svg class="i"><use href="#i-down"/></svg></button>';
     const title = s.title || "untitled", model = s.model ? String(s.model).split("/").pop() : "";
     b.querySelector(".t").textContent = title + (running ? " · answering…" : model ? " · " + model : "");
     b.querySelector(".t").title = (model ? model + " · " : "") + title;
@@ -4404,7 +4427,7 @@ function renderSessions() {
     b.querySelector(".more").onclick = (e) => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); chatMenu(s, r.left, r.bottom); };
     list.appendChild(b);
   }
-  if (state.sessions.length > CHATS_SHOWN) {
+  if (rest.length > CHATS_SHOWN) {
     const more = document.createElement("button");
     more.className = "show-more"; more.textContent = chatList.all ? "Show less" : "Show all";
     more.onclick = (e) => { e.stopPropagation(); chatList.all = !chatList.all; renderSessions(); };
@@ -4478,6 +4501,7 @@ async function openSession(id, quiet) {
   leaveView();
   state.session = id;
   store.set("nanocode.session", id);
+  readMarks.seen(id);
   restoreDraft();
   chat.innerHTML = "";
   typing = null;
@@ -4634,12 +4658,38 @@ function closePop() { $("menuPop").hidden = true; }
 function chatMenu(s, x, y) {
   popMenu([
     { label: "Open", run: () => openSession(s.id) },
+    { label: s.pinned ? "Unpin" : "Pin", desc: s.pinned ? "back among the others" : "keep it at the top", run: () => pinChat(s, !s.pinned) },
     { label: "Fork", desc: "a copy to try another direction", run: () => forkChat(s.id) },
     { label: "Export Markdown", run: () => exportChat(s.id, "md") },
     { label: "Export JSON", desc: "the whole chat", run: () => exportChat(s.id, "json") },
     { label: "Delete", desc: "can't be undone", danger: true, run: () => deleteChats([s.id]) },
   ], x, y);
 }
+async function pinChat(s, pinned) {
+  try { await api("POST", "/v1/sessions/" + encodeURIComponent(s.id) + "/pin", { pinned }); } catch (e) { return toast(e.message, "error"); }
+  s.pinned = pinned;
+  loadSessions();
+}
+// Which chats have an answer you haven't read (in this browser): a chat is read up to when it was last opened, or
+// last answered while it was open.
+const readMarks = {
+  get: () => { try { return JSON.parse(store.get("nanocode.read") || "null"); } catch (e) { return null; } },
+  init(list) {                                   // the first time: everything so far counts as read
+    if (this.get()) return;
+    const marks = {};
+    for (const c of list) marks[c.id] = c.updated || 0;
+    store.set("nanocode.read", JSON.stringify(marks));
+  },
+  unread(s) { const m = this.get() || {}; return (s.updated || 0) > (m[s.id] || 0) + 1; },
+  seen(id) {
+    if (!id) return;
+    const m = this.get() || {};
+    m[id] = Date.now() / 1000;
+    const keys = Object.keys(m);
+    if (keys.length > 500) keys.sort((a, b) => m[a] - m[b]).slice(0, keys.length - 500).forEach((k) => delete m[k]);
+    store.set("nanocode.read", JSON.stringify(m));
+  },
+};
 function aboveRect(el) { const r = el.getBoundingClientRect(); return [r.left, r.top]; }
 // The provider (what runs the model) and its models. Which providers can be used is asked of the server when the
 // picker opens; a provider that can't be used yet says why.
@@ -4785,7 +4835,7 @@ async function command(text, opts) {
   const target = opts.into || (opts.quiet ? null : add("term", ""));
   const own = !opts.panel && !opts.quiet;
   if (own) { setBusy(true); status(text.split(" ")[0] + "…", true); }
-  let output = "", runTools = {}, reply = null, source = "", failed = null;
+  let output = "", runTools = {}, reply = null, source = "", failed = null, opened = null;
   const view = state.view, shown = () => state.view === view;
   try {
     const started = await api("POST", "/v1/runs", { input: text, command: true, confirmed: !!question,
@@ -4805,6 +4855,7 @@ async function command(text, opts) {
       else if (ev.event === "tool.started" && !opts.panel) { paintNow(reply); reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
       else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); }
       else if (ev.event === "run.failed") failed = ev.error;
+      else if (ev.event === "chat.opened") opened = ev.session_id;     // /handoff: the new chat
       if (follow && !opts.panel) bottom();
     });
   } catch (e) {
@@ -4820,11 +4871,13 @@ async function command(text, opts) {
   if (!failed && opts.done) opts.done(output);
   if (!opts.panel) { if (!opts.quiet) bottom(); loadSessions(); }
   if (/^\/(model|think|plan|build)\b/.test(text)) loadWorkspace();
+  if (opened && !failed && shown()) { await loadSessions(); openSession(opened); }
   return output;
 }
 
 // --- Tool panels (the sidebar's Tools) ---
 const PANELS = [
+  { id: "inbox", label: "Inbox", icon: "inbox", desc: "What the model is waiting on you for, across every chat, and chats with an answer you haven't read." },
   { id: "notes", label: "Notes", icon: "note", desc: "Your notes: lists, todos and reminders. The model can read and change them too." },
   { id: "email", label: "Email", icon: "mail", desc: "Your mailbox: read, search, reply. The model can read it and write emails you check before they go." },
   { id: "cookbook", label: "Cookbook", icon: "book", desc: "Open models on your own machines: what fits the hardware, downloads, and serving them (llama.cpp, Ollama, vLLM, MLX), here or on servers over SSH." },
@@ -4915,6 +4968,7 @@ function openPanel(id, arg) {
   panel.scrollTop = 0;
   const actions = panel.querySelector(".actions"), out = panel.querySelector("#out");
   if (id === "settings") { panel.querySelector(".desc").remove(); return settingsPanel(out, arg); }
+  if (id === "inbox") return inboxPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
     term.className = "term";
@@ -5576,10 +5630,54 @@ function openSearch(initial) {
   const wrap = $("searchWrap"), input = $("searchInput");
   wrap.hidden = false;
   input.value = initial || "";
-  $("searchResults").innerHTML = "";
+  $("searchResults").innerHTML = '<div id="searchActs"></div><div id="searchChats"></div>';
   searchSel = -1;
+  showActions(input.value.trim());
   setTimeout(() => input.focus(), 0);
   if (input.value.trim()) runSearch(input.value.trim());
+}
+// ⌘K is also the command menu: what you can do (open a panel or a setting, start a chat, hand off, change how
+// much shows…) above the chats that mention your words. The commands match on every word typed.
+function paletteActions() {
+  const acts = [
+    { label: "New chat", hint: "Ctrl+Shift+O", run: newChat },
+    { label: "Temporary chat", hint: "Ctrl+Alt+I · not saved", run: () => { if (state.temp) return; if (!chat.querySelector("#hero")) newChat(); setTemporary(true); } },
+    { label: "Hand off to a new chat", hint: "starts from a summary", run: () => needChat("hand off") && handoffChat() },
+    { label: "Compact the chat", hint: "summarize it to free context", run: () => needChat("compact") && command("/compact", { done: () => loadContext() }) },
+    { label: "Rename the chat", run: () => needChat("rename") && renameChat() },
+    { label: "Fork the chat", run: () => needChat("fork") && forkChat(state.session) },
+    { label: "Export the chat as Markdown", run: () => needChat("export") && exportChat(state.session, "md") },
+    { label: "Pin the chat", hint: "keep it at the top", run: () => { const c = state.sessions.find((x) => x.id === state.session); if (c) pinChat(c, !c.pinned); else needChat("pin"); } },
+    { label: "Plan mode", hint: "Shift+Tab", run: () => setMode("plan") },
+    { label: "Build mode", hint: "Shift+Tab", run: () => setMode("build") },
+    { label: "Switch model or provider", run: () => modelMenu() },
+    { label: "Theme", run: () => openPanel("theme") },
+  ];
+  for (const n of [1, 2, 3]) acts.push({ label: "Detail: " + DETAIL[n].label, hint: n === detail() ? "now" : "", run: () => setDetail(n, true) });
+  for (const p of PANELS) if (p.id !== "settings") acts.push({ label: "Open " + p.label, hint: p.desc ? p.desc.split(/[.:]/)[0] : "", run: () => openPanel(p.id) });
+  for (const t of SETTINGS_TABS) acts.push({ label: "Settings: " + t.label, run: () => openPanel("settings", t.id) });
+  return acts;
+}
+function showActions(q) {
+  const box = $("searchActs");
+  if (!box) return;
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = paletteActions().filter((a) => words.every((w) => (a.label + " " + (a.hint || "")).toLowerCase().includes(w))).slice(0, q ? 6 : 8);
+  box.innerHTML = "";
+  if (!found.length) return;
+  const head = document.createElement("div");
+  head.className = "search-group"; head.textContent = q ? "Actions" : "Do something";
+  box.appendChild(head);
+  for (const a of found) {
+    const item = document.createElement("div");
+    item.className = "search-item"; item.setAttribute("role", "option");
+    item.innerHTML = '<span class="snip"></span><span class="when"></span>';
+    item.querySelector(".snip").textContent = a.label;
+    item.querySelector(".when").textContent = a.hint || "";
+    item.onclick = () => { closeSearch(); a.run(); };
+    box.appendChild(item);
+  }
+  searchSel = -1;
 }
 function closeSearch() {
   $("searchWrap").hidden = true;
@@ -5593,13 +5691,13 @@ function whenLabel(ts) {
   return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
 }
 async function runSearch(q) {
-  const seq = ++searchSeq, box = $("searchResults");
+  const seq = ++searchSeq, box = $("searchChats") || $("searchResults");
   let data;
   try { data = await api("GET", "/v1/search?q=" + encodeURIComponent(q)); }
   catch (e) { if (seq === searchSeq) box.innerHTML = '<div class="search-empty">' + esc(e.message) + "</div>"; return; }
   if (seq !== searchSeq) return;                  // a newer search was started meanwhile
   searchSel = -1;
-  if (!data.data.length) { box.innerHTML = '<div class="search-empty">No chat mentions that</div>'; return; }
+  if (!data.data.length) { box.innerHTML = $("searchActs") && $("searchActs").childElementCount ? "" : '<div class="search-empty">No chat mentions that</div>'; return; }
   box.innerHTML = "";
   for (const r of data.data) {
     const head = document.createElement("div");
@@ -5623,7 +5721,8 @@ function selectResult(d) {
 $("searchInput").addEventListener("input", (e) => {
   const q = e.target.value.trim();
   clearTimeout(searchTimer);
-  if (!q) { searchSeq++; $("searchResults").innerHTML = ""; return; }
+  showActions(q);
+  if (!q) { searchSeq++; if ($("searchChats")) $("searchChats").innerHTML = ""; return; }
   searchTimer = setTimeout(() => runSearch(q), 300);
 });
 $("searchInput").addEventListener("keydown", (e) => {
@@ -5806,9 +5905,9 @@ function settingsShortcuts(pane) {
   const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const keys = (k) => k.split(" ").map((x) => "<kbd>" + esc(x) + "</kbd>").join("");
   const rows = [
-    ["In the chat", [["Enter", "Send"], ["Shift Enter", "A new line"], ["/", "Commands (Tab or Enter picks one)"],
+    ["In the chat", [["Enter", "Send (while a reply runs: into it, read at its next step)"], ["Alt Enter", "While a reply runs: send after it instead"], ["Shift Enter", "A new line"], ["/", "Commands (Tab or Enter picks one)"],
       ["Shift Tab", "Switch Plan and Build"], ["Esc", "Stop a reply, or close a window"]]],
-    ["Anywhere", [[(mac ? "⌘" : "Ctrl") + " K", "Search your chats"], ["Ctrl Shift O", "New chat"],
+    ["Anywhere", [[(mac ? "⌘" : "Ctrl") + " K", "Search your chats, or do anything (open a panel, a setting, hand off…)"], ["Ctrl Shift O", "New chat"],
       ["Ctrl Alt I", "Temporary chat (not saved)"]]],
   ];
   pane.innerHTML = rows.map(([title, list]) => '<div class="section"><h3>' + esc(title) + '</h3><div class="st-keys">' +
@@ -6281,9 +6380,59 @@ draggable($("themeWin"), $("themeHead"));
 draggable($("toolWin"), $("toolHead"));
 
 // --- / menu in the box ---
+// @ in the box: files, notes, other chats and custom agents to mention (GET /v1/mentions), in the same menu.
+const mention = { q: null, items: [], timer: 0, seq: 0 };
+const MENTION_KIND = { file: "file", note: "note", chat: "chat", agent: "agent" };
+function mentionToken() {
+  const i = $("input"), before = i.value.slice(0, i.selectionStart == null ? i.value.length : i.selectionStart);
+  const m = before.match(/(^|\s)@([^\s"]*)$/);
+  return m ? { q: m[2], start: before.length - m[2].length - 1, end: before.length } : null;
+}
+function updateMentions(tok) {
+  const pop = $("slash");
+  if (mention.q !== tok.q) {
+    mention.q = tok.q;
+    clearTimeout(mention.timer);
+    const seq = ++mention.seq;
+    mention.timer = setTimeout(async () => {
+      let found = [];
+      try { found = (await api("GET", "/v1/mentions?q=" + encodeURIComponent(tok.q))).data; } catch (e) {}
+      if (seq !== mention.seq) return;
+      mention.items = found;
+      const now = mentionToken();
+      if (now && now.q === tok.q) drawMentions(now);
+    }, 120);
+    if (!mention.items.length) { pop.hidden = true; state.slash = []; return; }
+  }
+  drawMentions(tok);
+}
+function drawMentions(tok) {
+  const pop = $("slash");
+  state.slash = mention.items.map((m) => ({ name: m.label, description: MENTION_KIND[m.kind] || m.kind, mention: m, tok }));
+  state.slashSel = Math.min(state.slashSel, Math.max(0, state.slash.length - 1));
+  if (!state.slash.length) { pop.hidden = true; return; }
+  pop.innerHTML = "";
+  state.slash.forEach((c, n) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "item" + (n === state.slashSel ? " sel" : "");
+    b.style.animationDelay = Math.min(n * 12, 160) + "ms";
+    b.innerHTML = '<span class="n"></span><span class="d"></span>';
+    b.querySelector(".n").textContent = "@" + c.name;
+    b.querySelector(".d").textContent = c.description;
+    b.onmousedown = (e) => { e.preventDefault(); pickSlash(n); };
+    pop.appendChild(b);
+  });
+  pop.hidden = false;
+  const sel = pop.children[state.slashSel];
+  if (sel) sel.scrollIntoView({ block: "nearest" });
+}
 function updateSlash() {
   const input = $("input"), v = input.value;
   const pop = $("slash");
+  const tok = state.ws && !v.startsWith("/") ? mentionToken() : null;
+  if (tok) return updateMentions(tok);
+  mention.q = null;
   if (!state.ws || !v.startsWith("/") || /\s/.test(v)) { pop.hidden = true; state.slash = []; return; }
   const q = v.slice(1).toLowerCase();
   const local = [{ name: "/new", description: "new chat" }, { name: "/search", description: "search your chats: /search <words>" },
@@ -6314,6 +6463,15 @@ function updateSlash() {
 function pickSlash(n) {
   const c = state.slash[n];
   if (!c) return;
+  if (c.mention) {                               // @…: the mention in place of what was typed
+    const i = $("input"), tok = mentionToken() || c.tok;
+    i.value = i.value.slice(0, tok.start) + c.mention.insert + " " + i.value.slice(tok.end);
+    const at = tok.start + c.mention.insert.length + 1;
+    i.setSelectionRange(at, at);
+    $("slash").hidden = true; state.slash = []; mention.q = null;
+    i.focus(); resize(); saveDraft();
+    return;
+  }
   $("input").value = c.name + " ";
   $("slash").hidden = true; state.slash = [];
   $("input").focus(); resize();
@@ -6364,6 +6522,41 @@ function holdMessage(item, queued) {
   item.bubble.appendChild(note);
   item.note = note;
 }
+// Enter while a reply runs: the message goes into it, and the model reads it at its next step. Until then the
+// bubble says so (and stays last); if the reply ends first, it's sent as the next message instead.
+const steering = [];
+async function steer(item) {
+  item.bubble.classList.add("waiting");
+  const note = document.createElement("div");
+  note.className = "wait-note";
+  note.innerHTML = "<span>Into this reply: the model reads it at its next step · </span><a href=\"#\">Send after it instead</a>";
+  item.bubble.appendChild(note); item.note = note;
+  const later = () => {
+    const i = steering.indexOf(item);
+    if (i >= 0) steering.splice(i, 1);
+    note.remove();
+    if (outbox.item) { item.bubble.remove(); if (!$("input").value.trim()) { $("input").value = item.text; resize(); } toast("A message is already waiting: this one is back in the box", "warning"); return; }
+    holdMessage(item, true);
+  };
+  note.querySelector("a").onclick = (e) => { e.preventDefault(); item.cancelled = true; later(); };
+  steering.push(item);
+  try { await api("POST", "/v1/runs/" + state.run + "/steer", { text: item.text }); }
+  catch (e) { if (!item.cancelled && steering.includes(item)) later(); }
+}
+function steered(text) {                         // the model got it: the bubble moves to where it came in
+  const item = steering.find((x) => x.text === text) || steering[0];
+  if (!item) return;
+  steering.splice(steering.indexOf(item), 1);
+  item.bubble.classList.remove("waiting"); item.note.remove();
+  chat.appendChild(item.bubble);
+}
+function unsteered() {                           // the reply ended before reading them: each goes as a message
+  for (const item of steering.splice(0)) {
+    item.note.remove();
+    if (outbox.item) { item.bubble.remove(); if (!$("input").value.trim()) { $("input").value = item.text; resize(); } continue; }
+    holdMessage(item, true);
+  }
+}
 async function flushOutbox() {
   const item = outbox.item;
   if (!item || state.busy) return;
@@ -6375,7 +6568,8 @@ async function flushOutbox() {
   item.bubble.classList.remove("waiting"); item.note.remove();
   await followRun(runId, item.text);
 }
-async function submit() {
+async function submit(how) {
+  const queue = !!(how && how.queue === true);         // Alt+Enter while a reply runs: after it, not into it
   const input = $("input"), text = input.value.trim();
   if (!text && !state.images.length) return;
   if (outbox.item) { toast(state.busy ? "A message is already waiting to be sent" : "A message is already waiting for the connection", "warning"); return; }
@@ -6415,6 +6609,7 @@ async function submit() {
   body.session_id = state.session || undefined;
   body.mode = state.mode;
   if (state.temp) body.temporary = true;
+  if (state.busy && !queue && !attached.length && state.run) { steer({ body, text, bubble, attached }); bottom(); return; }
   if (state.busy) { holdMessage({ body, text, bubble, attached }, true); bottom(); return; }   // goes once this reply is done
   setBusy(true);
   status("sending…", true);
@@ -6466,6 +6661,15 @@ async function followRun(runId, text) {
         source += ev.text; paint(reply, source);
       } else if (ev.event === "status") {
         status(ev.text, true);
+      } else if (ev.event === "question") {
+        paintNow(reply); reply = null; hideTyping();
+        questionCard(ev);
+      } else if (ev.event === "question.closed") {
+        questionClosed(ev);
+        status("thinking…", true);
+      } else if (ev.event === "steered") {
+        paintNow(reply); reply = null;
+        steered(ev.text);
       } else if (ev.event === "notice") {
         paintNow(reply); reply = null;
         add("notice", esc("⎿ " + ev.text));
@@ -6490,8 +6694,9 @@ async function followRun(runId, text) {
         replyFooter(parts);
         if (ev.error) retryLine(ev.error);
       }
+      for (const it of steering) if (it.bubble.isConnected && it.bubble !== chat.lastElementChild) chat.appendChild(it.bubble);   // waiting ones stay last
       const held = outbox.item;
-      if (held && held.queued && held.bubble.isConnected && held.bubble !== chat.lastElementChild) chat.appendChild(held.bubble);   // stays last
+      if (held && held.queued && held.bubble.isConnected && held.bubble !== chat.lastElementChild) chat.appendChild(held.bubble);
       if (follow) bottom();
     });
   } catch (e) {
@@ -6502,6 +6707,7 @@ async function followRun(runId, text) {
   } finally {
     paintNow(reply);
     if (sid && state.running[sid] === runId) delete state.running[sid];
+    if (shown() && !document.hidden) readMarks.seen(sid);    // answered while you watched: read
     if (shown()) {
       state.run = null;
       setBusy(false);
@@ -6520,6 +6726,18 @@ async function followRun(runId, text) {
     loadSessions();
     if (notes.loaded) loadNotes();
     if (books.loaded || books.open) bookTouched();
+    if (shown()) {
+      unsteered();
+      for (const q of chat.querySelectorAll(".msg.question:not(.closed)")) {   // the reply ended before an answer
+        if (q.querySelector(".q-done")) continue;
+        q.classList.add("closed");
+        q.querySelector(".q-form") && q.querySelector(".q-form").remove();
+        q.querySelector(".q-opts") && q.querySelector(".q-opts").remove();
+        q.querySelector(".q-decline") && q.querySelector(".q-decline").remove();
+        q.insertAdjacentHTML("beforeend", '<div class="q-done">Not answered: the reply ended first.</div>');
+      }
+      inboxCheck();
+    }
     if (reopen && shown()) openSession(reopen, true);
     else if (shown() && outbox.item) flushOutbox();
   }
@@ -6595,6 +6813,7 @@ async function connect(key) {
     for (const id of JSON.parse(sessionStorage.getItem(TEMP_IDS) || "[]")) forgetTemporary(id);
     await loadSessions();
     loadNotes();
+    inboxCheck();
     const last = store.get("nanocode.session");
     if (last) await openSession(last, true);
     if (!state.session) restoreDraft();             // a new chat: what you were writing in it
@@ -7245,6 +7464,115 @@ function needChat(what) {
   toast("Nothing to " + what + " yet: send a message first", "warning");
   return false;
 }
+// How much of a chat shows: 1 the answers only, 2 the answers and each tool step (as it was), 3 every step opened.
+const DETAIL = { 1: { label: "Answers only" }, 2: { label: "Normal" }, 3: { label: "Every step opened" } };
+function detail() { const n = Number(store.get("nanocode.detail")); return DETAIL[n] ? n : 2; }
+function setDetail(n, say) {
+  store.set("nanocode.detail", n === 2 ? null : String(n));
+  document.body.classList.remove("detail-1", "detail-3");
+  if (n !== 2) document.body.classList.add("detail-" + n);
+  for (const d of chat.querySelectorAll("details.node")) d.open = n === 3;
+  if (say) toast("Detail: " + DETAIL[n].label, "success");
+}
+// The model's question (the ask_user tool): its turn waits for the answer, given here or in the Inbox.
+function questionForm(q, box, after) {
+  box.innerHTML = '<div class="q-head">' + icon("help") + '<span>The model asks</span></div><div class="q-text"></div>' +
+    (q.options && q.options.length ? '<div class="q-opts"></div>' : "") +
+    '<form class="q-form"><input placeholder="' + (q.options && q.options.length ? "Or write your own answer…" : "Your answer…") + '"><button type="submit" class="primary">Answer</button></form>' +
+    '<button type="button" class="q-decline">Decline</button>';
+  box.querySelector(".q-text").textContent = q.question;
+  const send = async (kind, text) => {
+    for (const b of box.querySelectorAll("button, input")) b.disabled = true;
+    try { await api("POST", "/v1/inbox/" + encodeURIComponent(q.id) + "/" + kind, kind === "answer" ? { answer: text } : {}); }
+    catch (e) { toast(e.message, "error"); for (const b of box.querySelectorAll("button, input")) b.disabled = false; return; }
+    if (after) after(kind, text);
+    inboxCheck();
+  };
+  const opts = box.querySelector(".q-opts");
+  for (const o of q.options || []) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = o;
+    b.onclick = () => send("answer", o);
+    opts.appendChild(b);
+  }
+  box.querySelector(".q-form").onsubmit = (e) => { e.preventDefault(); const v = box.querySelector(".q-form input").value.trim(); if (v) send("answer", v); };
+  box.querySelector(".q-decline").onclick = () => send("decline");
+}
+function questionCard(ev) {
+  const el = add("question", "");
+  el.dataset.q = ev.id; el.dataset.text = ev.question;
+  questionForm(ev, el);
+  inboxCheck();
+  return el;
+}
+function questionClosed(ev) {
+  const el = chat.querySelector('.msg.question[data-q="' + ev.id + '"]');
+  if (el) {
+    el.innerHTML = '<div class="q-head">' + icon("help") + '<span>The model asked</span></div><div class="q-text"></div><div class="q-done"></div>';
+    el.querySelector(".q-text").textContent = el.dataset.text || "";
+    el.querySelector(".q-done").innerHTML = ev.status === "declined" ? "You declined to answer." : "You answered: <b></b>";
+    if (ev.status !== "declined") el.querySelector(".q-done b").textContent = ev.answer;
+  }
+  inboxCheck();
+}
+// The Inbox: questions waiting in every chat (answered right here), then chats with an answer you haven't read.
+const inbox = { questions: [], timer: 0 };
+async function inboxCheck() {
+  clearTimeout(inbox.timer);
+  if (!state.key) return;
+  try { inbox.questions = (await api("GET", "/v1/inbox")).data; } catch (e) { inbox.questions = inbox.questions || []; }
+  const side = document.querySelector('#tools [data-panel="inbox"]');
+  if (side) {
+    let tag = side.querySelector(".cb-side");
+    if (!tag) { tag = document.createElement("span"); tag.className = "cb-side"; side.appendChild(tag); }
+    tag.textContent = inbox.questions.length ? inbox.questions.length + " waiting" : "";
+    tag.hidden = !tag.textContent;
+  }
+  if (state.tool === "inbox" && !$("toolWrap").hidden && !$("toolBody").contains(document.activeElement)) inboxPanel($("toolBody").querySelector("#out"));
+  inbox.timer = setTimeout(inboxCheck, document.hidden ? 60000 : 15000);
+}
+function inboxPanel(out) {
+  if (!out) return;
+  out.innerHTML = "";
+  const qs = inbox.questions || [];
+  const h = (t) => { const d = document.createElement("div"); d.className = "section"; d.innerHTML = "<h3></h3>"; d.firstChild.textContent = t; out.appendChild(d); return d; };
+  const waiting = h("Waiting for you" + (qs.length ? " · " + qs.length : ""));
+  if (!qs.length) waiting.insertAdjacentHTML("beforeend", '<div class="empty-note" style="padding:4px 0">Nothing: when the model needs an answer to go on, it shows up here.</div>');
+  for (const q of qs) {
+    const card = document.createElement("div");
+    card.className = "inbox-q";
+    const where = document.createElement("div");
+    where.className = "q-chat";
+    where.innerHTML = "<span></span><span>" + esc(ago(q.created)) + '</span><a>Open the chat</a>';
+    where.firstChild.textContent = q.title || "a chat";
+    where.querySelector("a").onclick = () => { closeTool(); openSession(q.session_id); };
+    const form = document.createElement("div");
+    form.style.display = "contents";
+    questionForm(q, form, () => setTimeout(() => inboxPanel(out), 50));
+    card.append(where, form);
+    waiting.appendChild(card);
+  }
+  const unread = (state.sessions || []).filter((c) => c.id !== state.session && !c.running && readMarks.unread(c));
+  const fresh = h("New answers" + (unread.length ? " · " + unread.length : ""));
+  if (!unread.length) fresh.insertAdjacentHTML("beforeend", '<div class="empty-note" style="padding:4px 0">You\'ve read every answer.</div>');
+  const list = document.createElement("div");
+  list.className = "picklist";
+  for (const c of unread.slice(0, 30)) {
+    const row = document.createElement("div");
+    row.className = "pick"; row.style.cursor = "pointer";
+    row.innerHTML = '<span class="t"></span><span class="m"></span>';
+    row.querySelector(".t").textContent = c.title || "untitled";
+    row.querySelector(".m").textContent = ago(c.updated);
+    row.onclick = () => { closeTool(); openSession(c.id); };
+    list.appendChild(row);
+  }
+  if (unread.length) fresh.appendChild(list);
+}
+function handoffChat() {
+  if (state.busy) return toast("Wait for the reply to finish (or stop it)", "warning");
+  const focus = prompt("Hand off to a new chat: it starts from a summary of this one.\nAnything the summary should focus on? (optional)", "");
+  if (focus === null) return;
+  command(("/handoff " + focus).trim());
+}
 function moreMenu(from) {
   const menu = document.createElement("div");
   menu.className = "more-menu"; menu.setAttribute("role", "menu");
@@ -7253,6 +7581,8 @@ function moreMenu(from) {
     ["copy", "Copy chat", () => needChat("copy") && copyChat()],
     ["fork", "Fork", () => forkChat(state.session)],
     ["info", "Recap", () => needChat("recap") && command("/recap")],
+    ["send", "Hand off", () => needChat("hand off") && handoffChat()],
+    ["eye", "Detail: " + DETAIL[detail()].label, () => setDetail(detail() % 3 + 1, true)],
     ["download", "Export Markdown", () => exportChat(state.session, "md")],
     ["file", "Export JSON", () => exportChat(state.session, "json")],
     ["trash", "Delete chat", () => state.session ? deleteChats([state.session]) : toast("Nothing to delete yet", "warning"), true],
@@ -7342,11 +7672,14 @@ function contextPopup() {
   const rows = [["Used", d.used_tokens.toLocaleString() + " / " + d.context_length.toLocaleString()], ["Usage", d.percent + "%"],
                 ["Model", short(d.model || "")], ["Messages", d.messages.toLocaleString()],
                 ["Cost", d.cost ? "$" + d.cost.toFixed(4) : "—"]];
+  if (d.tokens_in) rows.splice(4, 0, ["Tokens", fmtTokens(d.tokens_in) + " in · " + fmtTokens(d.tokens_out || 0) + " out"],
+    ["Cache hits", d.tokens_cached ? Math.round(100 * d.tokens_cached / d.tokens_in) + "%" : "none"]);
   pop.innerHTML = '<div class="ttl">Chat Context</div><div class="bar"><div class="fill"></div></div>' +
     rows.map(([a, b]) => '<div class="row"><span>' + esc(a) + "</span><span>" + esc(b) + "</span></div>").join("") +
     '<div class="tog-row"><div class="tog-copy"><span>Auto compact</span><span class="tog-state"></span></div><button type="button" class="tog"></button></div>' +
     (d.can_compact ? '<button type="button" class="compact"><svg width="13" height="13" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".35"/>' +
-      '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="20 35" stroke-linecap="round" transform="rotate(-90 7 7)"/></svg><span>Compact</span></button>' : "");
+      '<circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="20 35" stroke-linecap="round" transform="rotate(-90 7 7)"/></svg><span>Compact</span></button>' +
+      '<button type="button" class="compact handoff" title="Go on in a new chat that starts from a summary of this one">' + icon("send") + "<span>Hand off to a new chat</span></button>" : "");
   pop.querySelector(".fill").style.width = Math.min(100, d.percent) + "%";
   const tog = pop.querySelector(".tog"), stateEl = pop.querySelector(".tog-state");
   tog.classList.toggle("on", d.auto_compact);
@@ -7362,6 +7695,8 @@ function contextPopup() {
       await loadContext();
     } catch (e) { toast(e.message, "error"); tog.disabled = false; }
   };
+  const handBtn = pop.querySelector(".handoff");
+  if (handBtn) handBtn.onclick = () => { closeFloating(); handoffChat(); };
   const compactBtn = pop.querySelector(".compact");
   if (compactBtn) compactBtn.onclick = () => {
     closeFloating();
@@ -7396,9 +7731,13 @@ $("input").addEventListener("keydown", (e) => {
       $("input").value.trim() !== state.slash[state.slashSel].name))) { e.preventDefault(); pickSlash(state.slashSel); return; }
   if (e.key === "Escape" && menu) { $("slash").hidden = true; return; }
   if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); setMode(state.mode === "plan" ? "build" : "plan"); return; }
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
-  if (e.key === "Escape" && state.busy) stop();
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit({ queue: e.altKey }); }
+  if (e.key === "Escape" && state.busy && !windowOpen()) stop();     // with a window open, Esc closes it instead
 });
+function windowOpen() {
+  return !$("toolWrap").hidden || !$("themeWrap").hidden || !$("menuPop").hidden || !$("mailWrap").hidden ||
+    !$("cookWrap").hidden || !$("searchWrap").hidden || !!floating;
+}
 const box = $("box");
 for (const ev of ["dragenter", "dragover"]) box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.add("drop"); });
 for (const ev of ["dragleave", "drop"]) box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.remove("drop"); });
@@ -8944,6 +9283,7 @@ const saved = fromHash || store.get("nanocode.key");
   Theme.apply(state.live);
   Theme.applyBubbles(state.bubbles);
 })();
+setDetail(detail());
 if (saved) connect(saved); else askKey("");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>

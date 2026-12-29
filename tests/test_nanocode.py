@@ -309,6 +309,40 @@ def test_a_broken_reply_says_so(sandbox, monkeypatch):
     assert any(k == "notice" and "cut off" in d["text"] for k, d in events)
 
 
+def test_a_message_steers_the_running_turn(sandbox, monkeypatch):
+    """Sent into a turn while its tools run: the model gets it at the next step; one sent as the model finishes
+    still gets an answer in the same turn."""
+    nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "x/y", "k"
+    Path("app.py").write_text("")
+    events, requests = [], []
+    nc.EVENTS.set(lambda kind, data: events.append((kind, data)))
+
+    def handler(req):
+        if "fail from here on" in requests:
+            nc.st.steer.append("too late")
+            return httpx.Response(400, json={"error": {"message": "no"}})
+        requests.append(json.loads(req.content))
+        if len(requests) == 1:
+            nc.st.steer.append("also check tests/")              # typed while the model was working
+            return sse([tool_call_chunk("c1", "glob", {"pattern": "*.py"})])
+        if len(requests) == 2:
+            nc.st.steer.append("and be brief")                   # typed as it answered
+            return sse([{"choices": [{"delta": {"content": "Looked."}}]}])
+        return sse([{"choices": [{"delta": {"content": "Brief."}}]}])
+    mock_http(monkeypatch, handler)
+    run(nc.send("look around", display="look around"))
+    roles = [(m["role"], m.get("content")) for m in nc.st.messages]
+    assert roles[2:] == [("tool", "app.py"), ("user", "also check tests/"), ("assistant", "Looked."),
+                         ("user", "and be brief"), ("assistant", "Brief.")]
+    assert requests[1]["messages"][-1] == {"role": "user", "content": "also check tests/"}   # nanocode's mark not sent
+    assert [d["text"] for k, d in events if k == "steered"] == ["also check tests/", "and be brief"]
+    assert nc.messages_to_turns(nc.st.messages)[3]["steered"] is True
+    requests.append("fail from here on")
+    with pytest.raises(RuntimeError):
+        run(nc.send("fails", display="fails"))
+    assert nc.st.steer == []                     # a turn that ended first: the app sends it as a message instead
+
+
 def test_openrouter_auth_error_is_clear(sandbox, monkeypatch):
     nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "x/y", "bad"
     mock_http(monkeypatch, lambda req: httpx.Response(401, json={"error": {"message": "No auth"}}))

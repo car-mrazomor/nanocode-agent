@@ -441,8 +441,10 @@ class ApiServer:
         if method == "GET" and path == "/v1/sessions":
             chats = await asyncio.to_thread(nc.list_sessions, 200)    # reads up to 200 files: not on the loop
             answering = {r.session_id: r for r in self.runs.values() if not r.done and not r.command and r.session_id}
+            pins = pinned_ids()
             listed = [{"id": c["id"], "title": c.get("title"), "created": c.get("created"), "updated": c.get("updated"),
-                       "model": c.get("model"), "running": c["id"] in answering} for c in chats]
+                       "model": c.get("model"), "running": c["id"] in answering,
+                       **({"pinned": True} if c["id"] in pins else {})} for c in chats]
             saved = {c["id"] for c in listed}
             new = [{"id": sid, "title": ((r.tab.session.get("title") if r.tab else None) or r.prompt[:60].strip()),
                     "created": r.created, "updated": r.created, "model": nc.st.model, "running": True}
@@ -454,12 +456,21 @@ class ApiServer:
             session_id = api_session_id(parts[2])
             tab = self.chats.get(session_id)
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
+        if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["pin"]:
+            session_id = api_session_id(parts[2])
+            return await write_json(writer, 200, {"id": session_id, "pinned": set_pinned(session_id, bool(parse_json(body).get("pinned", True)))})
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["rename"]:
             return await write_json(writer, 200, await self.rename(api_session_id(parts[2]), parse_json(body).get("title")))
         if parts[:2] == ["v1", "cookbook"]:
             return await self.cookbook(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if parts[:2] == ["v1", "email"]:
             return await self.email(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
+        if parts[:2] == ["v1", "inbox"]:
+            return await self.inbox(method, parts[2:], body, writer)
+        if method == "GET" and path == "/v1/mentions":
+            from nanokit import mentions
+            return await write_json(writer, 200, {"object": "list",
+                                                  "data": await asyncio.to_thread(mentions.suggest, query.get("q", ""))})
         if parts[:2] == ["v1", "remote"]:
             return await self.remote(method, parts[2:], who, body, writer)
         if method == "POST" and path == "/v1/log":
@@ -624,6 +635,18 @@ class ApiServer:
             if method == "POST" and parts[3:] == ["stop"]:
                 await self.stop(run)
                 return await write_json(writer, 200, {"run_id": run.id, "status": "stopping"})
+            if method == "POST" and parts[3:] == ["steer"]:
+                # A message into the running turn: the model gets it at its next step (after the tools it's
+                # running now). Not on the Claude subscription (Claude Code keeps its own turn): queue it there.
+                text = str(parse_json(body).get("text") or "").strip()
+                if not text:
+                    raise ApiError(400, "nothing to send: give {\"text\": \"...\"}")
+                if run.done or run.command or run.tab is None or not run.started:
+                    raise ApiError(409, "that reply isn't running any more: send it as a new message", "conflict")
+                if nc.st.backend == "sdk":
+                    raise ApiError(409, "steering isn't possible on the Claude subscription: queue it instead", "conflict")
+                run.tab.steer.append(text[:100_000])
+                return await write_json(writer, 200, {"run_id": run.id, "status": "steered"})
         raise ApiError(404, f"{method} {path} isn't an endpoint (GET /v1/capabilities lists them)", "not_found")
 
     async def send_outbox_file(self, file_id, writer):
@@ -871,6 +894,27 @@ class ApiServer:
         except remote.RemoteError as e:
             raise ApiError(e.status, str(e), "invalid_request_error") from None
         return await write_json(writer, 200, self.remote_state(who))
+
+    async def inbox(self, method, rest, body, writer):
+        """The questions the model waits on (ask_user), across chats; answering or declining one goes on with its turn."""
+        try:
+            from nanokit import inbox
+        except ImportError:
+            raise ApiError(404, "the inbox needs nanokit/inbox.py: nanocode update", "not_found") from None
+        if not rest and method == "GET":
+            return await write_json(writer, 200, {"object": "list", "data": inbox.pending()})
+        if method == "POST" and len(rest) == 2 and rest[1] in ("answer", "decline"):
+            try:
+                if rest[1] == "answer":
+                    inbox.answer(rest[0], parse_json(body).get("answer"))
+                else:
+                    inbox.decline(rest[0])
+            except KeyError:
+                raise ApiError(404, "that question isn't waiting any more", "not_found") from None
+            except ValueError as e:
+                raise ApiError(400, str(e)) from None
+            return await write_json(writer, 200, {"object": "list", "data": inbox.pending()})
+        raise ApiError(404, "not found", "not_found")
 
     def remote_state(self, who):
         return {**remote.state(self.tunnel), "signed_in_with": "password" if who else "key",
@@ -1396,11 +1440,11 @@ def api_session_id(value):
 # Slash commands an API client may run. The rest need a terminal (/tab, /editor, /terminal-setup...), change the
 # server itself (/update, /auto; the provider has its own endpoint: POST /v1/provider), or the page does them its own
 # way (new chat, search, fork, export).
-API_COMMANDS = {"/help", "/model", "/think", "/plan", "/build", "/undo", "/redo", "/rollback", "/compact", "/init",
+API_COMMANDS = {"/help", "/model", "/think", "/plan", "/build", "/undo", "/redo", "/rollback", "/compact", "/handoff", "/init",
                 "/learn", "/recap", "/memory", "/skills", "/stats", "/cost", "/cron", "/permissions", "/agents",
                 "/commands", "/hooks", "/plugins", "/mcp", "/env", "/keybinds"}
 # Read-only API: these change nothing (or only the model, how hard it thinks, the mode).
-READ_ONLY_COMMANDS = {"/help", "/model", "/think", "/plan", "/build", "/compact", "/recap", "/memory", "/skills",
+READ_ONLY_COMMANDS = {"/help", "/model", "/think", "/plan", "/build", "/compact", "/handoff", "/recap", "/memory", "/skills",
                       "/stats", "/cost", "/cron", "/permissions", "/agents", "/commands", "/hooks", "/plugins",
                       "/mcp", "/env", "/keybinds", "/rollback"}
 READ_ONLY_ARGS = {"/model": None, "/think": None, "/plan": None, "/build": None, "/stats": None,
@@ -1602,7 +1646,7 @@ def api_context(session_id, tab=None):
             "provider": data.get("provider") or nc.st.provider,
             "messages": sum(m.get("role") in ("user", "assistant") and bool(m.get("content")) for m in messages),
             "cost": round(float(usage.get("cost") or 0), 4), "tokens_in": int(usage.get("input") or 0),
-            "tokens_out": int(usage.get("output") or 0),
+            "tokens_out": int(usage.get("output") or 0), "tokens_cached": int(usage.get("cached") or 0),
             "auto_compact": nc.st.config.get("auto_compact") is not False, "auto_compact_applies": not claude,
             "auto_compact_at": None if claude else round(min(100.0, 100 * (overhead + 0.8 * budget) / total)),
             "can_compact": asked >= 2, "can_change": bool(nc.st.auto_approve)}
@@ -1903,7 +1947,7 @@ def api_capabilities():
             "endpoints": {"chat_completions": "POST /v1/chat/completions", "responses": "POST /v1/responses",
                           "response": "GET|DELETE /v1/responses/{id}", "runs": "POST /v1/runs",
                           "run": "GET /v1/runs/{id}", "run_events": "GET /v1/runs/{id}/events",
-                          "run_stop": "POST /v1/runs/{id}/stop", "models": "GET /v1/models",
+                          "run_stop": "POST /v1/runs/{id}/stop", "run_steer": "POST /v1/runs/{id}/steer", "models": "GET /v1/models",
                           "skills": "GET /v1/skills", "tools": "GET /v1/tools", "health": "GET /health",
                           "sessions": "GET /v1/sessions", "session": "GET /v1/sessions/{id}",
                           "export": "GET /v1/sessions/{id}/export?format=md|json",
@@ -1922,6 +1966,30 @@ def parse_json(body):
     if not isinstance(data, dict):
         raise ApiError(400, "the body must be a JSON object")
     return data
+
+
+def pins_path():
+    return nc.project_dir() / "pins.json"
+
+
+def pinned_ids():
+    """The chats pinned to the top of the list in this folder (newest pin first)."""
+    try:
+        ids = json.loads(pins_path().read_text(encoding="utf-8"))
+        return [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+    except (OSError, json.JSONDecodeError):
+        return []
+
+
+def set_pinned(session_id, pinned):
+    ids = [i for i in pinned_ids() if i != session_id]
+    if pinned:
+        ids.insert(0, session_id)
+    nc.ensure_project_dir()
+    tmp = pins_path().with_suffix(f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(ids[:200]), encoding="utf-8")
+    tmp.replace(pins_path())
+    return pinned
 
 
 def client_address(headers):

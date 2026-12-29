@@ -23,10 +23,12 @@ nanokit/gateway/whatsapp.py
 nanokit/github.py
 nanokit/hooks.py
 nanokit/improve.py
+nanokit/inbox.py
 nanokit/init.py
 nanokit/keybinds.py
 nanokit/lsp.py
 nanokit/mcp_http.py
+nanokit/mentions.py
 nanokit/modes.py
 nanokit/notes.py
 nanokit/notebooks.py

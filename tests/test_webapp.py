@@ -397,6 +397,184 @@ def test_signing_in_with_a_password_from_another_device(browser, app):
     owner.context.close()
 
 
+def slow_reply(chunks, pause=0.4):
+    """A streamed reply whose chunks come `pause` seconds apart (the server stays free meanwhile)."""
+    async def body():
+        for c in chunks:
+            yield f"data: {json.dumps(c)}\n\n".encode()
+            await asyncio.sleep(pause)
+        yield b"data: [DONE]\n\n"
+    return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=body())
+
+
+def test_enter_during_a_reply_steers_it_and_alt_enter_waits(browser, app):
+    app.replies = [slow_reply([tool_call_chunk("c1", "glob", {"pattern": "*"})], 1.5),
+                   slow_reply([{"choices": [{"delta": {"content": "Steered answer."}}]}]),
+                   text_chunks("Queued answer.")]
+    page = open_page(browser, app)
+    page.fill("#input", "start")
+    page.press("#input", "Enter")
+    until(page, "state.busy && !!state.run")
+    page.fill("#input", "also this")
+    page.press("#input", "Enter")                                      # into the reply
+    until(page, "[...document.querySelectorAll('.wait-note')].some((n) => n.textContent.includes('next step'))")
+    page.fill("#input", "after that")
+    page.press("#input", "Alt+Enter")                                  # after it
+    until(page, "[...document.querySelectorAll('.wait-note')].some((n) => n.textContent.includes('Sends when'))")
+    until(page, "!state.busy && [...document.querySelectorAll('.msg.ai:not(.typing) .body')].some((b) => b.textContent.includes('Queued answer'))", 25)
+    users = [m["content"] for m in app.requests[1]["messages"] if m["role"] == "user"]
+    assert users == ["start", "also this"] and len(app.requests) == 3
+    order = page.evaluate("[...document.querySelectorAll('#chat > .msg.user .text, #chat > .msg.ai:not(.typing) .body')].map((e) => e.textContent.trim().slice(0, 20))")
+    assert order.index("also this") < order.index("Steered answer.") < order.index("after that") < order.index("Queued answer.")
+    assert not page.evaluate("!!document.querySelector('.wait-note')") and page.errors == []
+    page.context.close()
+
+
+def test_pinned_chats_come_first_and_unread_ones_have_a_dot(browser, app):
+    page = open_page(browser, app)
+    for text in ("first chat", "second chat"):
+        page.keyboard.press("Control+Shift+O")
+        send(page, text)
+    until(page, "document.querySelectorAll('#sessions .session').length === 2")
+    page.evaluate("chatMenu(state.sessions.find((c) => c.title.includes('first')), 100, 100)")
+    page.locator(".pop .item", has_text="Pin").first.click()
+    until(page, "document.querySelector('#sessions .day').textContent === 'Pinned' && document.querySelectorAll('#sessions .session')[0].textContent.includes('first chat')")
+    assert json.loads((nc.project_dir() / "pins.json").read_text()) == [page.evaluate("state.sessions.find((c) => c.pinned).id")]
+    assert not page.evaluate("!!document.querySelector('#sessions .unread-dot')")
+    # the first chat gets a new answer while the second one is open: it's unread until opened
+    page.evaluate("readMarks.seen(state.sessions.find((c) => c.pinned).id); const m = JSON.parse(store.get('nanocode.read')); for (const k in m) if (k !== state.session) m[k] -= 100; store.set('nanocode.read', JSON.stringify(m)); renderSessions()")
+    until(page, "!!document.querySelector('#sessions .session.unread .unread-dot')")
+    page.evaluate("openSession(state.sessions.find((c) => c.title.includes('first')).id)")
+    until(page, "!document.querySelector('#sessions .unread-dot')")
+    assert page.errors == []
+    page.context.close()
+
+
+def test_detail_levels_and_the_context_numbers(browser, app):
+    app.replies = [[tool_call_chunk("c1", "glob", {"pattern": "*"})],
+                   [{"choices": [{"delta": {"content": "Done looking."}}]},
+                    {"choices": [], "usage": {"prompt_tokens": 1000, "completion_tokens": 20, "cost": 0.001,
+                                              "prompt_tokens_details": {"cached_tokens": 750}}}]]
+    page = open_page(browser, app)
+    send(page, "look")
+    until(page, "!!document.querySelector('details.node') && !state.busy")
+    assert page.is_visible("details.node") and not page.evaluate("document.querySelector('details.node').open")
+    page.evaluate("setDetail(1)")
+    assert not page.is_visible("details.node") and page.is_visible(".msg.ai .body")
+    page.evaluate("setDetail(3)")
+    assert page.evaluate("[...document.querySelectorAll('details.node')].every((d) => d.open)")
+    page.reload()
+    until(page, "!!document.querySelector('details.node')")
+    assert page.evaluate("document.body.classList.contains('detail-3') && document.querySelector('details.node').open")
+    page.evaluate("setDetail(2)")
+    until(page, "!$('ctxPill').hidden")
+    page.click("#ctxPill")
+    until(page, "!!document.querySelector('.ctx-pop')")
+    text = page.inner_text(".ctx-pop")
+    assert "Cache hits" in text and "75%" in text and "1.0k in" in text
+    assert page.errors == []
+    page.context.close()
+
+
+def test_hand_off_goes_on_in_a_new_chat(browser, app):
+    app.replies = [text_chunks("First answer."), text_chunks("The goal is X; next, do Y.")]
+    page = open_page(browser, app)
+    send(page, "plan the work")
+    old = page.evaluate("state.session")
+    page.on("dialog", lambda d: d.accept("the next steps"))
+    page.evaluate("handoffChat()")
+    until(page, "state.session && state.session !== " + json.dumps(old) + " && !state.busy")
+    assert "the next steps" in app.requests[1]["messages"][-1]["content"]
+    until(page, "document.querySelector('#title').textContent.includes('(continued)')")
+    assert "The goal is X; next, do Y." in page.inner_text("#chat")
+    saved = json.loads((nc.sessions_dir() / f"{old}.json").read_text())
+    assert saved["handed_off_to"] == page.evaluate("state.session") and page.errors == []
+    page.context.close()
+
+
+def test_ctrl_k_is_also_a_command_menu(browser, app):
+    page = open_page(browser, app)
+    send(page, "hello there")
+    page.keyboard.press("Control+k")
+    until(page, "!$('searchWrap').hidden && $('searchActs').querySelectorAll('.search-item').length > 0 && document.activeElement.id === 'searchInput'")
+    page.keyboard.type("settings remote")
+    until(page, "$('searchActs').textContent.includes('Settings: Remote')")
+    page.keyboard.press("Enter")
+    until(page, "!!document.querySelector('.st-tab.on') && document.querySelector('.st-tab.on').textContent.includes('Remote')")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+k")
+    until(page, "document.activeElement.id === 'searchInput'")
+    page.keyboard.type("hello")                                       # chats still come up, below any actions
+    until(page, "$('searchChats').querySelectorAll('.search-item').length > 0")
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+k")
+    until(page, "document.activeElement.id === 'searchInput'")
+    page.keyboard.type("detail answers")
+    until(page, "$('searchActs').textContent.includes('Answers only')")
+    page.keyboard.press("Enter")
+    until(page, "document.body.classList.contains('detail-1')")
+    assert page.errors == []
+    page.context.close()
+
+
+def test_at_mentions_suggest_files_notes_and_chats(browser, app):
+    Path("plan.md").write_text("# the plan\n")
+    from nanokit import notes
+    note = notes.create({"title": "Plan notes", "content": "ship it"})
+    page = open_page(browser, app)
+    page.click("#input")
+    page.keyboard.type("look at @pla")
+    until(page, "!$('slash').hidden && $('slash').textContent.includes('@plan.md') && $('slash').textContent.includes('@Plan notes')")
+    labels = page.evaluate("state.slash.map((c) => c.name)")
+    page.keyboard.press("ArrowDown" if labels[0] != "Plan notes" else "Tab")
+    if labels[0] != "Plan notes":
+        for _ in range(labels.index("Plan notes") - 1):
+            page.keyboard.press("ArrowDown")
+        page.keyboard.press("Tab")
+    assert page.input_value("#input") == f"look at @note:{note['id']} " and page.is_hidden("#slash")
+    page.keyboard.type("please")
+    page.keyboard.press("Enter")
+    until(page, "!state.busy && document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    sent = [m["content"] for m in app.requests[-1]["messages"] if m["role"] == "user"][-1]
+    assert "ship it" in sent and f'<note id="{note["id"]}">' in sent and page.errors == []
+    page.context.close()
+
+
+def test_the_model_asks_and_waits_for_the_answer(browser, app):
+    app.replies = [[tool_call_chunk("c1", "ask_user", {"question": "Which database?", "options": ["Postgres", "SQLite"]})],
+                   text_chunks("Going with SQLite."),
+                   [tool_call_chunk("c2", "ask_user", {"question": "Deploy now?"})],
+                   text_chunks("Not deploying, then.")]
+    page = open_page(browser, app)
+    page.fill("#input", "set up storage")
+    page.press("#input", "Enter")
+    until(page, "!!document.querySelector('.msg.question .q-opts button')")
+    assert page.inner_text(".msg.question .q-text") == "Which database?" and page.evaluate("state.busy")
+    until(page, "!!document.querySelector('#tools [data-panel=inbox] .cb-side:not([hidden])')")
+    assert page.inner_text("#tools [data-panel=inbox] .cb-side") == "1 waiting"
+    page.evaluate("openPanel('inbox')")
+    page.focus("#input")
+    page.keyboard.press("Escape")                                   # closes the window, doesn't stop the reply
+    until(page, "$('toolWrap').hidden")
+    assert page.evaluate("state.busy")
+    page.click(".msg.question .q-opts button:has-text('SQLite')")
+    until(page, "!state.busy && document.querySelector('.msg.question .q-done') && document.querySelector('.msg.question .q-done').textContent.includes('SQLite')")
+    tool_result = [m for m in app.requests[1]["messages"] if m["role"] == "tool"][-1]["content"]
+    assert tool_result == "The user answered: SQLite" and "Going with SQLite." in page.inner_text("#chat")
+    page.fill("#input", "and deploy?")                              # answered from the Inbox, then declined
+    page.press("#input", "Enter")
+    until(page, "document.querySelectorAll('.msg.question').length === 2")
+    page.evaluate("inboxCheck().then(() => openPanel('inbox'))")
+    until(page, "!!document.querySelector('#toolBody .inbox-q .q-decline')")
+    assert "Deploy now?" in page.inner_text("#toolBody .inbox-q")
+    page.click("#toolBody .inbox-q .q-decline")
+    until(page, "!state.busy && document.querySelector('#chat').textContent.includes('Not deploying, then.')")
+    assert "declined" in [m for m in app.requests[3]["messages"] if m["role"] == "tool"][-1]["content"]
+    until(page, "document.querySelector('#tools [data-panel=inbox] .cb-side').hidden")
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
