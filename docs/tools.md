@@ -27,6 +27,7 @@ These are the tools the model can call. They work the same on every provider and
 |---|---|
 | `todo` | The plan for a multi-step task, shown as a checklist ([more](agents.md)) |
 | `agent` | Hand a subtask to a sub-agent with a fresh context |
+| `document` | Markdown documents shared with the user (the web app's Documents): `list`, `read`, `create`, `write`, `edit` (exact text → new), `rename` |
 | `widget` | Show a small live HTML page in the web app's chat (a chart, a calculator, a form); with `id`, a new version of one. Sandboxed: no access to the machine or nanocode |
 | `chats` | This folder's other chats: `list`, `read` one, `send` one a message (into its running reply, or a new reply, waited for with `wait`; `new` for a new chat). In the web app and `nanocode serve` |
 | `ask_user` | Ask you a question (with choices, or room for your own answer) and wait for it: in the chat and the web app's Inbox. In the terminal the model asks in its reply instead |

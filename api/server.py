@@ -530,6 +530,8 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(
                 api_session_info, session_id, self.chats.get(session_id),
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
+        if parts[:2] == ["v1", "documents"]:
+            return await self.documents(method, parts[2:], body, writer)
         if method == "GET" and parts[:2] == ["v1", "widgets"] and len(parts) == 3:
             from nanokit import widgets
             m = await asyncio.to_thread(widgets.meta, parts[2])
@@ -986,6 +988,36 @@ class ApiServer:
         except remote.RemoteError as e:
             raise ApiError(e.status, str(e), "invalid_request_error") from None
         return await write_json(writer, 200, self.remote_state(who))
+
+    async def documents(self, method, rest, body, writer):
+        """Documents you and the model write together (nanokit/documents.py). A change on an older revision than
+        the saved one gets 409 with the document as it is now."""
+        from nanokit import documents as docs
+        try:
+            if not rest and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(docs.listing)})
+            if not rest and method == "POST":
+                data = parse_json(body)
+                return await write_json(writer, 200, await asyncio.to_thread(docs.create, data.get("title"), data.get("content") or ""))
+            if len(rest) == 1 and method == "GET":
+                d = await asyncio.to_thread(docs.get, rest[0], True)
+                if d is None:
+                    raise KeyError(rest[0])
+                return await write_json(writer, 200, d)
+            if len(rest) == 1 and method in ("PUT", "PATCH"):
+                data = parse_json(body)
+                d = await asyncio.to_thread(docs.update, rest[0], data.get("content"), data.get("title"), data.get("rev"), "you")
+                return await write_json(writer, 200, d)
+            if len(rest) == 1 and method == "DELETE":
+                await asyncio.to_thread(docs.remove, rest[0])
+                return await write_json(writer, 200, {"id": rest[0], "deleted": True})
+        except KeyError:
+            raise ApiError(404, "no such document", "not_found") from None
+        except docs.Conflict as e:
+            return await write_json(writer, 409, {"error": {"message": str(e), "type": "conflict"}, "document": e.doc})
+        except ValueError as e:
+            raise ApiError(400, str(e)) from None
+        raise ApiError(404, "not found", "not_found")
 
     async def inbox(self, method, rest, body, writer):
         """The questions the model waits on (ask_user), across chats; answering or declining one goes on with its turn."""

@@ -703,6 +703,35 @@ def test_a_widget_shows_live_in_the_chat_with_its_versions(browser, app):
     page.context.close()
 
 
+def test_a_document_written_together(browser, app):
+    app.replies = [[tool_call_chunk("c1", "document", {"action": "create", "title": "Trip plan", "content": "# Trip\n\n- tickets\n"})],
+                   text_chunks("Started it.")]
+    page = open_page(browser, app)
+    send(page, "start a trip plan")
+    until(page, "!!document.querySelector('.node .sa-watch')")
+    page.click(".node .sa-watch")
+    until(page, "!!document.querySelector('#toolBody .dc-text') && $('toolBody').querySelector('.dc-text').value.includes('tickets')")
+    assert page.input_value("#toolBody .dc-title") == "Trip plan"
+    page.click("#toolBody .dc-text")
+    page.keyboard.press("End")
+    page.keyboard.type("- hotel\n")
+    until(page, "!docs.dirty && !docs.saving && docs.open.rev === 2")
+    from nanokit import documents
+    (doc,) = documents.listing()
+    assert documents.get(doc["id"])["content"] == "# Trip\n\n- tickets\n- hotel\n"
+    page.locator("#toolBody .dc-text").blur()
+    documents.update(doc["id"], content="# Trip\n\n- tickets\n- hotel\n- car\n", by="nanocode")   # the model, meanwhile
+    until(page, "$('toolBody').querySelector('.dc-text').value.includes('car')", timeout=10)
+    page.click("#toolBody .dc-seg button[data-m=read]")
+    assert page.locator("#toolBody .dc-view li").count() == 3
+    assert "History · 2" in page.inner_text("#toolBody .dc-hist")
+    page.click("#toolBody .dc-back")
+    until(page, "!!document.querySelector('#toolBody .dc-list .pick')")
+    assert "the model" in page.inner_text("#toolBody .dc-list")
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

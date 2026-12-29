@@ -295,6 +295,20 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .wg-card .wg-note { padding: 6px 12px 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
 .wg-card .wg-note:empty { display: none; }
 .wg-card iframe { display: block; width: 100%; height: 160px; border: 0; background: #fff; color-scheme: normal; }
+/* Documents: a list, then one document to edit or read */
+.dc-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.dc-bar .grow { flex: 1; }
+.dc-bar input.dc-title { flex: 1; min-width: 140px; font-size: 15px; font-weight: 600; height: 32px; }
+.dc-bar select { height: 28px; max-width: 200px; font-size: 12px; }
+.dc-bar .dc-state { font-size: 11px; color: color-mix(in srgb, var(--fg) 50%, transparent); white-space: nowrap; }
+.dc-bar .dc-state.live { color: var(--red); }
+.dc-seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.dc-seg button { border: 0; border-radius: 0; height: 28px; padding: 0 10px; font-size: 12px; background: none; }
+.dc-seg button.on { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); }
+.dc-text { width: 100%; box-sizing: border-box; min-height: 52vh; resize: vertical; font: 13px/1.6 var(--font-mono, ui-monospace, monospace); padding: 12px; border-radius: 8px; }
+.dc-view { min-height: 30vh; padding: 4px 2px; font-size: 14px; line-height: 1.6; }
+.dc-list .pick .t b { font-weight: 600; }
+.dc-list .pick .t span { color: color-mix(in srgb, var(--fg) 50%, transparent); margin-left: 8px; font-size: 12px; }
 /* A sub-agent's window: its task, its steps as it works, its report */
 .node-head .sa-watch { flex: none; height: auto; padding: 1px 8px; margin-left: 6px; font-size: 10px; border-radius: 999px; background: none; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--border)); color: var(--red); cursor: pointer; }
 .node-head .sa-watch:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
@@ -4001,6 +4015,13 @@ function toolDone(d, output, isError) {
   if (!isError && (d._name === "email_send" || d._name === "email_draft")) mailCardFor(d, d._name, d._args, output);
   if (!isError && d._name === "email_read") mailNodeLink(d, d._args);
   if (!isError && d._name === "widget") widgetCardFor(d, output);
+  const docId = !isError && d._name === "document" && /\((d_[0-9a-f]{10})[,)]/.exec(String(output || ""));
+  if (docId && !d.querySelector(".sa-watch")) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "sa-watch"; b.textContent = "Open";
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openPanel("documents", docId[1]); };
+    d.querySelector(".node-status").before(b);
+  }
   if (!d.parentElement.querySelector(".running")) d.parentElement.classList.remove("streaming");
 }
 // When a turn is over, a tool that never reported back (the turn was stopped, or failed) is marked stopped.
@@ -4550,6 +4571,7 @@ function showWindow(title, iconName, fill) {
 function closeTool() {
   const w = $("toolWrap");
   if (w.hidden) return;
+  if (state.tool === "documents") docFlush();
   w.hidden = true;
   $("toolBody").innerHTML = "";
   for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel === state.tool) n.classList.remove("active");
@@ -4927,6 +4949,7 @@ async function command(text, opts) {
       else if (ev.event === "tool.started" && !opts.panel) { paintNow(reply); reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
       else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); if (ev.name === "chats") loadSessions(); }
       else if (ev.event && ev.event.startsWith("agent.")) subagentEvent(ev);
+      else if (ev.event === "document.changed") docChanged(ev);
       else if (ev.event === "run.failed") failed = ev.error;
       else if (ev.event === "chat.opened") opened = ev.session_id;     // /handoff: the new chat
       if (follow && !opts.panel) bottom();
@@ -4967,6 +4990,7 @@ const PANELS = [
   { id: "tasks", label: "Tasks", icon: "clock", cmd: "/cron list", desc: "Prompts that run on a schedule (they run while the gateway or the app is running).",
     forms: [{ placeholder: "every day at 9:00 | summarize yesterday's commits", run: (v) => "/cron add " + v, button: "Schedule" },
             { placeholder: "pause|resume|remove|run <id>", run: (v) => "/cron " + v, button: "Run" }] },
+  { id: "documents", label: "Documents", icon: "file", desc: "Markdown documents you and the model write together: plans, specs, reports. You see its changes as it makes them." },
   { id: "changes", label: "Changes", icon: "diff", desc: "What changed in the project, as git sees it. Click a line to leave a comment; send them to the chat for the model to address." },
   { id: "info", label: "Session Info", icon: "info", desc: "This chat: where it's kept, its model and usage, what it did, and its scratch folder." },
   { id: "ports", label: "Ports", icon: "globe", desc: "Programs listening on this machine: the ones started in this project first (a dev server the model ran), then the rest." },
@@ -5046,6 +5070,7 @@ function openPanel(id, arg) {
   if (id === "settings") { panel.querySelector(".desc").remove(); return settingsPanel(out, arg); }
   if (id === "inbox") return inboxPanel(out);
   if (id === "changes") return changesPanel(out);
+  if (id === "documents") { panel.querySelector(".desc").remove(); return docsPanel(out, arg); }
   if (id === "info") return infoPanel(out);
   if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
@@ -6764,6 +6789,8 @@ async function followRun(runId, text) {
         status("thinking…", true);
       } else if (ev.event && ev.event.startsWith("agent.")) {
         subagentEvent(ev);
+      } else if (ev.event === "document.changed") {
+        docChanged(ev);
       } else if (ev.event === "run.completed" || ev.event === "run.failed" || ev.event === "run.cancelled") {
         const u = ev.usage || {};
         const parts = [];
@@ -7712,6 +7739,128 @@ window.addEventListener("message", (e) => {
     toast("The widget put a message in the box: send it, or change it first");
   }
 });
+// Documents (nanokit/documents.py over /v1/documents): the list, then one open to edit (saved as you type, on its
+// revision: a 409 means the model changed it meanwhile) or to read; the model's changes show as they're made.
+const docs = { open: null, mode: "edit", timer: 0, poll: 0, dirty: false, saving: false };
+async function docsPanel(out, id) {
+  clearTimeout(docs.poll);
+  if (!out) return;
+  if (id) return docOpen(out, id);
+  docs.open = null;
+  out.innerHTML = '<div class="dc-bar"><span class="grow"></span><button type="button" class="primary dc-new">' + icon("plus") + " New document</button></div><div class=\"dc-list\"></div>";
+  out.querySelector(".dc-new").onclick = async () => {
+    try { const d = await api("POST", "/v1/documents", { title: "Untitled", content: "" }); docOpen(out, d.id, true); }
+    catch (e) { toast(e.message, "error"); }
+  };
+  let list;
+  try { list = (await api("GET", "/v1/documents")).data; } catch (e) { out.querySelector(".dc-list").innerHTML = '<div class="ch-empty"></div>'; out.querySelector(".ch-empty").textContent = e.message; return; }
+  if (state.tool !== "documents" || docs.open) return;
+  const box = out.querySelector(".dc-list");
+  if (!list.length) { box.innerHTML = '<div class="ch-empty">No documents yet. Start one, or ask the model: “write the plan in a document”.</div>'; return; }
+  const pl = document.createElement("div"); pl.className = "picklist";
+  for (const d of list) {
+    const row = document.createElement("div"); row.className = "pick";
+    row.innerHTML = '<span class="t"><b></b><span></span></span><span class="m"></span>';
+    row.querySelector("b").textContent = d.title;
+    row.querySelector(".t span").textContent = d.snippet;
+    row.querySelector(".m").textContent = (d.by === "nanocode" ? "the model · " : "") + ago(d.updated);
+    row.onclick = () => docOpen(out, d.id);
+    pl.appendChild(row);
+  }
+  box.appendChild(pl);
+}
+async function docOpen(out, id, fresh) {
+  let d;
+  try { d = await api("GET", "/v1/documents/" + id); } catch (e) { toast(e.message, "error"); return docsPanel(out); }
+  if (state.tool !== "documents") return;
+  docs.open = d; docs.dirty = false;
+  out.innerHTML = '<div class="dc-bar"><button type="button" class="dc-back" title="All documents">←</button><input class="dc-title" maxlength="160">' +
+    '<span class="dc-seg"><button type="button" data-m="edit">Edit</button><button type="button" data-m="read">Read</button></span></div>' +
+    '<div class="dc-bar"><span class="dc-state"></span><span class="grow"></span><select class="dc-hist" title="Earlier versions"></select><button type="button" class="dc-del" title="Delete it">' + icon("trash") + "</button></div>" +
+    '<textarea class="dc-text" spellcheck="true" placeholder="Write in Markdown…"></textarea><div class="dc-view md"></div>';
+  const title = out.querySelector(".dc-title"), ta = out.querySelector(".dc-text");
+  title.value = d.title; ta.value = d.content;
+  out.querySelector(".dc-back").onclick = () => { docFlush(); docsPanel(out); };
+  for (const b of out.querySelectorAll(".dc-seg button")) b.onclick = () => { docs.mode = b.dataset.m; docPaint(out); };
+  ta.oninput = () => { docs.dirty = true; docSaveSoon(out); };
+  title.oninput = () => { docs.dirty = true; docSaveSoon(out); };
+  out.querySelector(".dc-del").onclick = async () => {
+    if (!confirm("Delete “" + docs.open.title + "”? Its history goes too.")) return;
+    try { await api("DELETE", "/v1/documents/" + id); docs.open = null; docsPanel(out); } catch (e) { toast(e.message, "error"); }
+  };
+  out.querySelector(".dc-hist").onchange = (e) => {
+    const h = (docs.open.history || []).find((x) => String(x.rev) === e.target.value);
+    e.target.value = "";
+    if (!h || !confirm("Put back the version from " + new Date(h.time * 1000).toLocaleString() + "? The text now goes into the history.")) return;
+    ta.value = h.content; docs.dirty = true; docSave(out);
+  };
+  if (fresh) { docs.mode = "edit"; title.select(); }
+  docPaint(out);
+  docs.poll = setTimeout(() => docPoll(out), 2000);
+}
+function docPaint(out) {
+  const d = docs.open; if (!d) return;
+  for (const b of out.querySelectorAll(".dc-seg button")) b.classList.toggle("on", b.dataset.m === docs.mode);
+  const ta = out.querySelector(".dc-text"), view = out.querySelector(".dc-view");
+  ta.hidden = docs.mode !== "edit"; view.hidden = docs.mode === "edit";
+  if (docs.mode !== "edit") view.innerHTML = markdown(ta.value || "*Empty.*");
+  const st = out.querySelector(".dc-state");
+  st.textContent = docs.saving ? "saving…" : docs.dirty ? "editing" : (d.by === "nanocode" ? "the model changed it " : "saved ") + ago(d.updated) + " · revision " + d.rev;
+  st.classList.toggle("live", d.by === "nanocode" && Date.now() / 1000 - d.updated < 10);
+  const hist = out.querySelector(".dc-hist");
+  hist.innerHTML = '<option value="">History · ' + (d.history || []).length + "</option>";
+  for (const h of (d.history || []).slice().reverse()) {
+    const o = document.createElement("option"); o.value = h.rev;
+    o.textContent = new Date(h.time * 1000).toLocaleString() + " · " + (h.by === "nanocode" ? "the model" : h.by);
+    hist.appendChild(o);
+  }
+  hist.disabled = !(d.history || []).length;
+}
+function docSaveSoon(out) { clearTimeout(docs.timer); docs.timer = setTimeout(() => docSave(out), 700); docPaint(out); }
+function docFlush() { if (docs.dirty && docs.open) { clearTimeout(docs.timer); docSave($("toolBody").querySelector("#out") || document.createElement("div")); } }
+async function docSave(out) {
+  const d = docs.open; if (!d || docs.saving) return;
+  const ta = out.querySelector(".dc-text"), title = out.querySelector(".dc-title");
+  if (!ta) return;
+  docs.saving = true; docPaint(out);
+  const sent = { content: ta.value, title: title.value, rev: d.rev };
+  try {
+    const res = await fetch("/v1/documents/" + d.id, { method: "PUT", headers: { "Authorization": "Bearer " + state.key, "Content-Type": "application/json" }, body: JSON.stringify(sent) });
+    const body = await res.json();
+    if (res.status === 409) {        // the model changed it meanwhile: yours is saved over it, theirs is in the history
+      const again = await api("PUT", "/v1/documents/" + d.id, { content: sent.content, title: sent.title, rev: body.document.rev });
+      docs.open = again;
+      toast("The model changed this document while you typed: yours is kept, its version is in History");
+    } else if (!res.ok) throw new Error((body.error && body.error.message) || res.status);
+    else docs.open = body;
+    if (ta.value === sent.content && title.value === sent.title) docs.dirty = false;
+  } catch (e) { toast(e.message, "error"); }
+  docs.saving = false;
+  if (docs.open && docs.open.id === d.id) docPaint(out);
+  if (docs.dirty) docSaveSoon(out);
+}
+async function docPoll(out) {
+  clearTimeout(docs.poll);
+  if (state.tool !== "documents" || !docs.open || $("toolWrap").hidden) return;
+  try {
+    const d = await api("GET", "/v1/documents/" + docs.open.id);
+    if (docs.open && d.rev !== docs.open.rev && !docs.dirty && !docs.saving) {
+      docs.open = d;
+      const ta = out.querySelector(".dc-text"), at = ta.selectionStart;
+      ta.value = d.content; out.querySelector(".dc-title").value = d.title;
+      if (document.activeElement === ta) ta.setSelectionRange(Math.min(at, d.content.length), Math.min(at, d.content.length));
+      docPaint(out);
+    }
+  } catch (e) {}
+  docs.poll = setTimeout(() => docPoll(out), document.hidden ? 10000 : 2000);
+}
+function docChanged(ev) {
+  if (state.tool === "documents" && !$("toolWrap").hidden) {
+    const out = $("toolBody").querySelector("#out");
+    if (docs.open && docs.open.id === ev.id) docPoll(out);
+    else if (!docs.open) docsPanel(out);
+  }
+}
 // Sub-agents: each one's task, steps and report (GET /v1/sessions/{id}/agents), in the tool window, live while it works.
 const subagent = { id: null, task: null, timer: 0 };
 async function openSubagent(task, agentId) {

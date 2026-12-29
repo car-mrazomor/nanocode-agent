@@ -10,6 +10,7 @@ nanokit/changes.py
 nanokit/commands.py
 nanokit/compare.py
 nanokit/cron.py
+nanokit/documents.py
 nanokit/editor.py
 nanokit/cookbook.py
 nanokit/crosschat.py
