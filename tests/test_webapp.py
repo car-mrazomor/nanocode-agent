@@ -1395,7 +1395,8 @@ def test_email_on_a_phone(browser, app, mailbox):
     page = open_page(browser, app, phone=True)
     page.click("#menu")
     open_email(page)
-    page.wait_for_timeout(400)                                       # it slides in
+    until(page, "$('mailWin').getAnimations().every((a) => a.playState !== 'running')"   # it slides in:
+                " && $('mailWin').getBoundingClientRect().x === 0")                       # once it's there
     box = page.locator("#mailWin").bounding_box()
     assert box["x"] == 0 and box["width"] == 390
     assert page.evaluate("document.activeElement === document.querySelector('#input')") is False
