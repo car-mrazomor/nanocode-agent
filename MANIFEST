@@ -31,6 +31,7 @@ nanokit/inbox.py
 nanokit/init.py
 nanokit/keybinds.py
 nanokit/lsp.py
+nanokit/machines.py
 nanokit/mcp_http.py
 nanokit/media.py
 nanokit/mentions.py

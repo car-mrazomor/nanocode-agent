@@ -530,6 +530,8 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(
                 api_session_info, session_id, self.chats.get(session_id),
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
+        if parts[:2] in (["v1", "machines"], ["v1", "terminals"]):
+            return await self.machines(method, parts[1], parts[2:], query, body, writer, reader)
         if parts[:2] == ["v1", "canvas"]:
             return await self.canvas(method, parts[2:], body, writer)
         if parts[:2] == ["v1", "documents"]:
@@ -1018,6 +1020,94 @@ class ApiServer:
         except docs.Conflict as e:
             return await write_json(writer, 409, {"error": {"message": str(e), "type": "conflict"}, "document": e.doc})
         except ValueError as e:
+            raise ApiError(400, str(e)) from None
+        raise ApiError(404, "not found", "not_found")
+
+    async def machines(self, method, kind, rest, query, body, writer, reader):
+        """This machine and the SSH servers (nanokit/machines.py): their terminals (kept running here: a page
+        reattaches and gets the output from where it was) and their files."""
+        try:
+            from nanokit import machines as mc
+        except ImportError:
+            raise ApiError(404, "machines need nanokit/machines.py: nanocode update", "not_found") from None
+        try:
+            if kind == "machines" and not rest and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(mc.machines),
+                                                      "terminals": [t.info() for t in mc.TERMINALS.values()]})
+            if kind == "machines" and len(rest) == 2:
+                mid, what = rest
+                if what == "files" and method == "GET":
+                    return await write_json(writer, 200, await asyncio.to_thread(mc.list_dir, mid, query.get("path") or ""))
+                if what == "file" and method == "GET":
+                    got = await asyncio.to_thread(mc.read_file, mid, query.get("path") or "")
+                    raw = got.pop("data")
+                    if query.get("raw"):
+                        name = os.path.basename(got["path"]) or "file"
+                        ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+                        writer.write(http_head(200, ctype, {"Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(name),
+                                                            "Cache-Control": "no-store"}, len(raw)) + raw)
+                        return await writer.drain()
+                    try:
+                        text = raw.decode("utf-8")
+                        binary = "\x00" in text[:8000]
+                    except UnicodeDecodeError:
+                        text, binary = None, True
+                    return await write_json(writer, 200, {**got, "binary": binary, "text": None if binary else text})
+                if what == "file" and method == "PUT":
+                    self.need_edits("changing files")
+                    data = parse_json(body)
+                    raw = base64.b64decode(data["base64"]) if data.get("base64") is not None else str(data.get("text") or "").encode()
+                    return await write_json(writer, 200, await asyncio.to_thread(mc.write_file, mid, str(data.get("path") or ""), raw))
+                if what == "mkdir" and method == "POST":
+                    self.need_edits("making folders")
+                    return await write_json(writer, 200, await asyncio.to_thread(mc.make_dir, mid, str(parse_json(body).get("path") or "")))
+            if kind == "terminals" and not rest and method == "POST":
+                self.need_edits("a terminal")
+                data = parse_json(body)
+                t = mc.open_terminal(data.get("machine") or "local", data.get("cols") or 80, data.get("rows") or 24)
+                return await write_json(writer, 200, t.info())
+            if kind == "terminals" and rest:
+                t = mc.terminal(rest[0])
+                if len(rest) == 1 and method == "DELETE":
+                    mc.close_terminal(t.id)
+                    return await write_json(writer, 200, {"id": t.id, "closed": True})
+                if rest[1:] == ["input"] and method == "POST":
+                    self.need_edits("a terminal")
+                    t.write(str(parse_json(body).get("data") or ""))
+                    return await write_json(writer, 200, {"ok": True})
+                if rest[1:] == ["resize"] and method == "POST":
+                    data = parse_json(body)
+                    t.resize(data.get("cols"), data.get("rows"))
+                    return await write_json(writer, 200, t.info())
+                if rest[1:] == ["title"] and method == "POST":
+                    t.title = str(parse_json(body).get("title") or t.title)[:80]
+                    return await write_json(writer, 200, t.info())
+                if rest[1:] == ["stream"] and method == "GET":
+                    await start_sse(writer)
+                    stream = t.follow(int(query.get("after") or 0))
+                    try:
+                        while True:
+                            try:
+                                data, end = await asyncio.wait_for(anext(stream), SSE_PING)
+                            except asyncio.TimeoutError:
+                                writer.write(b": ping\n\n")
+                                await writer.drain()
+                                continue
+                            except StopAsyncIteration:
+                                break
+                            if data:
+                                writer.write(b"data: " + json.dumps({"d": base64.b64encode(data).decode(), "end": end}).encode() + b"\n\n")
+                                await writer.drain()
+                        writer.write(b"event: end\ndata: " + json.dumps({"exit_code": t.exit_code}).encode() + b"\n\n")
+                        await writer.drain()
+                    finally:
+                        await stream.aclose()
+                    return
+        except KeyError:
+            raise ApiError(404, "that terminal has ended (they end when nanocode stops)", "not_found") from None
+        except mc.MachineError as e:
+            raise ApiError(400, str(e)) from None
+        except (ValueError, binascii.Error) as e:
             raise ApiError(400, str(e)) from None
         raise ApiError(404, "not found", "not_found")
 
@@ -2402,6 +2492,9 @@ async def serve(module, host=None, port=None, yes=False, tunnel=None):
         for session_id in list(api.chats):        # saved, and their Claude connections closed
             await api.close_chat(session_id)
         await nc.stop_all_shells()
+        with contextlib.suppress(Exception):
+            from nanokit import machines
+            machines.close_all()                  # terminals end with the server
         if nc.st.rea:
             await nc.st.rea.close()
         await nc.close_mcp()

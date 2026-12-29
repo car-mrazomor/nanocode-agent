@@ -780,6 +780,40 @@ def test_a_made_picture_shows_in_the_chat(browser, app):
     page.context.close()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="terminals need a Unix pseudo-terminal")
+def test_a_terminal_and_files_on_this_machine(browser, app):
+    nc.st.auto_approve = True
+    Path("hello.txt").write_text("first line\n")
+    page = open_page(browser, app)
+    page.evaluate("openPanel('machines')")
+    until(page, "!!document.querySelector('#toolBody .mc-term')")
+    page.click("#toolBody .mc-list .pick:first-child .mc-term")
+    until(page, "!!document.querySelector('#toolBody .tm-screen')")
+    page.wait_for_timeout(600)
+    page.keyboard.type("echo hi-$((6*7))")
+    page.keyboard.press("Enter")
+    until(page, "document.querySelector('#toolBody .tm-live').textContent.includes('hi-42')", timeout=15)
+    page.click("#toolClose")
+    page.evaluate("openPanel('machines')")                          # it kept running: back to it, with its output
+    until(page, "!!document.querySelector('#toolBody .mc-terms .pick')")
+    assert "running" in page.inner_text("#toolBody .mc-terms")
+    page.click("#toolBody .mc-terms .pick")
+    until(page, "document.querySelector('#toolBody .tm-screen').textContent.includes('hi-42')", timeout=15)
+    page.click("#toolBody .tm-end")
+    until(page, "!!document.querySelector('#toolBody .mc-list') && !document.querySelector('#toolBody .mc-terms .pick')")
+    page.click("#toolBody .mc-list .pick:first-child .mc-files")
+    until(page, "!!document.querySelector('#toolBody .fl-list')")
+    page.click("#toolBody .fl-list .pick:has-text('hello.txt')")
+    until(page, "!!document.querySelector('#toolBody .fl-text')")
+    assert page.input_value("#toolBody .fl-text") == "first line\n"
+    page.fill("#toolBody .fl-text", "changed\n")
+    page.click("#toolBody .fl-save")
+    until(page, "document.querySelector('#toolBody .fl-save').disabled")
+    page.wait_for_timeout(300)
+    assert Path("hello.txt").read_text() == "changed\n" and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

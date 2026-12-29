@@ -295,6 +295,21 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .wg-card .wg-note { padding: 6px 12px 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
 .wg-card .wg-note:empty { display: none; }
 .wg-card iframe { display: block; width: 100%; height: 160px; border: 0; background: #fff; color-scheme: normal; }
+/* Machines: terminals and files */
+.mc-list .pick button, .mc-terms .pick button { height: 26px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; padding: 0 10px; flex: none; }
+.mc-list .pick button .i, .mc-terms .pick button .i { width: 13px; height: 13px; }
+.mc-terms .mc-x { width: 26px; padding: 0 !important; justify-content: center; background: none; border-color: transparent; }
+.tm-probe { position: absolute; visibility: hidden; font: 13px/1.35 var(--font-mono, ui-monospace, monospace); white-space: pre; }
+.tm-screen { height: min(70vh, 720px); overflow-y: auto; overflow-x: hidden; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); font: 13px/1.35 var(--font-mono, ui-monospace, monospace); white-space: pre; outline: none; cursor: text; }
+.tm-screen:focus-visible { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
+.tm-screen > div > div { min-height: 1.35em; }
+.tm-cur { background: color-mix(in srgb, var(--fg) 30%, transparent); }
+.tm-screen:focus .tm-cur { background: var(--fg); color: var(--bg); }
+.tm-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fl-path { flex: 1; min-width: 160px; height: 30px; font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; }
+.fl-list .pick .i { width: 14px; height: 14px; flex: none; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.fl-list { max-height: 62vh; }
+.fl-text { min-height: 58vh; white-space: pre; }
 /* Canvas: a whiteboard in the tool window (widened), drawn in the theme's colors */
 .theme-win.tool-win.wide { width: min(1240px, 96vw); max-height: 92vh; }
 .cv-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -4613,6 +4628,7 @@ function closeTool() {
   if (w.hidden) return;
   if (state.tool === "documents") docFlush();
   if (state.tool === "canvas") { cvFlush(); cv.board = null; }
+  if (state.tool === "machines") termDetach();
   cvWide(false);
   w.hidden = true;
   $("toolBody").innerHTML = "";
@@ -5037,6 +5053,7 @@ const PANELS = [
   { id: "canvas", label: "Canvas", icon: "board", desc: "Whiteboards you and the model draw on: boxes, sticky notes, arrows, text, pen. You see its drawing as it makes it." },
   { id: "changes", label: "Changes", icon: "diff", desc: "What changed in the project, as git sees it. Click a line to leave a comment; send them to the chat for the model to address." },
   { id: "info", label: "Session Info", icon: "info", desc: "This chat: where it's kept, its model and usage, what it did, and its scratch folder." },
+  { id: "machines", label: "Machines", icon: "term", desc: "This computer and your SSH servers: a terminal on each (it keeps running when you close the page) and their files." },
   { id: "ports", label: "Ports", icon: "globe", desc: "Programs listening on this machine: the ones started in this project first (a dev server the model ran), then the rest." },
   { id: "checkpoints", label: "Checkpoints", icon: "undo", cmd: "/rollback", desc: "Every turn's file changes, kept apart from your git repo.",
     buttons: [{ label: "Undo last turn", cmd: "/undo" }, { label: "Redo", cmd: "/redo" }],
@@ -5101,6 +5118,7 @@ function openPanel(id, arg) {
   closeTheme();
   for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
   if (state.tool === "canvas" && id !== "canvas") { cvFlush(); cv.board = null; }
+  if (state.tool === "machines") termDetach();
   cvWide(false);
   state.tool = id;                                // a tool: a window over the chat, like Theme
   const w = $("toolWrap");
@@ -5119,6 +5137,7 @@ function openPanel(id, arg) {
   if (id === "documents") { panel.querySelector(".desc").remove(); return docsPanel(out, arg); }
   if (id === "canvas") { panel.querySelector(".desc").remove(); return canvasPanel(out, arg); }
   if (id === "info") return infoPanel(out);
+  if (id === "machines") { panel.querySelector(".desc").remove(); return machinesPanel(out); }
   if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
@@ -7788,6 +7807,424 @@ window.addEventListener("message", (e) => {
     toast("The widget put a message in the box: send it, or change it first");
   }
 });
+// Machines (nanokit/machines.py over /v1/machines and /v1/terminals): this computer and the Cookbook's SSH servers,
+// each with a terminal (running in the server: the page reattaches and replays what it missed) and its files.
+const mach = { view: "list", term: null, files: null, list: null };
+async function machinesPanel(out) {
+  if (!out) return;
+  termDetach(); cvWide(false); mach.view = "list";
+  out.innerHTML = '<div class="ch-empty">Reading…</div>';
+  let got;
+  try { got = await api("GET", "/v1/machines"); } catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "machines" || mach.view !== "list") return;
+  mach.list = got.data;
+  const readOnly = state.ws && state.ws.permissions !== "auto";
+  out.innerHTML = '<div class="section"><h3>Machines</h3><div class="picklist mc-list"></div><div class="empty-note" style="padding:0 0 12px">Add SSH servers in Cookbook → Settings: they show up here too.</div></div>' +
+    '<div class="section"><h3>Terminals' + (got.terminals.length ? " · " + got.terminals.length : "") + '</h3><div class="mc-terms"></div></div>';
+  const list = out.querySelector(".mc-list");
+  for (const m of got.data) {
+    const row = document.createElement("div"); row.className = "pick"; row.style.cursor = "default";
+    row.innerHTML = '<span class="t"></span><span class="m"></span><button type="button" class="mc-term">' + icon("term") + ' Terminal</button><button type="button" class="mc-files">' + icon("folder") + " Files</button>";
+    row.querySelector(".t").textContent = m.name;
+    row.querySelector(".m").textContent = m.host || "here";
+    row.querySelector(".mc-term").disabled = readOnly;
+    if (readOnly) row.querySelector(".mc-term").title = "This server is read-only: start it with nanocode serve --yes for terminals";
+    row.querySelector(".mc-term").onclick = async () => {
+      const size = termSize(out);
+      try { const t = await api("POST", "/v1/terminals", { machine: m.id, cols: size.cols, rows: size.rows }); termOpen(out, t); } catch (e) { toast(e.message, "error"); }
+    };
+    row.querySelector(".mc-files").onclick = () => filesOpen(out, m, "");
+    list.appendChild(row);
+  }
+  const terms = out.querySelector(".mc-terms");
+  if (!got.terminals.length) terms.innerHTML = '<div class="empty-note" style="padding:0">None open. A terminal keeps running when you close the page (until nanocode stops): come back to it here.</div>';
+  else {
+    const pl = document.createElement("div"); pl.className = "picklist";
+    for (const t of got.terminals) {
+      const row = document.createElement("div"); row.className = "pick";
+      row.innerHTML = '<span class="t"></span><span class="m"></span><button type="button" class="mc-x" title="End it">' + icon("x") + "</button>";
+      row.querySelector(".t").textContent = t.title + (t.title !== t.name ? " · " + t.name : "");
+      row.querySelector(".m").textContent = (t.alive ? "running · " : "ended · ") + ago(t.created);
+      row.onclick = () => termOpen(out, t);
+      row.querySelector(".mc-x").onclick = async (e) => { e.stopPropagation(); try { await api("DELETE", "/v1/terminals/" + t.id); } catch (err) {} machinesPanel(out); };
+      pl.appendChild(row);
+    }
+    terms.appendChild(pl);
+  }
+}
+function termSize(out) {
+  const probe = document.createElement("span"); probe.className = "tm-probe"; probe.textContent = "MMMMMMMMMM";
+  out.appendChild(probe);
+  const r = probe.getBoundingClientRect(); probe.remove();
+  const cw = r.width / 10 || 8, ch = r.height || 17;
+  const W = Math.min(window.innerWidth * 0.96, 1240) - 48, H = Math.min(window.innerHeight * 0.92, 900) - 150;
+  return { cols: Math.max(20, Math.floor(W / cw)), rows: Math.max(6, Math.floor(H / ch)) };
+}
+// A small terminal emulator: enough of xterm's escape codes for shells, prompts, colors, less, top and vim.
+class VT {
+  constructor(cols, rows) { this.cols = cols; this.rows = rows; this.reset(); }
+  reset() {
+    this.main = this.blank(); this.alt = null; this.screen = this.main; this.back = [];
+    this.x = 0; this.y = 0; this.st = {}; this.saved = [0, 0, {}]; this.top = 0; this.bot = this.rows - 1;
+    this.esc = ""; this.appKeys = false; this.paste = false; this.cursorOn = true; this.title = ""; this.wrapNext = false;
+  }
+  blank() { return Array.from({ length: this.rows }, () => this.row()); }
+  row() { return Array.from({ length: this.cols }, () => [" ", null]); }
+  resize(cols, rows) {
+    for (const scr of [this.main, this.alt]) {
+      if (!scr) continue;
+      for (const r of scr) { while (r.length < cols) r.push([" ", null]); r.length = cols; }
+      while (scr.length > rows) { const r = scr.shift(); if (scr === this.main) this.back.push(r); }
+      while (scr.length < rows) scr.push(Array.from({ length: cols }, () => [" ", null]));
+    }
+    this.cols = cols; this.rows = rows; this.top = 0; this.bot = rows - 1;
+    this.x = Math.min(this.x, cols - 1); this.y = Math.min(this.y, rows - 1);
+  }
+  scrollUp(n) {
+    for (let i = 0; i < n; i++) {
+      const gone = this.screen.splice(this.top, 1)[0];
+      this.screen.splice(this.bot, 0, this.row());
+      if (this.screen === this.main && this.top === 0) { this.back.push(gone); if (this.back.length > 5000) this.back.shift(); }
+    }
+  }
+  scrollDown(n) { for (let i = 0; i < n; i++) { this.screen.splice(this.bot, 1); this.screen.splice(this.top, 0, this.row()); } }
+  lf() { if (this.y === this.bot) this.scrollUp(1); else if (this.y < this.rows - 1) this.y++; }
+  put(ch) {
+    if (this.wrapNext) { this.x = 0; this.lf(); this.wrapNext = false; }
+    this.screen[this.y][this.x] = [ch, this.st.key ? this.st : null];
+    if (this.x === this.cols - 1) this.wrapNext = true; else this.x++;
+  }
+  write(text) {
+    for (const ch of text) {
+      if (this.esc) { this.escape(ch); continue; }
+      const c = ch.codePointAt(0);
+      if (c === 27) { this.esc = "\x1b"; continue; }
+      if (c === 13) { this.x = 0; this.wrapNext = false; }
+      else if (c === 10 || c === 11 || c === 12) { this.lf(); this.wrapNext = false; }
+      else if (c === 8) { this.x = Math.max(0, this.x - 1); this.wrapNext = false; }
+      else if (c === 9) { this.x = Math.min(this.cols - 1, (Math.floor(this.x / 8) + 1) * 8); }
+      else if (c === 7 || c < 32 || c === 127) continue;
+      else this.put(ch);
+    }
+  }
+  escape(ch) {
+    this.esc += ch;
+    const e = this.esc;
+    if (e.length === 2) {
+      if (ch === "[" || ch === "]" || ch === "(" || ch === ")" || ch === "#" || ch === "P") return;
+      this.esc = "";
+      if (ch === "7") this.saved = [this.x, this.y, this.st];
+      else if (ch === "8") [this.x, this.y, this.st] = this.saved;
+      else if (ch === "M") { if (this.y === this.top) this.scrollDown(1); else this.y = Math.max(0, this.y - 1); }
+      else if (ch === "D") this.lf();
+      else if (ch === "E") { this.x = 0; this.lf(); }
+      else if (ch === "c") this.reset();
+      return;
+    }
+    if (e[1] === "(" || e[1] === ")" || e[1] === "#") { this.esc = ""; return; }
+    if (e[1] === "]" || e[1] === "P") {                          // OSC / DCS: up to BEL or ESC \
+      if (ch === "\x07" || e.endsWith("\x1b\\")) {
+        const body = e.slice(2).replace(/\x07$|\x1b\\$/, "");
+        const m = /^(0|2);(.*)$/.exec(body);
+        if (e[1] === "]" && m) this.title = m[2];
+        this.esc = "";
+      } else if (e.length > 4096) this.esc = "";
+      return;
+    }
+    if (!/[@-~]/.test(ch) || e.length < 3) { if (e.length > 64) this.esc = ""; return; }   // CSI: until its final byte
+    this.esc = "";
+    this.csi(e.slice(2, -1), ch);
+  }
+  csi(p, f) {
+    const priv = p.startsWith("?") || p.startsWith(">") || p.startsWith("="), ps = (priv ? p.slice(1) : p).split(";").map((x) => parseInt(x, 10));
+    const n = (i, d) => (Number.isFinite(ps[i]) && ps[i] > 0 ? ps[i] : d);
+    const clamp = () => { this.x = Math.max(0, Math.min(this.cols - 1, this.x)); this.y = Math.max(0, Math.min(this.rows - 1, this.y)); this.wrapNext = false; };
+    const clear = (r, a, b) => { for (let i = a; i < b; i++) r[i] = [" ", null]; };
+    switch (f) {
+      case "A": this.y = Math.max(this.top > this.y ? 0 : this.top, this.y - n(0, 1)); clamp(); break;
+      case "B": this.y = Math.min(this.bot < this.y ? this.rows - 1 : this.bot, this.y + n(0, 1)); clamp(); break;
+      case "C": this.x += n(0, 1); clamp(); break;
+      case "D": this.x -= n(0, 1); clamp(); break;
+      case "E": this.y += n(0, 1); this.x = 0; clamp(); break;
+      case "F": this.y -= n(0, 1); this.x = 0; clamp(); break;
+      case "G": case "`": this.x = n(0, 1) - 1; clamp(); break;
+      case "d": this.y = n(0, 1) - 1; clamp(); break;
+      case "H": case "f": this.y = n(0, 1) - 1; this.x = n(1, 1) - 1; clamp(); break;
+      case "J": {
+        const m = ps[0] || 0, s = this.screen;
+        if (m === 0) { clear(s[this.y], this.x, this.cols); for (let i = this.y + 1; i < this.rows; i++) s[i] = this.row(); }
+        else if (m === 1) { clear(s[this.y], 0, this.x + 1); for (let i = 0; i < this.y; i++) s[i] = this.row(); }
+        else { for (let i = 0; i < this.rows; i++) s[i] = this.row(); if (m === 3) this.back = []; }
+        break;
+      }
+      case "K": { const m = ps[0] || 0, r = this.screen[this.y]; if (m === 0) clear(r, this.x, this.cols); else if (m === 1) clear(r, 0, this.x + 1); else clear(r, 0, this.cols); break; }
+      case "X": clear(this.screen[this.y], this.x, Math.min(this.cols, this.x + n(0, 1))); break;
+      case "P": { const r = this.screen[this.y]; r.splice(this.x, n(0, 1)); while (r.length < this.cols) r.push([" ", null]); break; }
+      case "@": { const r = this.screen[this.y]; for (let i = 0; i < n(0, 1); i++) r.splice(this.x, 0, [" ", null]); r.length = this.cols; break; }
+      case "L": if (this.y >= this.top && this.y <= this.bot) for (let i = 0; i < n(0, 1); i++) { this.screen.splice(this.bot, 1); this.screen.splice(this.y, 0, this.row()); } break;
+      case "M": if (this.y >= this.top && this.y <= this.bot) for (let i = 0; i < n(0, 1); i++) { this.screen.splice(this.y, 1); this.screen.splice(this.bot, 0, this.row()); } break;
+      case "S": this.scrollUp(n(0, 1)); break;
+      case "T": this.scrollDown(n(0, 1)); break;
+      case "r": if (!priv) { this.top = n(0, 1) - 1; this.bot = Math.min(this.rows, n(1, this.rows)) - 1; if (this.top >= this.bot) { this.top = 0; this.bot = this.rows - 1; } this.x = 0; this.y = 0; } break;
+      case "s": this.saved = [this.x, this.y, this.st]; break;
+      case "u": [this.x, this.y, this.st] = this.saved; break;
+      case "m": this.sgr(p === "" ? [0] : p.split(";").map((x) => parseInt(x || "0", 10))); break;
+      case "n": if (ps[0] === 6 && this.reply) this.reply("\x1b[" + (this.y + 1) + ";" + (this.x + 1) + "R"); else if (ps[0] === 5 && this.reply) this.reply("\x1b[0n"); break;
+      case "c": if (this.reply && !p.startsWith(">")) this.reply("\x1b[?1;2c"); break;
+      case "h": case "l": if (priv) for (const m of ps) {
+        const on = f === "h";
+        if (m === 1) this.appKeys = on;
+        else if (m === 25) this.cursorOn = on;
+        else if (m === 2004) this.paste = on;
+        else if (m === 1049 || m === 47 || m === 1047) {
+          if (on && !this.alt) { this.saved = [this.x, this.y, this.st]; this.alt = this.blank(); this.screen = this.alt; }
+          else if (!on && this.alt) { this.alt = null; this.screen = this.main; [this.x, this.y, this.st] = this.saved; }
+          this.top = 0; this.bot = this.rows - 1;
+        }
+      } break;
+    }
+  }
+  sgr(codes) {
+    let st = Object.assign({}, this.st);
+    for (let i = 0; i < codes.length; i++) {
+      const c = codes[i] || 0;
+      if (c === 0) st = {};
+      else if (c === 1) st.b = 1; else if (c === 2) st.dim = 1; else if (c === 3) st.i = 1; else if (c === 4) st.u = 1; else if (c === 7) st.inv = 1;
+      else if (c === 22) { delete st.b; delete st.dim; } else if (c === 23) delete st.i; else if (c === 24) delete st.u; else if (c === 27) delete st.inv;
+      else if (c >= 30 && c <= 37) st.fg = c - 30; else if (c >= 90 && c <= 97) st.fg = c - 82; else if (c === 39) delete st.fg;
+      else if (c >= 40 && c <= 47) st.bg = c - 40; else if (c >= 100 && c <= 107) st.bg = c - 92; else if (c === 49) delete st.bg;
+      else if (c === 38 || c === 48) {
+        const k = c === 38 ? "fg" : "bg";
+        if (codes[i + 1] === 5) { st[k] = codes[i + 2]; i += 2; }
+        else if (codes[i + 1] === 2) { st[k] = "rgb(" + codes[i + 2] + "," + codes[i + 3] + "," + codes[i + 4] + ")"; i += 4; }
+      }
+    }
+    const key = JSON.stringify(st);
+    st.key = key === "{}" ? "" : key;
+    this.st = st;
+  }
+}
+const VT_16 = ["#2e3436", "#e5484d", "#30a46c", "#e2b203", "#3e63dd", "#8e4ec6", "#12a594", "#c9d1d9", "#6e7681", "#ff6369", "#4cc38a", "#f5d90a", "#849dff", "#bf7af0", "#0ac5b3", "#ffffff"];
+function vtColor(v) {
+  if (typeof v === "string") return v;
+  if (v < 16) return VT_16[v];
+  if (v < 232) { const n = v - 16, c = (x) => (x ? x * 40 + 55 : 0); return "rgb(" + c(Math.floor(n / 36)) + "," + c(Math.floor(n / 6) % 6) + "," + c(n % 6) + ")"; }
+  const g = 8 + (v - 232) * 10; return "rgb(" + g + "," + g + "," + g + ")";
+}
+function vtRowHtml(row, cursorAt) {
+  let html = "", run = "", cur = undefined;
+  const flush = () => {
+    if (!run) return;
+    if (!cur) html += esc(run);
+    else {
+      let fg = cur.fg != null ? vtColor(cur.b && typeof cur.fg === "number" && cur.fg < 8 ? cur.fg + 8 : cur.fg) : null, bg = cur.bg != null ? vtColor(cur.bg) : null;
+      if (cur.inv) { const t = fg || "var(--fg)"; fg = bg || "var(--bg)"; bg = t; }
+      html += '<span style="' + (fg ? "color:" + fg + ";" : "") + (bg ? "background:" + bg + ";" : "") + (cur.b ? "font-weight:700;" : "") + (cur.dim ? "opacity:.6;" : "") + (cur.i ? "font-style:italic;" : "") + (cur.u ? "text-decoration:underline;" : "") + '">' + esc(run) + "</span>";
+    }
+    run = "";
+  };
+  for (let i = 0; i < row.length; i++) {
+    const [ch, st] = row[i];
+    if (i === cursorAt) { flush(); html += '<span class="tm-cur">' + esc(ch) + "</span>"; cur = undefined; continue; }
+    if (st !== cur && (!st || !cur || st.key !== cur.key)) { flush(); cur = st; }
+    run += ch;
+  }
+  flush();
+  return html.replace(/\s+$/, "") || " ";
+}
+function termOpen(out, t) {
+  termDetach();
+  cvWide(true); mach.view = "term";
+  out.innerHTML = '<div class="dc-bar"><button type="button" class="dc-back" title="Machines">←</button><b class="tm-title"></b><span class="dc-state tm-state"></span><span class="grow"></span>' +
+    '<button type="button" class="tm-end" title="End this terminal">End</button></div><div class="tm-screen" tabindex="0" spellcheck="false"><div class="tm-back"></div><div class="tm-live"></div></div>';
+  const size = termSize(out);
+  const vt = new VT(t.cols || size.cols, t.rows || size.rows);
+  const term = mach.term = { t, vt, out, end: 0, ctrl: null, sendBuf: "", sendTimer: 0, drawn: 0, paint: 0, alive: t.alive };
+  out.querySelector(".tm-title").textContent = t.title || t.name;
+  out.querySelector(".dc-back").onclick = () => machinesPanel(out);
+  out.querySelector(".tm-end").onclick = async () => { try { await api("DELETE", "/v1/terminals/" + t.id); } catch (e) {} machinesPanel(out); };
+  const screen = out.querySelector(".tm-screen");
+  vt.reply = (s) => termSend(term, s);
+  screen.addEventListener("keydown", (e) => termKey(term, e));
+  screen.addEventListener("paste", (e) => { e.preventDefault(); const text = (e.clipboardData || window.clipboardData).getData("text"); termSend(term, vt.paste ? "\x1b[200~" + text + "\x1b[201~" : text); });
+  if (!matchMedia("(pointer: coarse)").matches) screen.focus();
+  if (size.cols !== t.cols || size.rows !== t.rows) termResize(term, size.cols, size.rows);
+  termStream(term);
+}
+function termDetach() {
+  const term = mach.term;
+  if (!term) return;
+  if (term.ctrl) term.ctrl.abort();
+  mach.term = null;
+}
+async function termResize(term, cols, rows) {
+  term.vt.resize(cols, rows); termPaint(term);
+  try { await api("POST", "/v1/terminals/" + term.t.id + "/resize", { cols, rows }); } catch (e) {}
+}
+function termSend(term, s) {
+  if (!term.alive) return;
+  term.sendBuf += s;
+  clearTimeout(term.sendTimer);
+  term.sendTimer = setTimeout(async () => {
+    const data = term.sendBuf; term.sendBuf = "";
+    try { await api("POST", "/v1/terminals/" + term.t.id + "/input", { data }); } catch (e) { toast(e.message, "error"); }
+  }, 8);
+}
+function termKey(term, e) {
+  if (e.isComposing) return;
+  const k = e.key, app = term.vt.appKeys;
+  let s = null;
+  if ((e.metaKey) && !e.ctrlKey) return;                     // ⌘C, ⌘V and the like stay the browser's
+  if (e.ctrlKey && !e.altKey && k.length === 1) {
+    const c = k.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) s = String.fromCharCode(c - 64); else if (k === " ") s = "\x00"; else if (k === "/") s = "\x1f";
+  } else {
+    s = { Enter: "\r", Backspace: "\x7f", Tab: e.shiftKey ? "\x1b[Z" : "\t", Escape: "\x1b",
+          ArrowUp: app ? "\x1bOA" : "\x1b[A", ArrowDown: app ? "\x1bOB" : "\x1b[B", ArrowRight: app ? "\x1bOC" : "\x1b[C", ArrowLeft: app ? "\x1bOD" : "\x1b[D",
+          Home: "\x1b[H", End: "\x1b[F", PageUp: "\x1b[5~", PageDown: "\x1b[6~", Delete: "\x1b[3~", Insert: "\x1b[2~",
+          F1: "\x1bOP", F2: "\x1bOQ", F3: "\x1bOR", F4: "\x1bOS", F5: "\x1b[15~", F6: "\x1b[17~", F7: "\x1b[18~", F8: "\x1b[19~", F9: "\x1b[20~", F10: "\x1b[21~", F11: "\x1b[23~", F12: "\x1b[24~" }[k] || null;
+    if (s === null && k.length === 1) s = k;
+    if (s !== null && e.altKey && k.length === 1) s = "\x1b" + s;
+  }
+  if (s === null) return;
+  e.preventDefault(); e.stopPropagation();
+  termSend(term, s);
+}
+function termPaint(term) {
+  if (term.paint) return;
+  term.paint = requestAnimationFrame(() => {
+    term.paint = 0;
+    const out = term.out, screen = out.querySelector(".tm-screen");
+    if (!screen || mach.term !== term) return;
+    const vt = term.vt, stick = screen.scrollTop + screen.clientHeight >= screen.scrollHeight - 4;
+    const back = out.querySelector(".tm-back");
+    if (vt.back.length < term.drawn) { back.innerHTML = ""; term.drawn = 0; }
+    if (vt.back.length > term.drawn) {
+      back.insertAdjacentHTML("beforeend", vt.back.slice(term.drawn).map((r) => "<div>" + vtRowHtml(r, -1) + "</div>").join(""));
+      term.drawn = vt.back.length;
+      while (back.childElementCount > 5000) { back.firstElementChild.remove(); }
+    }
+    out.querySelector(".tm-live").innerHTML = vt.screen.map((r, i) => "<div>" + vtRowHtml(r, vt.cursorOn && i === vt.y && term.alive ? Math.min(vt.x, vt.cols - 1) : -1) + "</div>").join("");
+    if (vt.title) out.querySelector(".tm-title").textContent = vt.title;
+    out.querySelector(".tm-state").textContent = term.alive ? "" : "ended";
+    if (stick) screen.scrollTop = screen.scrollHeight;
+  });
+}
+async function termStream(term) {
+  const decoder = new TextDecoder();
+  while (mach.term === term) {
+    term.ctrl = new AbortController();
+    try {
+      const res = await fetch("/v1/terminals/" + term.t.id + "/stream?after=" + term.end, { headers: { "Authorization": "Bearer " + state.key }, signal: term.ctrl.signal });
+      if (!res.ok) { term.alive = false; termPaint(term); const b = await res.json().catch(() => ({})); toast((b.error && b.error.message) || "the terminal has ended", "error"); return; }
+      const reader = res.body.getReader(), text = new TextDecoder();
+      let pending = "", ended = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += text.decode(value, { stream: true });
+        let cut;
+        while ((cut = pending.indexOf("\n\n")) >= 0) {
+          const block = pending.slice(0, cut); pending = pending.slice(cut + 2);
+          if (block.startsWith("event: end")) { ended = true; continue; }
+          const line = block.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) continue;
+          const ev = JSON.parse(line.slice(6));
+          const bytes = Uint8Array.from(atob(ev.d), (c) => c.charCodeAt(0));
+          term.vt.write(decoder.decode(bytes, { stream: true }));
+          term.end = ev.end;
+          termPaint(term);
+        }
+      }
+      if (ended) { term.alive = false; termPaint(term); return; }
+    } catch (e) {
+      if (e.name === "AbortError" || mach.term !== term) return;
+    }
+    await new Promise((r) => setTimeout(r, 1000));          // the connection dropped: again, from where it was
+  }
+}
+// Files on a machine: a folder's list, then a file (text to read or change, anything to download).
+async function filesOpen(out, m, path) {
+  termDetach(); cvWide(true); mach.view = "files";
+  mach.files = { m, path };
+  out.innerHTML = '<div class="dc-bar"><button type="button" class="dc-back" title="Machines">←</button><b></b><input class="fl-path" spellcheck="false"><button type="button" class="fl-up" title="Up a folder">↑</button>' +
+    '<button type="button" class="fl-mkdir" title="New folder">' + icon("plus") + '</button><button type="button" class="fl-upload" title="Upload files here">' + icon("up") + '</button><input type="file" class="fl-pick" multiple hidden></div><div class="fl-body"><div class="ch-empty">Reading…</div></div>';
+  out.querySelector("b").textContent = m.name;
+  out.querySelector(".dc-back").onclick = () => machinesPanel(out);
+  let got;
+  try { got = await api("GET", "/v1/machines/" + m.id + "/files?path=" + encodeURIComponent(path)); }
+  catch (e) { const b = out.querySelector(".fl-body"); b.innerHTML = '<div class="ch-empty"></div>'; b.firstChild.textContent = e.message; out.querySelector(".fl-path").value = path; out.querySelector(".fl-path").onkeydown = (ev) => { if (ev.key === "Enter") filesOpen(out, m, ev.target.value); }; return; }
+  if (mach.view !== "files" || mach.files.m !== m) return;
+  mach.files.path = got.path;
+  const pathEl = out.querySelector(".fl-path");
+  pathEl.value = got.path;
+  pathEl.onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); filesOpen(out, m, pathEl.value); } };
+  out.querySelector(".fl-up").onclick = () => filesOpen(out, m, got.parent);
+  const join = (name) => got.path.replace(/\/$/, "") + "/" + name;
+  out.querySelector(".fl-mkdir").onclick = async () => {
+    const name = prompt("New folder in " + got.path + ":"); if (!name) return;
+    try { await api("POST", "/v1/machines/" + m.id + "/mkdir", { path: join(name) }); filesOpen(out, m, got.path); } catch (e) { toast(e.message, "error"); }
+  };
+  const pick = out.querySelector(".fl-pick");
+  out.querySelector(".fl-upload").onclick = () => pick.click();
+  pick.onchange = async () => {
+    for (const f of pick.files) {
+      const buf = new Uint8Array(await f.arrayBuffer());
+      let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      try { await api("PUT", "/v1/machines/" + m.id + "/file", { path: join(f.name), base64: btoa(bin) }); toast("Uploaded " + f.name); }
+      catch (e) { toast(f.name + ": " + e.message, "error"); }
+    }
+    filesOpen(out, m, got.path);
+  };
+  const body = out.querySelector(".fl-body");
+  body.innerHTML = "";
+  if (!got.items.length) { body.innerHTML = '<div class="ch-empty">An empty folder.</div>'; return; }
+  const pl = document.createElement("div"); pl.className = "picklist fl-list";
+  for (const it of got.items) {
+    const row = document.createElement("div"); row.className = "pick";
+    row.innerHTML = icon(it.dir ? "folder" : "file") + '<span class="t"></span><span class="m"></span>';
+    row.querySelector(".t").textContent = it.name + (it.dir ? "/" : "");
+    row.querySelector(".m").textContent = (it.dir ? "" : fmtSize(it.size) + " · ") + (it.mtime ? ago(it.mtime) : "");
+    row.onclick = () => it.dir ? filesOpen(out, m, join(it.name)) : fileView(out, m, join(it.name));
+    pl.appendChild(row);
+  }
+  body.appendChild(pl);
+}
+async function fileView(out, m, path) {
+  const body = out.querySelector(".fl-body");
+  body.innerHTML = '<div class="ch-empty">Reading…</div>';
+  let f;
+  try { f = await api("GET", "/v1/machines/" + m.id + "/file?path=" + encodeURIComponent(path)); } catch (e) { body.firstChild.textContent = e.message; return; }
+  const editable = !f.binary && !f.cut && state.ws && state.ws.permissions === "auto";
+  out.querySelector(".fl-path").value = f.path;
+  body.innerHTML = '<div class="dc-bar"><button type="button" class="fl-back">← Folder</button><span class="dc-state"></span><span class="grow"></span>' +
+    (editable ? '<button type="button" class="primary fl-save" disabled>Save</button>' : "") + '<button type="button" class="fl-dl">' + icon("download") + " Download</button></div>" +
+    (f.binary ? '<div class="ch-empty">A binary file (' + esc(fmtSize(f.size)) + "): download it to open it.</div>" : '<textarea class="dc-text fl-text" spellcheck="false"' + (editable ? "" : " readonly") + "></textarea>");
+  body.querySelector(".dc-state").textContent = fmtSize(f.size) + (f.cut ? " · only the start is shown" : "");
+  body.querySelector(".fl-back").onclick = () => filesOpen(out, m, f.path.replace(/\/[^/]*$/, "") || "/");
+  body.querySelector(".fl-dl").onclick = async () => {
+    try {
+      const res = await fetch("/v1/machines/" + m.id + "/file?raw=1&path=" + encodeURIComponent(f.path), { headers: { "Authorization": "Bearer " + state.key } });
+      if (!res.ok) throw new Error("can't download it (" + res.status + ")");
+      const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
+      a.href = url; a.download = f.path.split("/").pop(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (e) { toast(e.message, "error"); }
+  };
+  const ta = body.querySelector(".fl-text");
+  if (ta) {
+    ta.value = f.text;
+    const save = body.querySelector(".fl-save");
+    if (save) {
+      ta.oninput = () => { save.disabled = false; };
+      ta.onkeydown = (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save.click(); } };
+      save.onclick = async () => {
+        save.disabled = true;
+        try { await api("PUT", "/v1/machines/" + m.id + "/file", { path: f.path, text: ta.value }); toast("Saved " + f.path.split("/").pop()); }
+        catch (e) { save.disabled = false; toast(e.message, "error"); }
+      };
+    }
+  }
+}
 // Canvas (nanokit/canvas.py over /v1/canvas): boards of shapes you and the model draw on. The page keeps the board,
 // sends it whole (on its revision) a moment after a change, and reads it again every few seconds for the model's.
 const CV_TOOLS = [["select", "Select and move (V)", "v"], ["rect", "Box (R)", "r"], ["ellipse", "Ellipse (O)", "o"], ["sticky", "Sticky note (S)", "s"],
