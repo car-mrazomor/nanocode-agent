@@ -284,6 +284,21 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .ch-note .said { white-space: pre-wrap; }
 .ch-note .row button { height: 26px; }
 .ch-empty { padding: 16px 4px; color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: 12px; }
+/* A sub-agent's window: its task, its steps as it works, its report */
+.node-head .sa-watch { flex: none; height: auto; padding: 1px 8px; margin-left: 6px; font-size: 10px; border-radius: 999px; background: none; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--border)); color: var(--red); cursor: pointer; }
+.node-head .sa-watch:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
+.sa-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: color-mix(in srgb, var(--fg) 60%, transparent); margin-bottom: 10px; flex-wrap: wrap; }
+.sa-head .st { color: var(--fg); }
+.sa-head .st.running { color: var(--red); }
+.sa-head select { height: 26px; margin-left: auto; max-width: 260px; }
+.sa-log { display: flex; flex-direction: column; gap: 8px; }
+.sa-log .msg { margin: 0; max-width: 100%; animation: none; }
+.sa-log .msg.user { align-self: stretch; }
+.sa-step { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.sa-step > summary { cursor: pointer; padding: 6px 10px; display: flex; gap: 8px; align-items: center; }
+.sa-step > summary b { color: var(--red); font-weight: 600; }
+.sa-step > summary span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.sa-step pre { margin: 0; padding: 8px 10px; max-height: 300px; overflow: auto; white-space: pre-wrap; border-top: 1px solid var(--border); font-size: 11.5px; }
 /* Session Info and Ports */
 .si-tools { display: flex; flex-wrap: wrap; gap: 6px; }
 .si-tools span { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: color-mix(in srgb, var(--fg) 75%, transparent); font-family: var(--font-mono, ui-monospace, monospace); }
@@ -3901,6 +3916,13 @@ function toolEl(name, args) {
   d.querySelector(".node-preview").title = String(preview).slice(0, 400);
   const diff = diffBox(name, args);
   d.querySelector(".node-content").appendChild(diff || argsView(args));
+  if ((name === "agent" || name === "run_agent") && args && typeof args.task === "string") {   // its own window
+    const w = document.createElement("button");
+    w.type = "button"; w.className = "sa-watch"; w.textContent = "Watch";
+    w.title = "Open this sub-agent's own window: its steps as it works, and its report";
+    w.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openSubagent(args.task); };
+    d.querySelector(".node-status").before(w);
+  }
   const t0 = Date.now(), tick = () => { const s = Math.floor((Date.now() - t0) / 1000); d.querySelector(".node-elapsed").textContent = s < 60 ? "0:" + String(s).padStart(2, "0") : Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
   tick(); d._timer = setInterval(tick, 1000);
   thread.appendChild(d);
@@ -4891,7 +4913,8 @@ async function command(text, opts) {
         source += ev.text; paint(reply, source); hideTyping();
       } else if (ev.event === "text_end") { paintNow(reply); reply = null; hideTyping(); }
       else if (ev.event === "tool.started" && !opts.panel) { paintNow(reply); reply = null; runTools[ev.id] = toolEl(ev.name, ev.arguments); }
-      else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); }
+      else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); if (ev.name === "chats") loadSessions(); }
+      else if (ev.event && ev.event.startsWith("agent.")) subagentEvent(ev);
       else if (ev.event === "run.failed") failed = ev.error;
       else if (ev.event === "chat.opened") opened = ev.session_id;     // /handoff: the new chat
       if (follow && !opts.panel) bottom();
@@ -6725,7 +6748,10 @@ async function followRun(runId, text) {
       } else if (ev.event === "tool.completed") {
         if (runTools[ev.id]) toolDone(runTools[ev.id], ev.output, ev.is_error);
         if (ev.name === "notebook") bookTouched();
+        if (ev.name === "chats") loadSessions();
         status("thinking…", true);
+      } else if (ev.event && ev.event.startsWith("agent.")) {
+        subagentEvent(ev);
       } else if (ev.event === "run.completed" || ev.event === "run.failed" || ev.event === "run.cancelled") {
         const u = ev.usage || {};
         const parts = [];
@@ -7628,6 +7654,105 @@ function changesSendButton() {
     $("input").value = lines.join("\n");
     submit();
   };
+}
+// Sub-agents: each one's task, steps and report (GET /v1/sessions/{id}/agents), in the tool window, live while it works.
+const subagent = { id: null, task: null, timer: 0 };
+async function openSubagent(task, agentId) {
+  if (!state.session) return;
+  closeTheme();
+  for (const n of document.querySelectorAll("[data-panel]")) n.classList.remove("active");
+  state.tool = "subagent";
+  const w = $("toolWrap");
+  if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
+  $("toolIcon").innerHTML = icon("bot");
+  $("toolName").textContent = "Sub-agent";
+  $("toolWin").setAttribute("aria-label", "Sub-agent");
+  $("toolBody").innerHTML = '<div id="out"><div class="ch-empty">Reading…</div></div>';
+  $("toolBody").scrollTop = 0;
+  subagent.task = task || null; subagent.id = agentId || null;
+  await subagentShow();
+}
+async function subagentShow() {
+  clearTimeout(subagent.timer);
+  const out = $("toolBody").querySelector("#out");
+  if (state.tool !== "subagent" || !out || !state.session) return;
+  let list;
+  try { list = (await api("GET", "/v1/sessions/" + encodeURIComponent(state.session) + "/agents")).data; }
+  catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (!subagent.id) {
+    const match = list.filter((a) => a.task === subagent.task);
+    subagent.id = (match[match.length - 1] || {}).id || null;
+  }
+  if (!subagent.id) {
+    out.innerHTML = '<div class="ch-empty">' + (subagent.task ? "It's starting…" : "No sub-agents in this chat yet.") + "</div>";
+    if (subagent.task) subagent.timer = setTimeout(subagentShow, 1000);
+    return;
+  }
+  let a;
+  try { a = await api("GET", "/v1/sessions/" + encodeURIComponent(state.session) + "/agents/" + encodeURIComponent(subagent.id)); }
+  catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "subagent") return;
+  $("toolName").textContent = "Sub-agent: " + a.label;
+  const body = $("toolBody"), atEnd = body.scrollTop + body.clientHeight >= body.scrollHeight - 30;
+  const opened = new Set([...out.querySelectorAll(".sa-step[open]")].map((d) => d.dataset.k));
+  const secs = Math.round(((a.ended || Date.now() / 1000) - a.started));
+  out.innerHTML = '<div class="sa-head"><span class="st ' + esc(a.status) + '">' + esc(a.status === "running" ? "working" : a.status) + "</span><span>" +
+    a.steps + (a.steps === 1 ? " step" : " steps") + " · " + (secs < 60 ? secs + "s" : Math.floor(secs / 60) + "m " + (secs % 60) + "s") + "</span></div><div class=\"sa-log\"></div>";
+  if (list.length > 1) {
+    const sel = document.createElement("select");
+    for (const x of list) { const o = document.createElement("option"); o.value = x.id; o.textContent = x.label; sel.appendChild(o); }
+    sel.value = a.id;
+    sel.onchange = () => { subagent.id = sel.value; subagent.task = null; subagentShow(); };
+    out.querySelector(".sa-head").appendChild(sel);
+  }
+  const log = out.querySelector(".sa-log");
+  const results = {};
+  for (const m of a.messages) if (m.role === "tool") results[m.tool_call_id] = m.content;
+  let k = 0, said = null;
+  for (const m of a.messages) {
+    if (m.role === "user") {
+      const el = document.createElement("div"); el.className = "msg user";
+      el.innerHTML = '<div class="role">Task</div><div class="body"></div>';
+      el.querySelector(".body").textContent = m.content;
+      log.appendChild(el);
+    } else if (m.role === "assistant") {
+      if (m.content && typeof m.content === "string") {
+        const el = document.createElement("div"); el.className = "msg ai";
+        el.innerHTML = '<div class="body md"></div>';
+        el.querySelector(".body").innerHTML = markdown(m.content);
+        log.appendChild(el);
+        said = (m.tool_calls || []).length ? null : el;
+      }
+      for (const c of m.tool_calls || []) {
+        const f = c.function || {};
+        let args = {}; try { args = JSON.parse(f.arguments || "{}"); } catch (e) {}
+        const pv = args.path || args.pattern || args.query || args.url || args.command || "";
+        const step = document.createElement("details");
+        step.className = "sa-step"; step.dataset.k = String(k++);
+        step.open = opened.has(step.dataset.k);
+        step.innerHTML = "<summary><b></b><span></span></summary><pre></pre>";
+        step.querySelector("b").textContent = f.name || "?";
+        step.querySelector("span").textContent = String(pv).split("\n")[0];
+        step.querySelector("pre").textContent = results[c.id] != null ? results[c.id] : "running…";
+        log.appendChild(step);
+      }
+    }
+  }
+  if (a.status !== "running" && !a.error && said && log.lastElementChild === said) {
+    said.insertAdjacentHTML("afterbegin", '<div class="role">Its report</div>');     // its last words are the report
+  } else if (a.status !== "running" && (a.report || a.error)) {
+    const el = document.createElement("div"); el.className = "msg ai";
+    el.innerHTML = '<div class="role">' + (a.error ? "It failed" : "Its report") + '</div><div class="body md"></div>';
+    el.querySelector(".body").innerHTML = a.error ? esc(a.error) : markdown(a.report);
+    log.appendChild(el);
+  }
+  if (atEnd) body.scrollTop = body.scrollHeight;
+  if (a.status === "running") subagent.timer = setTimeout(subagentShow, 1500);
+}
+function subagentEvent(ev) {
+  if (state.tool === "subagent" && !$("toolWrap").hidden && (ev.id === subagent.id || (!subagent.id && ev.task === subagent.task))) {
+    clearTimeout(subagent.timer); subagent.timer = setTimeout(subagentShow, 150);
+  }
 }
 // Session Info: GET /v1/sessions/{id}/info.
 async function infoPanel(out) {

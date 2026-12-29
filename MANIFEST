@@ -12,6 +12,7 @@ nanokit/compare.py
 nanokit/cron.py
 nanokit/editor.py
 nanokit/cookbook.py
+nanokit/crosschat.py
 nanokit/email.py
 nanokit/environments.py
 nanokit/formatters.py

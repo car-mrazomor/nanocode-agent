@@ -625,6 +625,49 @@ def test_session_info_and_ports(browser, app):
     page.context.close()
 
 
+def test_a_sub_agent_has_its_own_window(browser, app):
+    Path("a.py").write_text("SECRET = 1\n")
+    app.replies = [[tool_call_chunk("c1", "agent", {"task": "find SECRET", "name": "finder"})],
+                   [tool_call_chunk("s1", "read", {"path": "a.py"})],
+                   text_chunks("SECRET is in **a.py** line 1."),
+                   text_chunks("It's in a.py.")]
+    page = open_page(browser, app)
+    send(page, "where is SECRET?")
+    until(page, "document.querySelector('#chat').textContent.includes(\"It's in a.py.\")")
+    page.click(".node .sa-watch")
+    until(page, "!!document.querySelector('#toolBody .sa-step') && document.querySelector('#toolBody').textContent.includes('Its report')")
+    body = page.inner_text("#toolBody")
+    assert "find SECRET" in body and "read" in body and "a.py" in body and "completed" in body
+    assert page.inner_text("#toolName") == "Sub-agent: finder"
+    page.click("#toolBody .sa-step summary")
+    assert "SECRET = 1" in page.inner_text("#toolBody .sa-step pre")
+    page.keyboard.press("Escape")
+    sid = page.evaluate("state.session")
+    page.evaluate("newChat()")
+    page.evaluate(f"openSession('{sid}')")                          # saved with the chat: there after a reload too
+    until(page, "!!document.querySelector('.node .sa-watch')")
+    page.click(".node .sa-watch")
+    until(page, "document.querySelector('#toolBody').textContent.includes('Its report')")
+    assert page.errors == []
+    page.context.close()
+
+
+def test_a_chat_asks_another_chat(browser, app):
+    app.replies = [[tool_call_chunk("c1", "chats", {"action": "send", "chat": "new", "text": "What is 2+2?", "wait": True})],
+                   text_chunks("4"),
+                   text_chunks("The other chat says 4.")]
+    page = open_page(browser, app)
+    send(page, "ask a new chat what 2+2 is")
+    until(page, "document.querySelector('#chat').textContent.includes('The other chat says 4.')")
+    asked = [m for m in app.requests[1]["messages"] if m["role"] == "user"][-1]["content"]
+    assert asked.startswith("A message from the chat") and "What is 2+2?" in asked
+    result = [m for m in app.requests[2]["messages"] if m["role"] == "tool"][-1]["content"]
+    assert result.endswith("replied:\n\n4")
+    until(page, "state.sessions.length === 2")
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

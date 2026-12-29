@@ -151,6 +151,12 @@ class ApiServer:
         self.responses, self.conversations = self.load()
         self.tunnel = remote.Tunnel() if remote is not None else None
         self.port = None             # where it listens (a tunnel points there)
+        try:                         # chats sending each other messages (the chats tool) go through this server
+            from nanokit import crosschat
+            crosschat.BRIDGE = self.chat_message
+            crosschat.running_chats = lambda: {r.session_id for r in self.runs.values() if not r.done and not r.command}
+        except ImportError:
+            pass
 
     # Stored responses (previous_response_id) survive restarts: .nanocode/api.json in the project
     def store_path(self):
@@ -290,6 +296,37 @@ class ApiServer:
         self.chats[session_id] = tab
         await self.close_idle_chats()
         return tab
+
+    async def chat_message(self, target, text, wait, sender_id, sender_title):
+        """The chats tool's send: into the running reply of `target`, or a new reply there (a new chat for 'new'),
+        waited for when asked. A chat that's answering is never waited on, so two chats can't wait on each other."""
+        from nanokit import crosschat
+        if target != "new":
+            if not SESSION_ID_RE.match(target):
+                raise nc.ToolError("that isn't a chat id")
+            if target not in self.chats and target not in self.temporary_ids:
+                try:
+                    await asyncio.to_thread(read_session_file, target)
+                except ApiError:
+                    raise nc.ToolError(f"no chat {target!r} in this folder") from None
+            if target in self.temporary_ids:
+                raise nc.ToolError("that's a temporary chat: it can't get messages from other chats")
+        note = f"A message from the chat “{sender_title or 'untitled'}” (id {sender_id}), sent by its model:\n\n{text}"
+        running = next((r for r in self.runs.values() if r.session_id == target and not r.done and not r.command
+                        and r.started and r.tab is not None), None)
+        if running is not None and nc.st.backend != "sdk":
+            running.tab.steer.append(note)
+            return {"id": target, "status": "steered"}
+        run = self.start(note, nc.make_session_id() if target == "new" else target)
+        if not wait or running is not None:
+            return {"id": run.session_id, "status": "started", "run_id": run.id}
+        try:
+            await asyncio.wait_for(asyncio.shield(run.task), timeout=crosschat.WAIT_SECONDS)
+        except asyncio.TimeoutError:
+            return {"id": run.session_id, "status": "timeout", "run_id": run.id}
+        if run.status != "completed":
+            return {"id": run.session_id, "status": "failed", "error": run.error or run.status}
+        return {"id": run.session_id, "status": "replied", "reply": run.text}
 
     def chat_busy(self, session_id):
         lock = self.chat_locks.get(session_id)
@@ -456,6 +493,22 @@ class ApiServer:
             session_id = api_session_id(parts[2])
             tab = self.chats.get(session_id)
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
+        if method == "GET" and parts[:2] == ["v1", "sessions"] and len(parts) in (4, 5) and parts[3] == "agents":
+            session_id = api_session_id(parts[2])
+            tab = self.chats.get(session_id)
+            if tab is not None and tab.agents:
+                agents = list(tab.agents)
+            else:
+                try:
+                    agents = (await asyncio.to_thread(read_session_file, session_id)).get("agents") or []
+                except ApiError:
+                    agents = []
+            if len(parts) == 4:
+                return await write_json(writer, 200, {"object": "list", "data": [nc.agent_summary(a) for a in agents]})
+            found = next((a for a in agents if a.get("id") == parts[4] or a.get("call_id") == parts[4]), None)
+            if found is None:
+                raise ApiError(404, "no such sub-agent in this chat", "not_found")
+            return await write_json(writer, 200, nc.saved_agent(found))
         if method == "GET" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["info"]:
             session_id = api_session_id(parts[2])
             return await write_json(writer, 200, await asyncio.to_thread(

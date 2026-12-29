@@ -547,7 +547,7 @@ def default_num_ctx():
 
 # What belongs to one chat. nanocode can have several chats open in tabs, each running on its own; `st.<field>`
 # for these means the field of the tab the code runs for (see State).
-TAB_FIELDS = frozenset(['client_signature', 'activity', 'changed', 'client', 'ctx_budget', 'ctx_tokens', 'file_stamps', 'home', 'interrupt_armed', 'last_error', 'last_reply', 'lines_dropped', 'live', 'live_dirty', 'live_md', 'live_rendered_at', 'messages', 'model', 'output', 'output_started', 'pending_permission', 'permission_lock', 'queue', 'routed_model', 'scroll_top', 'sdk_streaming', 'selection', 'session', 'steer', 'task', 'task_started', 'thinking_now', 'todos', 'tool_log', 'trim_notice', 'turn_errors', 'undo', 'unseen', 'usage'])
+TAB_FIELDS = frozenset(['client_signature', 'activity', 'agents', 'changed', 'client', 'ctx_budget', 'ctx_tokens', 'file_stamps', 'home', 'interrupt_armed', 'last_error', 'last_reply', 'lines_dropped', 'live', 'live_dirty', 'live_md', 'live_rendered_at', 'messages', 'model', 'output', 'output_started', 'pending_permission', 'permission_lock', 'queue', 'routed_model', 'scroll_top', 'sdk_streaming', 'selection', 'session', 'steer', 'task', 'task_started', 'thinking_now', 'todos', 'tool_log', 'trim_notice', 'turn_errors', 'undo', 'unseen', 'usage'])
 CURRENT_TAB = contextvars.ContextVar("current_tab", default=None)  # set in each tab's own turns
 
 
@@ -568,6 +568,7 @@ class Tab:
         self.sdk_streaming = False  # a Claude subscription query is being answered
         self.queue = []  # messages typed while a reply runs; sent one by one when it ends
         self.steer = []  # messages sent into the running turn: the model gets them at its next step
+        self.agents = []  # this chat's sub-agents: their tasks, steps and reports (the web app shows them)
         self.tool_log = []  # (label, full output) of recent tool calls, for ctrl+o
         self.scroll_top = None  # (absolute line, row in it) at the top of the chat when scrolled back; None = follow
         self.lines_dropped = 0  # lines trimmed off the top of the transcript, so positions stay valid
@@ -1763,6 +1764,8 @@ async def run_tool(name, args):
     top = AGENT_LABEL.get() is None
     call_id = "call_" + os.urandom(6).hex()
     if top:
+        TOOL_CALL.set(call_id)
+    if top:
         emit("tool.started", id=call_id, name=name, arguments=args)
     show_tool_call(name, args)
     if entry is None:
@@ -2266,6 +2269,23 @@ async def tool_todo(args):
 
 
 AGENT_LABEL = contextvars.ContextVar("agent_label", default=None)  # set inside a sub-agent
+TOOL_CALL = contextvars.ContextVar("tool_call", default=None)       # the id of the tool call running (the page's)
+MAX_SAVED_AGENTS = 40
+
+
+def saved_agent(record):
+    """A sub-agent as it's kept in the chat's file: its messages with long tool output cut."""
+    def small(m):
+        m = {k: v for k, v in m.items() if k != "time"}
+        if isinstance(m.get("content"), str) and len(m["content"]) > 4000:
+            m["content"] = m["content"][:4000] + f"\n… [{len(m['content']) - 4000} characters cut]"
+        return m
+    return {**record, "messages": [small(m) for m in (record.get("messages") or [])[-200:]]}
+
+
+def agent_summary(record):
+    """A sub-agent without its messages: what lists show."""
+    return {k: v for k, v in record.items() if k != "messages"}
 AGENT_READ_ONLY = {"read", "glob", "grep", "web_search", "web_fetch", "skill", "rea_search", "rea_schema",
                    "mcp_search", "mcp_schema"}
 SUBAGENT_PROMPT = ("# Sub-agent\nYou are a sub-agent working on one task for the main agent, which only sees your "
@@ -2290,6 +2310,13 @@ async def run_subagent(task, label, prompt=SUBAGENT_PROMPT, tools=None, model=No
     """A fresh context for one subtask; returns its report. Runs in its own asyncio task, so its quiet
     streaming and narrower tools never affect the main chat. A custom agent (nanokit/agents.py) passes its own
     prompt, tool filter and model."""
+    record = {"id": "ag_" + os.urandom(6).hex(), "call_id": TOOL_CALL.get(), "label": label, "task": task,
+              "status": "running", "started": time.time(), "ended": None, "steps": 0, "report": "", "error": None,
+              "messages": [{"role": "user", "content": task}]}
+    st.agents.append(record)
+    del st.agents[:-MAX_SAVED_AGENTS * 2]
+    emit("agent.started", **agent_summary(record))
+
     async def work():
         QUIET.set(True)
         AGENT_LABEL.set(label)
@@ -2319,7 +2346,7 @@ async def run_subagent(task, label, prompt=SUBAGENT_PROMPT, tools=None, model=No
                     if msg.is_error:
                         raise ToolError(f"sub-agent failed: {msg.result or msg.subtype}")
         else:
-            messages, report, guard = [{"role": "user", "content": task}], "", RepeatGuard()
+            messages, report, guard = record["messages"], "", RepeatGuard()
             for _ in range(40):
                 history, _ = fit_history(messages, context_budget(system))
                 message, usage = await model_call(system, history)
@@ -2327,7 +2354,11 @@ async def run_subagent(task, label, prompt=SUBAGENT_PROMPT, tools=None, model=No
                     totals[k] += usage.get(k) or 0
                 totals["steps"] += 1
                 messages.append(message)
+                record["steps"] = totals["steps"]
                 calls = message.get("tool_calls") or []
+                emit("agent.step", id=record["id"], steps=totals["steps"],
+                     tools=[(c.get("function") or {}).get("name") for c in calls],
+                     text=(message.get("content") or "")[:300] if isinstance(message.get("content"), str) else "")
                 if not calls:
                     report = message.get("content") or ""
                     break
@@ -2341,7 +2372,19 @@ async def run_subagent(task, label, prompt=SUBAGENT_PROMPT, tools=None, model=No
         st.usage["cost"] += totals["cost"]
         return cap(report.strip() or "(the sub-agent returned no report)", 12_000), totals
 
-    return await asyncio.ensure_future(work())
+    try:
+        report, totals = await asyncio.ensure_future(work())
+    except BaseException as e:
+        record.update(status="cancelled" if isinstance(e, asyncio.CancelledError) else "failed", ended=time.time(),
+                      error=str(e) or type(e).__name__)
+        emit("agent.done", **agent_summary(record))
+        raise
+    if st.backend == "sdk":
+        record["messages"].append({"role": "assistant", "content": report})
+    record.update(status="completed", ended=time.time(), report=report, steps=totals["steps"],
+                  totals={k: totals[k] for k in ("input", "output", "cost")})
+    emit("agent.done", **agent_summary(record))
+    return report, totals
 
 
 @tool("agent", "Hand a self-contained subtask to a sub-agent with its own fresh context (searching the codebase, "
@@ -4098,7 +4141,7 @@ def make_session_id():
 
 def new_session():
     st.session = {"id": make_session_id(), "title": None, "created": time.time(), "sdk_session_id": None}
-    st.activity, st.changed = [], {}
+    st.activity, st.changed, st.agents = [], {}, []
 
 
 def save_session():
@@ -4112,6 +4155,7 @@ def save_session():
         data = {**st.session, "backend": st.backend, "model": st.model, "provider": st.provider, "updated": time.time(),
                 "version": __version__, "messages": st.messages if st.backend != "sdk" else [],
                 "usage": st.usage, "activity": st.activity[-500:], "changed": st.changed,
+                "agents": [saved_agent(a) for a in st.agents[-MAX_SAVED_AGENTS:]],
                 "screen": st.output[-200_000:]}
         path = sessions_dir() / f"{st.session['id']}.json"
         tmp = path.with_suffix(f".{os.getpid()}.tmp")       # own temp file: two nanocodes never mix writes
@@ -4210,6 +4254,7 @@ async def open_session(match):
     st.usage.update({k: v for k, v in (match.get("usage") or {}).items() if k in st.usage})
     st.activity = [tuple(a) for a in match.get("activity") or []]
     st.changed = {k: list(v) for k, v in (match.get("changed") or {}).items()}
+    st.agents = [a for a in match.get("agents") or [] if isinstance(a, dict) and a.get("id")]
     if st.headless:
         reset_view("")
     else:

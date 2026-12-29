@@ -95,6 +95,23 @@ def suggest(q="", limit=30):
     return picked
 
 
+def transcript(chat_id, limit=CHAT_LIMIT):
+    """(the chat's saved file, its words as "User: … / Assistant: …" with the start cut past `limit`), or None."""
+    path = nc.sessions_dir() / f"{chat_id}.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    lines = []
+    for t in nc.saved_turns(data):
+        if t["role"] in ("user", "assistant") and t.get("text"):
+            lines.append(("User: " if t["role"] == "user" else "Assistant: ") + t["text"])
+    body = "\n\n".join(lines)
+    if len(body) > limit:
+        body = "[…the start is cut…]\n\n" + body[-limit:]
+    return data, body
+
+
 def expand(text):
     """The notes and chats a message mentions, attached after it (files are nanocode's own expand_mentions)."""
     attached = []
@@ -110,18 +127,10 @@ def expand(text):
         except Exception as e:
             nc.log_error(e)
     for chat_id in dict.fromkeys(CHAT_RE.findall(text)):
-        path = nc.sessions_dir() / f"{chat_id}.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+        found = transcript(chat_id)
+        if found is None:
             continue
-        lines = []
-        for t in nc.saved_turns(data):
-            if t["role"] in ("user", "assistant") and t.get("text"):
-                lines.append(("User: " if t["role"] == "user" else "Assistant: ") + t["text"])
-        body = "\n\n".join(lines)
-        if len(body) > CHAT_LIMIT:
-            body = "[…the start is cut…]\n\n" + body[-CHAT_LIMIT:]
+        data, body = found
         attached.append(f'<chat id="{chat_id}" title="{data.get("title") or ""}">\n{body}\n</chat>')
         nc.out(f"  {nc.DIM}⎿  attached the chat “{data.get('title') or chat_id}”{nc.RESET}")
     return text + ("\n\n" + "\n\n".join(attached) if attached else "")

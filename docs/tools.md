@@ -27,6 +27,7 @@ These are the tools the model can call. They work the same on every provider and
 |---|---|
 | `todo` | The plan for a multi-step task, shown as a checklist ([more](agents.md)) |
 | `agent` | Hand a subtask to a sub-agent with a fresh context |
+| `chats` | This folder's other chats: `list`, `read` one, `send` one a message (into its running reply, or a new reply, waited for with `wait`; `new` for a new chat). In the web app and `nanocode serve` |
 | `ask_user` | Ask you a question (with choices, or room for your own answer) and wait for it: in the chat and the web app's Inbox. In the terminal the model asks in its reply instead |
 
 ## Memory and skills
