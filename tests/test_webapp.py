@@ -985,6 +985,43 @@ def test_the_page_in_another_language(browser, app):
     page.context.close()
 
 
+def test_a_plugin_panel_in_the_sidebar(browser, app):
+    from test_plugins import WEB_PLUGIN
+    import nanokit
+    from nanokit import plugins
+    folder = nc.home_dir() / "plugins"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "weather.py").write_text(WEB_PLUGIN)
+    plugins.PLUGINS.clear()
+    plugins.STATE["loaded"] = False
+    try:
+        page = open_page(browser, app)
+        until(page, "!!document.querySelector('#tools [data-panel=\"pl:weather\"]')")
+        page.click('#tools [data-panel="pl:weather"]')
+        until(page, "!!document.querySelector('#toolBody .pl-frame')")
+        frame = page.frame_locator("#toolBody .pl-frame")
+        for _ in range(50):
+            if frame.locator("#t").inner_text() == "Sunny in Zagreb":
+                break
+            page.wait_for_timeout(100)
+        assert frame.locator("#t").inner_text() == "Sunny in Zagreb"
+        page.evaluate("openPanel('plugins')")
+        until(page, "!!document.querySelector('#toolBody [data-pl=weather]')")
+        assert "1 panel" in page.inner_text("#toolBody .rm-devs")
+        page.click("#toolBody [data-pl=weather]")
+        until(page, "!document.querySelector('#tools [data-panel=\"pl:weather\"]')")
+        until(page, "document.querySelector('#toolBody [data-pl=weather]').textContent === 'Turn on'")
+        assert page.errors == []
+        page.context.close()
+    finally:
+        nanokit.WEB_PANELS.clear()
+        nanokit.WEB_APIS.clear()
+        nc.TOOLS.pop("weather_now", None)
+        sys.modules.pop("nanocode_plugin_global_weather", None)
+        plugins.PLUGINS.clear()
+        plugins.STATE["loaded"] = False
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

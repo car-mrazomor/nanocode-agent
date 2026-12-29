@@ -37,6 +37,9 @@ def fresh():
         nanokit.CLI.pop(name)
     for name in [m for m in sys.modules if m.startswith("nanocode_plugin_")]:
         sys.modules.pop(name)
+    nanokit.WEB_PANELS.clear()
+    nanokit.WEB_APIS.clear()
+    nc.TOOLS.pop("weather_now", None)
 
 
 def write_plugin(root, name, text):
@@ -96,3 +99,47 @@ def test_plugin_cli(sandbox, capsys):
     assert plugins.plugin_cli(["greet-c", "a", "b"]) == 0
     assert "greetings a b" in capsys.readouterr().out
     assert plugins.plugin_cli([]) == 2
+
+
+WEB_PLUGIN = """
+import nanocode as nc
+from nanokit import web_panel, web_api
+
+@web_panel("weather", "Weather", "Today's weather", icon="globe")
+def page():
+    return "<html><head></head><body><b id=t>…</b><script>nanocode.call('forecast', {city: 'Zagreb'}).then(r => document.getElementById('t').textContent = r.text)</script></body></html>"
+
+@web_api("forecast")
+async def forecast(data):
+    return {"text": "Sunny in " + data["city"]}
+
+@nc.tool("weather_now", "the weather", {})
+async def weather_now(args):
+    return "sunny"
+"""
+
+
+def test_a_plugin_adds_a_web_panel_and_can_be_turned_off(sandbox):
+    import asyncio
+    folder = nc.home_dir() / "plugins"
+    folder.mkdir(parents=True)
+    (folder / "weather.py").write_text(WEB_PLUGIN)
+    (folder / "broken.py").write_text("raise RuntimeError('nope')\n")
+    listed = {p["name"]: p for p in plugins.listing()}
+    assert listed["weather"]["status"] == "loaded" and listed["weather"]["web_panels"] == ["weather"]
+    assert listed["weather"]["web_apis"] == ["forecast"] and listed["weather"]["tools"] == ["weather_now"]
+    assert listed["broken"]["status"] == "failed" and "nope" in listed["broken"]["error"]
+    page = asyncio.run(plugins.panel_page("weather"))
+    assert page.index("window.nanocode") < page.index("<b id=t>")
+    assert asyncio.run(plugins.call_api("forecast", {"city": "Split"})) == {"text": "Sunny in Split"}
+    plugins.set_enabled("weather", False)
+    assert "weather" not in nanokit.WEB_PANELS and "forecast" not in nanokit.WEB_APIS
+    assert {p["name"]: p for p in plugins.listing()}["weather"]["status"] == "off" and nc.st.config["disabled_plugins"] == ["weather"]
+    plugins.PLUGINS.clear()                                  # a restart: it stays off
+    plugins.STATE["loaded"] = False
+    sys.modules.pop("nanocode_plugin_global_weather", None)
+    assert {p["name"]: p for p in plugins.listing()}["weather"]["status"] == "off" and "weather" not in nanokit.WEB_PANELS
+    plugins.set_enabled("weather", True)
+    assert "weather" in nanokit.WEB_PANELS and nc.st.config["disabled_plugins"] == []
+    with pytest.raises(KeyError):
+        plugins.set_enabled("nope", True)

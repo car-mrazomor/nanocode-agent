@@ -76,6 +76,27 @@ def cli(name, description):
     return wrap
 
 
+WEB_PANELS = {}  # id -> {"fn": fn() -> HTML, "label", "icon", "description"}
+WEB_APIS = {}  # name -> fn(data) -> anything JSON (may be async)
+
+
+def web_panel(panel_id, label, description="", icon="puzzle"):
+    """A panel in the web app's sidebar: fn() returns its HTML page (called each time it opens; may be async). It
+    runs sandboxed: `await nanocode.call(name, data)` reaches a @web_api, `nanocode.ask(text)` fills the message box."""
+    def wrap(fn):
+        WEB_PANELS[str(panel_id)] = {"fn": fn, "label": label, "icon": icon, "description": description}
+        return fn
+    return wrap
+
+
+def web_api(name):
+    """A function a plugin's panel calls with nanocode.call(name, data): fn(data) returns JSON (may be async)."""
+    def wrap(fn):
+        WEB_APIS[str(name)] = fn
+        return fn
+    return wrap
+
+
 def on(event):
     if event not in EVENTS:
         raise ValueError(f"unknown event {event!r} (see nanokit.EVENTS)")

@@ -469,6 +469,17 @@ class ApiServer:
             except remote.RemoteError as e:
                 raise ApiError(e.status, str(e), "authentication_error" if e.status in (401, 429) else "invalid_request_error") from None
             return await write_json(writer, 200, joined)
+        if method == "GET" and path.startswith("/p/"):   # a plugin's panel: its signed link is the key, to it only
+            from nanokit import plugins, widgets
+            bits = path.split("/")[2:]
+            ok = len(bits) >= 2 and hmac.compare_digest(bits[1], widgets.token("plugin:" + bits[0], 0))
+            html = await plugins.panel_page(bits[0]) if ok else None
+            if html is None:
+                raise ApiError(404, "no such panel", "not_found")
+            data = html.encode()
+            writer.write(http_head(200, "text/html; charset=utf-8", {"Content-Security-Policy": widgets.CSP,
+                                                                     "Cache-Control": "no-store"}, len(data)) + data)
+            return await writer.drain()
         if method == "GET" and path.startswith("/a/"):   # an app's page: its signed link is the key, to it only
             from nanokit import apps, widgets
             bits = path.split("/")[2:]
@@ -557,6 +568,8 @@ class ApiServer:
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
         if parts[:2] in (["v1", "machines"], ["v1", "terminals"]):
             return await self.machines(method, parts[1], parts[2:], query, body, writer, reader)
+        if parts[:2] == ["v1", "plugins"]:
+            return await self.plugins(method, parts[2:], body, writer, role)
         if parts[:2] == ["v1", "apps"]:
             return await self.apps(method, parts[2:], body, writer)
         if parts[:2] == ["v1", "backups"]:
@@ -1182,6 +1195,42 @@ class ApiServer:
             raise ApiError(400, str(e)) from None
         except (ValueError, binascii.Error) as e:
             raise ApiError(400, str(e)) from None
+        raise ApiError(404, "not found", "not_found")
+
+    async def plugins(self, method, rest, body, writer, role):
+        """Plugins (nanokit/plugins.py): what's there and what each added; trust the project's; turn one off or on;
+        a plugin panel's signed link; and the calls its page makes (nanocode.call → @web_api)."""
+        from nanokit import plugins, widgets
+        import nanokit
+        try:
+            if not rest and method == "GET":
+                listed = await asyncio.to_thread(plugins.listing)       # loads them the first time
+                panels = [{"id": k, "label": v["label"], "icon": v["icon"], "description": v["description"]}
+                          for k, v in nanokit.WEB_PANELS.items()]
+                return await write_json(writer, 200, {"object": "list", "data": listed, "panels": panels,
+                                                      "folder": nc.tilde(nc.home_dir() / "plugins")})
+            if rest[:1] == ["panels"] and len(rest) == 2 and method == "GET":
+                if rest[1] not in nanokit.WEB_PANELS:
+                    raise KeyError(rest[1])
+                return await write_json(writer, 200, {"url": f"/p/{rest[1]}/{widgets.token('plugin:' + rest[1], 0)}/"})
+            if rest[:1] == ["call"] and len(rest) == 2 and method == "POST":
+                value = await plugins.call_api(rest[1], parse_json(body).get("data"))
+                return await write_json(writer, 200, {"value": value})
+            if method == "POST" and (rest == ["trust"] or (len(rest) == 2 and rest[1] in ("on", "off"))):
+                if role != "owner":
+                    raise ApiError(403, "only the owner trusts or turns plugins on and off", "permission_error")
+                if rest == ["trust"]:
+                    names = await asyncio.to_thread(plugins.trust_project)
+                    return await write_json(writer, 200, {"trusted": names})
+                await asyncio.to_thread(plugins.set_enabled, rest[0], rest[1] == "on")
+                return await write_json(writer, 200, {"name": rest[0], "on": rest[1] == "on"})
+        except KeyError:
+            raise ApiError(404, "no such plugin, panel or call", "not_found") from None
+        except ApiError:
+            raise
+        except Exception as e:                    # a plugin's own error: said, not a crash
+            nc.log_error(e)
+            raise ApiError(500, f"the plugin failed: {type(e).__name__}: {e}") from None
         raise ApiError(404, "not found", "not_found")
 
     async def apps(self, method, rest, body, writer):
@@ -2627,6 +2676,9 @@ async def serve(module, host=None, port=None, yes=False, tunnel=None):
     if api.tunnel is not None:
         asyncio.ensure_future(start_tunnel(api, tunnel))
     backups_task = asyncio.ensure_future(auto_backups())
+    with contextlib.suppress(Exception):          # your plugins and the trusted project ones, for the web app's panels
+        from nanokit import plugins
+        await asyncio.to_thread(plugins.load_all)
     main = asyncio.current_task()
     for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)):
         if sig is not None:                       # stopped by kill or a closed terminal: shut down as on Ctrl+C

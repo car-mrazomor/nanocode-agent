@@ -5128,8 +5128,7 @@ const PANELS = [
   { id: "env", label: "Environment", icon: "env", cmd: "/env", desc: "Where commands run: here, in Docker, over SSH, in Apptainer.",
     forms: [{ placeholder: "local · docker <image> · ssh <host> [dir]", run: (v) => "/env " + v, button: "Switch" }] },
   { id: "hooks", label: "Hooks", icon: "hook", cmd: "/hooks", desc: "Shell commands that run before and after tools (\"hooks\" in the config)." },
-  { id: "plugins", label: "Plugins", icon: "puzzle", cmd: "/plugins", desc: "Python plugins that add commands and tools.",
-    buttons: [{ label: "Trust this project's plugins", cmd: "/plugins trust" }] },
+  { id: "plugins", label: "Plugins", icon: "puzzle", desc: "Python plugins that add commands, tools and panels." },
   { id: "theme", label: "Theme", icon: "palette", desc: "Colors, font and background for this page (kept in this browser)." },
   { id: "settings", label: "Settings", icon: "gear", desc: "Your chats in this folder, and this server." },
   { id: "help", label: "Help", icon: "help", cmd: "/help", desc: "Every command. In the box: / for commands, Shift+Tab switches Plan/Build, Esc stops." },
@@ -5199,6 +5198,8 @@ function openPanel(id, arg) {
   if (id === "canvas") { panel.querySelector(".desc").remove(); return canvasPanel(out, arg); }
   if (id === "info") return infoPanel(out);
   if (id === "home") { panel.querySelector(".desc").remove(); return homePanel(out, arg); }
+  if (id === "plugins") return pluginsPanel(out);
+  if (p.plugin) { if (!p.desc) panel.querySelector(".desc").remove(); return pluginPanel(out, p.plugin); }
   if (id === "machines") { panel.querySelector(".desc").remove(); return machinesPanel(out); }
   if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
@@ -7235,6 +7236,7 @@ async function connect(key) {
     await loadSessions();
     loadNotes();
     inboxCheck();
+    loadPluginPanels();
     const last = store.get("nanocode.session");
     if (last) await openSession(last, true);
     if (!state.session) restoreDraft();             // a new chat: what you were writing in it
@@ -8603,6 +8605,78 @@ window.addEventListener("message", async (e) => {
   }
   const reply = (msg) => e.source.postMessage(Object.assign({ nanocodeAppReply: 1, id: d.id }, msg), "*");
   try { reply({ value: (await api("POST", "/v1/apps/" + frame.dataset.app + "/data", { op: d.nanocodeApp, key: d.key, value: d.value })).value }); }
+  catch (err) { reply({ error: err.message }); }
+});
+// Plugins (nanokit/plugins.py over /v1/plugins): each one with what it added or why it didn't load; trust the
+// project's, turn one off or on. A plugin's own panels join the sidebar and open sandboxed, like the apps; their
+// nanocode.call(name, data) comes here (postMessage) and goes to the plugin's @web_api.
+async function pluginsPanel(out) {
+  let r;
+  try { r = await api("GET", "/v1/plugins"); } catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "plugins") return;
+  const owner = state.role === "owner" || !state.role;
+  const label = { loaded: "On", failed: "Failed", untrusted: "Not trusted yet", declined: "Not loaded", off: "Off", changed: "Changed: restart to reload" };
+  const waiting = r.data.some((x) => x.scope === "project" && (x.status === "untrusted" || x.status === "declined"));
+  out.innerHTML = '<div class="actions">' + (waiting && owner ? '<button type="button" class="primary" id="plTrust">' + icon("shield") + " Trust this project's plugins</button>" : "") +
+    '<button type="button" id="plMake">' + icon("spark") + " Make a plugin</button></div>" +
+    '<div class="section"><h3>Plugins' + (r.data.length ? " · " + r.data.length : "") + '</h3><div class="card">' +
+    (r.data.length ? '<div class="rm-devs">' + r.data.map((x) => {
+      const added = [[x.commands.length, "command"], [x.tools.length, "tool"], [x.web_panels.length, "panel"], [x.web_apis.length, "call"]]
+        .filter(([n]) => n).map(([n, w]) => n + " " + w + (n === 1 ? "" : "s")).join(" · ");
+      return '<div class="rm-dev"><div><b>' + esc(x.name) + "</b><span>" + esc(label[x.status] || x.status) + " · " + esc(x.scope === "global" ? "yours" : "this project's") +
+        (added ? " · " + esc(added) : "") + " · " + esc(x.path) + "</span>" + (x.error ? '<span class="error">' + esc(x.error) + "</span>" : "") + "</div>" +
+        (owner && x.status !== "untrusted" && x.status !== "declined" ? '<button type="button" data-pl="' + esc(x.name) + '" data-on="' + (x.status === "off" ? "on" : "off") + '">' + (x.status === "off" ? "Turn on" : "Turn off") + "</button>" : "") + "</div>";
+    }).join("") + "</div>"
+      : '<div class="empty-note" style="padding:6px 0">None yet. A plugin is a Python file in ' + esc(r.folder) + " (yours) or .nanocode/plugins (the project's).</div>") + "</div></div>" +
+    '<p class="desc">A plugin adds slash commands, tools for the model, and panels here (<code>@web_panel</code>, with <code>@web_api</code> for what its page calls). See docs/plugins.md. Turning one off takes its panels away now, and its commands and tools after a restart.</p>';
+  const trust = out.querySelector("#plTrust");
+  if (trust) trust.onclick = async () => {
+    if (!confirm("Run this project's plugins? They're Python code from whoever wrote the repository, run with your permissions.")) return;
+    try { const t = await api("POST", "/v1/plugins/trust"); toast("Trusted: " + (t.trusted.join(", ") || "none"), "success"); } catch (e) { toast(e.message, "error"); }
+    await loadPluginPanels(); pluginsPanel(out);
+  };
+  out.querySelector("#plMake").onclick = () => {
+    closeTool();
+    $("input").value = "Write a nanocode plugin in ~/.nanocode/plugins (see docs/plugins.md) that ";
+    $("input").dispatchEvent(new Event("input"));
+    if (!matchMedia("(pointer: coarse)").matches) $("input").focus();
+  };
+  for (const b of out.querySelectorAll("[data-pl]")) b.onclick = async () => {
+    try { await api("POST", "/v1/plugins/" + encodeURIComponent(b.dataset.pl) + "/" + b.dataset.on); } catch (e) { toast(e.message, "error"); }
+    await loadPluginPanels(); pluginsPanel(out);
+  };
+}
+async function loadPluginPanels() {
+  let panels = [];
+  try { panels = (await api("GET", "/v1/plugins")).panels || []; } catch { return; }
+  for (let i = PANELS.length - 1; i >= 0; i--) if (PANELS[i].plugin) PANELS.splice(i, 1);
+  const at = PANELS.findIndex((p) => p.id === "theme");
+  PANELS.splice(at, 0, ...panels.map((x) => ({ id: "pl:" + x.id, plugin: x.id, label: x.label, desc: x.description || "",
+    icon: document.getElementById("i-" + x.icon) ? x.icon : "puzzle" })));
+  buildNav();
+}
+async function pluginPanel(out, panelId) {
+  cvWide(true);
+  let u;
+  try { u = await api("GET", "/v1/plugins/panels/" + encodeURIComponent(panelId)); } catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "pl:" + panelId) return;
+  out.innerHTML = '<iframe class="ap-frame pl-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer"></iframe>';
+  const frame = out.querySelector("iframe");
+  frame.dataset.plugin = panelId;
+  frame.src = u.url;
+}
+window.addEventListener("message", async (e) => {
+  const d = e.data;
+  if (!d || typeof d !== "object" || !d.nanocodePlugin) return;
+  const frame = [...document.querySelectorAll(".pl-frame")].find((f) => f.contentWindow === e.source);
+  if (!frame) return;
+  if (d.nanocodePlugin === "ask") {
+    if (typeof d.value !== "string") return;
+    $("input").value = d.value.slice(0, 20000); $("input").dispatchEvent(new Event("input"));
+    return toast("The panel put a message in the box");
+  }
+  const reply = (msg) => e.source.postMessage(Object.assign({ nanocodePluginReply: 1, id: d.id }, msg), "*");
+  try { reply({ value: (await api("POST", "/v1/plugins/call/" + encodeURIComponent(String(d.name)), { data: d.value })).value }); }
   catch (err) { reply({ error: err.message }); }
 });
 // Canvas (nanokit/canvas.py over /v1/canvas): boards of shapes you and the model draw on. The page keeps the board,

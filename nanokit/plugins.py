@@ -9,6 +9,11 @@ feature modules:
     async def hello(arg):
         nc.out("hello " + arg)
 
+A plugin can also add to the web app: @web_panel("weather", "Weather") on a function returning an HTML page puts
+it in the sidebar (sandboxed, like the apps), and @web_api("forecast") on fn(data) gives that page
+`await nanocode.call("forecast", {...})`. Settings in the web app's Plugins panel turn a plugin off or on
+("disabled_plugins" in the config).
+
 A project plugin is code from whoever wrote the repository, so nanocode asks before running it, and again
 whenever the file changes (trusted files are remembered by their hash in "trusted_plugins").
 """
@@ -50,11 +55,21 @@ def found_plugins():
     return found
 
 
+def disabled():
+    value = nc.st.config.get("disabled_plugins")
+    return set(value) if isinstance(value, list) else set()
+
+
 def load_plugin(scope, path):
     key = str(path)
     info = PLUGINS.setdefault(key, {"name": path.stem, "scope": scope, "status": None, "error": None})
     if info["status"] == "loaded":
         return True
+    if path.stem in disabled():
+        info.update(status="off", error=None)
+        return False
+    before = {k: set(getattr(nanokit, k)) for k in ("COMMANDS", "WEB_PANELS", "WEB_APIS")}
+    tools_before = set(nc.TOOLS)
     name = f"nanocode_plugin_{scope}_{path.stem}"
     try:
         spec = importlib.util.spec_from_file_location(name, path)
@@ -68,7 +83,8 @@ def load_plugin(scope, path):
         where = f" (line {last[0].lineno})" if last and last[0].filename == str(path) else ""
         info.update(status="failed", error=f"{type(e).__name__}: {e}{where}")
         return False
-    info.update(status="loaded", error=None)
+    info.update(status="loaded", error=None, tools=sorted(set(nc.TOOLS) - tools_before),
+                **{k.lower(): sorted(set(getattr(nanokit, k)) - before[k]) for k in before})
     for slash, entry in nanokit.COMMANDS.items():   # its commands show in /help and complete with Tab
         nc.COMMANDS.setdefault(slash, entry["description"])
     return True
@@ -134,6 +150,90 @@ def ask_trust(paths):
         nc.out(f"  {nc.DIM}/plugins trust loads them{nc.RESET}\n")
 
 
+def listing():
+    """Every plugin file, with what it added (commands, tools, web panels and APIs) or why it didn't load."""
+    if not STATE["loaded"]:
+        load_all()
+    out = []
+    for scope, path in found_plugins():
+        info = PLUGINS.get(str(path)) or {}
+        status = "off" if path.stem in disabled() else info.get("status") or "changed"
+        out.append({"name": path.stem, "scope": scope, "path": nc.tilde(path), "status": status, "error": info.get("error"),
+                    **{k: info.get(k) or [] for k in ("commands", "tools", "web_panels", "web_apis")}})
+    return out
+
+
+def set_enabled(name, on_):
+    """Turns a plugin off (its web panels and APIs go now; its commands and tools after a restart) or on (loads it)."""
+    found = [(scope, path) for scope, path in found_plugins() if path.stem == name]
+    if not found:
+        raise KeyError(name)
+    off = disabled() - {name} if on_ else disabled() | {name}
+    nc.st.config["disabled_plugins"] = sorted(off)
+    nc.save_config()
+    for scope, path in found:
+        info = PLUGINS.setdefault(str(path), {"name": name, "scope": scope, "status": None, "error": None})
+        if on_:
+            if info.get("status") == "off":
+                info["status"] = None
+            if scope == "global" or (info.get("hash") or _safe_hash(path)) in trusted():
+                load_plugin(scope, path)
+        else:
+            for k in ("web_panels", "web_apis"):
+                for item in info.get(k) or []:
+                    getattr(nanokit, k.upper()).pop(item, None)
+            if info.get("status") != "loaded":
+                info["status"] = "off"
+
+
+def _safe_hash(path):
+    try:
+        return file_hash(path)
+    except OSError:
+        return None
+
+
+def trust_project():
+    """Trusts and loads this project's plugins that wait for it; returns their names."""
+    load_all()
+    pending = [p for scope, p in found_plugins() if scope == "project" and PLUGINS.get(str(p), {}).get("status")
+               in ("untrusted", "declined")]
+    if pending:
+        trust_and_load(pending)
+    return [p.stem for p in pending]
+
+
+HELPER = """<script>(function(){var n=0,wait={};function call(name,value){return new Promise(function(ok,no){var id=++n;wait[id]=[ok,no];
+parent.postMessage({nanocodePlugin:"call",name:String(name),value:value,id:id},"*");});}
+addEventListener("message",function(e){var d=e.data;if(!d||!d.nanocodePluginReply||!wait[d.id])return;var w=wait[d.id];delete wait[d.id];d.error?w[1](new Error(d.error)):w[0](d.value);});
+window.nanocode={call:call,ask:function(t){parent.postMessage({nanocodePlugin:"ask",value:String(t).slice(0,20000)},"*");}};})();</script>"""
+
+
+async def panel_page(panel_id):
+    """A plugin panel's HTML with the helper in it, or None."""
+    import re
+    entry = nanokit.WEB_PANELS.get(panel_id)
+    if entry is None:
+        return None
+    html = entry["fn"]()
+    if asyncio.iscoroutine(html):
+        html = await html
+    html = str(html or "")
+    if re.search(r"<head[^>]*>", html, re.I):
+        return re.sub(r"(<head[^>]*>)", lambda m: m.group(1) + HELPER, html, count=1, flags=re.I)
+    return HELPER + html
+
+
+async def call_api(name, data):
+    fn = nanokit.WEB_APIS.get(name)
+    if fn is None:
+        raise KeyError(name)
+    result = fn(data)
+    if asyncio.iscoroutine(result):
+        result = await result
+    return result
+
+
 @on("startup")
 async def startup():
     waiting = load_all()
@@ -153,12 +253,7 @@ def headless(text):
 @command("/plugins", "Python plugins: list them with errors, or /plugins trust (load this project's)")
 async def plugins_command(arg):
     if arg.strip() == "trust":
-        load_all()
-        pending = [p for scope, p in found_plugins() if scope == "project" and PLUGINS.get(str(p), {}).get("status")
-                   in ("untrusted", "declined")]
-        if pending:
-            trust_and_load(pending)
-        else:
+        if not trust_project():
             nc.out(f"{nc.DIM}no project plugins waiting for trust{nc.RESET}\n")
         return
     if not STATE["loaded"]:
@@ -167,7 +262,8 @@ async def plugins_command(arg):
              f".nanocode/plugins){nc.RESET}"]
     marks = {"loaded": (nc.fg("success"), "loaded"), "failed": (nc.fg("error"), "failed"),
              "untrusted": (nc.fg("warning"), "not trusted yet: /plugins trust"),
-             "declined": (nc.fg("muted"), "not loaded: /plugins trust")}
+             "declined": (nc.fg("muted"), "not loaded: /plugins trust"),
+             "off": (nc.fg("muted"), "turned off (the web app's Plugins panel turns it on)")}
     for scope, path in found_plugins():
         info = PLUGINS.get(str(path)) or {"status": None, "error": None}
         color, label = marks.get(info["status"], (nc.fg("muted"), "changed since loaded; restart to reload"))
