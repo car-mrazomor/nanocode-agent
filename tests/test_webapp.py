@@ -365,6 +365,24 @@ def test_a_message_sent_while_a_reply_runs_waits_for_it(browser, app):
     page.context.close()
 
 
+def test_a_waiting_message_can_be_edited(browser, app):
+    app.replies = [text_chunks("First answer."), text_chunks("Second answer.")]
+    page = open_page(browser, app)
+    send(page, "one")
+    page.evaluate("state.busy = true")
+    page.fill("#input", "two")
+    page.press("#input", "Enter")
+    until(page, "!!document.querySelector('.msg.user.waiting .wn-edit')")
+    page.click(".msg.user.waiting .wn-edit")
+    assert page.input_value("#input") == "two" and not page.evaluate("!!document.querySelector('.msg.user.waiting')")
+    page.evaluate("state.busy = false")
+    page.fill("#input", "two, changed")
+    page.press("#input", "Enter")
+    until(page, "!state.busy && [...document.querySelectorAll('.msg.ai:not(.typing) .body')].some((b) => b.textContent.includes('Second answer'))")
+    assert [m["content"] for m in app.requests[1]["messages"] if m["role"] == "user"][-1] == "two, changed" and page.errors == []
+    page.context.close()
+
+
 def test_signing_in_with_a_password_from_another_device(browser, app):
     from nanokit import remote
     remote._failures.clear()

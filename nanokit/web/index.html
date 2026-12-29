@@ -6921,8 +6921,20 @@ function holdMessage(item, queued) {
   const note = document.createElement("div");
   note.className = "wait-note";
   note.innerHTML = "<span>" + (queued ? "Sends when this reply is done" : "Waiting for the connection: it's sent when nanocode is back") +
-    " · </span><a href=\"#\">Cancel</a>";
-  note.querySelector("a").onclick = (e) => {
+    " · </span><a href=\"#\" class=\"wn-edit\">Edit</a><span> · </span><a href=\"#\" class=\"wn-cancel\">Cancel</a>";
+  note.querySelector(".wn-edit").onclick = (e) => {     // back into the box to change, then sent again with Enter
+    e.preventDefault();
+    if (outbox.item !== item) return;
+    const now = $("input").value.trim();
+    if (now && now !== item.text.trim() && !confirm("Replace what's in the box with this message?")) return;
+    outbox.item = null;
+    item.bubble.remove();
+    $("input").value = item.text; resize(); saveDraft(true);
+    state.images.unshift(...item.attached); chips();
+    if (!chat.querySelector(".msg")) hero();
+    $("input").focus();
+  };
+  note.querySelector(".wn-cancel").onclick = (e) => {
     e.preventDefault();
     if (outbox.item !== item) return;
     outbox.item = null;
