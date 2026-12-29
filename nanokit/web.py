@@ -73,9 +73,48 @@ def static(path):
         except OSError:
             return None
         return "image/png", data, {"Cache-Control": "max-age=86400"}
+    if path == "/lang/index.json":
+        return "application/json", json.dumps(languages()).encode(), {"Cache-Control": "no-cache"}
+    m = re.fullmatch(r"/lang/([a-z]{2,3}(?:-[A-Za-z]{2,4})?)\.json", path)
+    if m:
+        data = language(m.group(1))
+        return ("application/json", json.dumps(data, ensure_ascii=False).encode(), {"Cache-Control": "no-cache"}) if data else None
     if path == "/sw.js":
         return "text/javascript", SERVICE_WORKER.encode(), {"Cache-Control": "no-cache"}
     return None
+
+
+# Languages for the page (Settings → This browser → Language): nanokit/web/lang/<code>.json, and your own in
+# ~/.nanocode/lang/<code>.json ({"name": "Svenska", "strings": {"New chat": "Ny chatt", ...}}): a file of yours adds
+# a language, or changes and adds strings to one that's here. Anything not in it stays in English.
+LANG_DIR = Path(__file__).resolve().parent / "web" / "lang"
+
+
+def _lang_file(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("strings"), dict):
+        return None
+    return {"name": str(data.get("name") or path.stem)[:40],
+            "strings": {str(k): str(v) for k, v in data["strings"].items() if isinstance(v, str)}}
+
+
+def language(code):
+    here, mine = _lang_file(LANG_DIR / f"{code}.json"), _lang_file(nc.home_dir() / "lang" / f"{code}.json")
+    if not here and not mine:
+        return None
+    if here and mine:
+        return {"name": mine["name"] or here["name"], "strings": {**here["strings"], **mine["strings"]}}
+    return here or mine
+
+
+def languages():
+    codes = {p.stem for d in (LANG_DIR, nc.home_dir() / "lang") if d.is_dir() for p in d.glob("*.json")
+             if re.fullmatch(r"[a-z]{2,3}(?:-[A-Za-z]{2,4})?", p.stem)}
+    found = [(c, language(c)) for c in sorted(codes)]
+    return [{"code": c, "name": d["name"], "strings": len(d["strings"])} for c, d in found if d]
 
 
 def session_turns(data):

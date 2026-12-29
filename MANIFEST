@@ -60,6 +60,13 @@ nanokit/web_tools.py
 nanokit/web.py
 nanokit/widgets.py
 nanokit/web/index.html
+nanokit/web/lang/de.json
+nanokit/web/lang/es.json
+nanokit/web/lang/fr.json
+nanokit/web/lang/hr.json
+nanokit/web/lang/it.json
+nanokit/web/lang/pt.json
+nanokit/web/lang/sr.json
 nanokit/web/logo.png
 nanokit/web/logos/arcade.png
 nanokit/web/logos/blueprint.png

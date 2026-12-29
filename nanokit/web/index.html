@@ -6270,6 +6270,7 @@ function settingsShortcuts(pane) {
     '<p class="desc">Every command: the Help panel, or <code>/help</code> in the chat.</p>';
 }
 function settingsBrowser(pane) {
+  settingsLanguage(pane);
   pane.innerHTML = '<div class="section"><h3>API key</h3><p class="desc" style="margin-top:0">This page keeps the server\'s API key in this ' +
     'browser, so it can talk to nanocode. Forgetting it asks for the key again (it\'s in <code>~/.nanocode/config.json</code> under "api").</p>' +
     '<div class="actions"><button id="forget" class="danger">' + icon("key") + ' Forget the API key</button></div></div>';
@@ -6279,6 +6280,17 @@ function settingsBrowser(pane) {
       '<div class="actions"><button id="forget" class="danger">' + icon("power") + " Sign out</button></div></div>";
   }
   pane.querySelector("#forget").onclick = signOut;
+  pane.insertAdjacentHTML("afterbegin", '<div class="section"><h3>Language</h3><div class="actions"><select id="stLang" class="rm-role" aria-label="Language"><option value="">English</option><option value="auto">This browser\'s language</option></select></div>' +
+    '<p class="desc">The page\'s own words: menus, buttons, windows. Chats, notes and documents stay as written; the model answers in the language you write in. Add or change one in <code>~/.nanocode/lang/&lt;code&gt;.json</code>.</p></div>');
+}
+async function settingsLanguage(pane) {
+  let langs = [];
+  try { langs = await (await fetch("lang/index.json", { cache: "no-cache" })).json(); } catch {}
+  const sel = pane.querySelector("#stLang");
+  if (!sel) return;
+  for (const l of langs) { const o = document.createElement("option"); o.value = l.code; o.textContent = l.name; sel.appendChild(o); }
+  sel.value = store.get("nanocode.lang") || "";
+  sel.onchange = () => { store.set("nanocode.lang", sel.value || null); location.reload(); };
 }
 // Settings → Providers: every provider with whether it can be used; switch to one; save or remove its key, its
 // address (Ollama, llama.cpp, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
@@ -11051,6 +11063,60 @@ const saved = login.invite ? null : fromHash || store.get("nanocode.key");
   Theme.apply(state.live);
   Theme.applyBubbles(state.bubbles);
 })();
+// --- Languages (Settings → This browser → Language): the page's own words from /lang/<code>.json (nanokit/web/lang,
+// and your own in ~/.nanocode/lang). Any text or tooltip of the page that matches a string is shown translated, as
+// it's drawn; what's not in the file stays in English. Chats, notes, documents and what you type never change.
+const i18n = { map: null, code: "" };
+const I18N_SKIP = ".msg .body, pre, code, [contenteditable], .note-card, .dc-view, .dc-edit, .term-screen, .ap-frame, .hm-name, #title, .chat-item, .sb-chat";
+function tr(text) { return i18n.map ? i18n.map.get(text) : undefined; }
+function translateNode(node) {
+  if (!i18n.map) return;
+  if (node.nodeType === 3) {
+    const raw = node.nodeValue, key = raw.trim();
+    if (!key || key.length > 300) return;
+    const t = i18n.map.get(key);
+    if (t === undefined || t === key) return;
+    const el = node.parentElement;
+    if (!el || el.closest(I18N_SKIP) || el.closest("textarea, option[value]:not([value=''])")) return;
+    node.nodeValue = raw.replace(key, t);
+    return;
+  }
+  if (node.nodeType !== 1 || node.closest(I18N_SKIP)) return;
+  for (const a of ["title", "placeholder", "aria-label"]) {
+    const v = node.getAttribute(a);
+    const t = v && i18n.map.get(v);
+    if (t && t !== v) node.setAttribute(a, t);
+  }
+  const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT,
+    { acceptNode: (n) => n.nodeType === 1 && n.matches(I18N_SKIP) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });   // a message: none of it
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.nodeType === 1) {
+      for (const a of ["title", "placeholder", "aria-label"]) { const v = n.getAttribute(a), t = v && i18n.map.get(v); if (t && t !== v) n.setAttribute(a, t); }
+    } else translateNode(n);
+  }
+}
+async function loadLanguage() {
+  let code = store.get("nanocode.lang") || "";
+  if (code === "auto") code = (navigator.language || "en").toLowerCase().split("-")[0];
+  if (!code || code === "en") return;
+  try {
+    const res = await fetch("lang/" + encodeURIComponent(code) + ".json", { cache: "no-cache" });
+    if (!res.ok) return;
+    const data = await res.json();
+    i18n.map = new Map(Object.entries(data.strings || {}));
+    i18n.code = code;
+  } catch { return; }
+  document.documentElement.lang = code;
+  translateNode(document.body);
+  new MutationObserver((list) => {
+    for (const m of list) {
+      if (m.type === "characterData") translateNode(m.target);
+      else if (m.type === "attributes") translateNode(m.target);
+      else for (const n of m.addedNodes) translateNode(n);
+    }
+  }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["title", "placeholder", "aria-label"] });
+}
+loadLanguage();
 setDetail(detail());
 if (saved) connect(saved); else if (login.invite) askJoin(""); else askKey("");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

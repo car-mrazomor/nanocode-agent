@@ -34,6 +34,26 @@ def test_page_and_pwa_files_need_no_key(sandbox):
     with_server(test)
 
 
+def test_languages_and_your_own(sandbox):
+    codes = {lang["code"]: lang for lang in web.languages()}
+    assert {"es", "de", "fr", "it", "pt", "hr", "sr"} <= set(codes) and codes["es"]["name"] == "Español"
+    english = set(json.loads((web.LANG_DIR / "es.json").read_text())["strings"])
+    for code in codes:                                     # every language has every string
+        assert set(web.language(code)["strings"]) == english, code
+    mine = nc.home_dir() / "lang"
+    mine.mkdir(parents=True)
+    (mine / "sv.json").write_text(json.dumps({"name": "Svenska", "strings": {"New chat": "Ny chatt"}}))
+    (mine / "es.json").write_text(json.dumps({"strings": {"New chat": "Charla nueva", "Extra": "Más"}}))
+    (mine / "bad.json").write_text("not json")
+    assert web.language("sv") == {"name": "Svenska", "strings": {"New chat": "Ny chatt"}}
+    es = web.language("es")["strings"]
+    assert es["New chat"] == "Charla nueva" and es["Extra"] == "Más" and es["Search"] == "Buscar"
+    assert "sv" in {lang["code"] for lang in web.languages()} and web.language("xx") is None
+    kind, body, _ = web.static("/lang/sv.json")
+    assert kind == "application/json" and json.loads(body)["strings"]["New chat"] == "Ny chatt"
+    assert web.static("/lang/../config.json") is None and web.static("/lang/xx.json") is None
+
+
 def test_page_uses_the_theme_colors():
     page = web.PAGE.read_text(encoding="utf-8")
     for name in ("bg", "panel", "text", "accent", "accent2", "error", "success"):

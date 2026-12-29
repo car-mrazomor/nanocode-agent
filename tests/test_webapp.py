@@ -957,6 +957,34 @@ def test_the_layout_resizes_docks_and_is_remembered(browser, app):
     page.context.close()
 
 
+def test_the_page_in_another_language(browser, app):
+    app.replies = [text_chunks("Search the Notes, please: Settings")]
+    page = open_page(browser, app)
+    page.evaluate("openPanel('settings', 'browser')")
+    until(page, "!!document.querySelector('#stLang option[value=es]')")
+    names = page.eval_on_selector_all("#stLang option", "els => els.map(e => e.textContent)")
+    assert "Español" in names and "Hrvatski" in names and "Deutsch" in names
+    with page.expect_navigation():
+        page.select_option("#stLang", "es")                          # the page loads again, in Spanish
+    until(page, "document.documentElement.lang === 'es' && !!document.querySelector('#input')")
+    until(page, "document.querySelector('#input').placeholder.startsWith('Escribe a nanocode')")
+    nav = page.inner_text("#tools")
+    assert "Notas" in nav and "Documentos" in nav and "Notes" not in nav
+    send(page, "Notes")
+    until(page, "document.querySelectorAll('.msg.ai').length === 1 && !document.querySelector('.msg.ai.typing')")
+    page.wait_for_timeout(300)
+    assert "Search the Notes, please: Settings" in page.inner_text(".msg.ai .body")      # the model's words stay
+    assert page.inner_text(".msg.user .body").strip() == "Notes"
+    page.evaluate("openPanel('documents')")
+    until(page, "$('toolName').textContent === 'Documentos'")
+    assert "Nuevo documento" in page.inner_text("#toolBody")
+    page.evaluate("store.set('nanocode.lang', null)")
+    page.reload()
+    until(page, "!!document.querySelector('#input')")
+    assert "Notes" in page.inner_text("#tools") and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
