@@ -15,6 +15,7 @@ nanocode is a small, hackable coding agent with a chat app in your browser (`nan
 | [MCP](mcp.md) | Connecting MCP servers, local or remote (with login) |
 | [Browser](browser.md) | Driving a real browser: open, read, click, type, screenshot |
 | [Environments](environments.md) | Running commands in Docker, over SSH, or anywhere else |
+| [Remote access](remote.md) | Your phone or any device: a sign-in password, signed-in devices, a Cloudflare or Tailscale tunnel |
 | [HTTP API](api.md) | `nanocode serve`: an OpenAI-compatible API to call nanocode from anywhere |
 | [Your chats](chats.md) | Search all chats, fork, export, import, share as a gist, usage stats |
 | [Editors (ACP)](acp.md) | `nanocode acp`: use nanocode in Zed and other ACP editors |

@@ -82,6 +82,7 @@ Your choices are saved in `~/.nanocode/config.json`. After that, the web app's m
 ```sh
 nanocode web --port 9000    # another port
 nanocode web --no-open      # start it without opening a browser (e.g. for the installed app)
+nanocode web --tunnel cloudflared   # also use it from your phone (set a password in Settings → Remote)
 nanocode                    # the same agent in the terminal
 ```
 

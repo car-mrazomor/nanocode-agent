@@ -7,6 +7,7 @@ cd your-project
 nanocode web                  # starts the server on 127.0.0.1:8765 and opens the page
 nanocode web --port 9000      # another port
 nanocode web --no-open        # don't open the browser
+nanocode web --tunnel cloudflared   # also reach it from your phone (or --tunnel tailscale)
 ```
 
 `nanocode web` opens the page already connected (the key is passed in the address's `#` part, which never leaves the browser). The page is also served by `nanocode serve` at its root, e.g. `http://127.0.0.1:8765/`: open it, paste the API key once (it's printed when the server starts, and kept in `~/.nanocode/config.json` under `"api"`), and the browser remembers it.
@@ -39,7 +40,7 @@ A sidebar with every nanocode feature, and the chat next to it:
 | Environment | Where commands run: here, Docker, SSH, Apptainer |
 | Hooks, Plugins | What's set up; trust this project's plugins |
 | Theme | A window over the chat. **Themes**: 19 presets, nanocode's own themes, and the ones you save. **Customize**: every color (or a whole palette generated from one accent), font, density, frosted glass, and the background effect (pattern, color, intensity, size, speed). Themes import and export as JSON; all of it is kept in this browser |
-| Settings | Delete chats (pick several, or all), what this server runs, and its providers: switch to one, save or remove an API key, change an address or a local model's context size (Ollama, llama.cpp, LocalAI, LM Studio, custom APIs), add your own OpenAI-compatible provider |
+| Settings | Delete chats (pick several, or all), reach it from other devices (**Remote**: a sign-in password, signed-in devices, a tunnel; see [Remote access](remote.md)), what this server runs, and its providers: switch to one, save or remove an API key, change an address or a local model's context size (Ollama, llama.cpp, LocalAI, LM Studio, custom APIs), add your own OpenAI-compatible provider |
 | Help | Every command |
 
 Above the chat: its title, how many messages, what it has cost, and a **context ring** (how full the chat's context window is; click it for the numbers, the **Auto compact** switch and a **Compact** button). The ⌄ next to it (or a click on the title) has **Rename**, **Copy chat** (as Markdown), **Fork**, **Recap**, **Export** Markdown or JSON, and **Delete chat**.
@@ -80,4 +81,4 @@ The page is a Progressive Web App. In Chrome or Edge, click the install icon in 
 
 ## Safety
 
-On `127.0.0.1` (the default) edits and commands are allowed, as with `nanocode serve`; dangerous commands are always refused. Anyone who has the key can use nanocode as you, so don't share it. With `"api": {"permissions": "read-only"}` the page can still chat, search, and show every page, but commands that change things (undo, memory notes, installing skills, permission rules…) are refused. To reach it from another device, see the [HTTP API's security notes](api.md).
+On `127.0.0.1` (the default) edits and commands are allowed, as with `nanocode serve`; dangerous commands are always refused. Anyone who has the key can use nanocode as you, so don't share it. With `"api": {"permissions": "read-only"}` the page can still chat, search, and show every page, but commands that change things (undo, memory notes, installing skills, permission rules…) are refused. To use it from your phone or another device, set a sign-in password and an address in Settings → Remote: see [Remote access](remote.md).

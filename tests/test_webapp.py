@@ -365,6 +365,38 @@ def test_a_message_sent_while_a_reply_runs_waits_for_it(browser, app):
     page.context.close()
 
 
+def test_signing_in_with_a_password_from_another_device(browser, app):
+    from nanokit import remote
+    remote._failures.clear()
+    remote.set_password("correct horse battery")
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    page = context.new_page()
+    page.goto(app.url.split("#")[0])                                 # a phone: no key in the address
+    until(page, "document.getElementById('login').classList.contains('show') && $('connectBtn').textContent === 'Sign in'")
+    assert page.get_attribute("#key", "placeholder") == "Password" and page.evaluate("document.activeElement.id") != "key"
+    page.fill("#key", "not the password")
+    page.click("#connectBtn")
+    until(page, "$('loginError').textContent.includes('wrong password')")
+    page.fill("#key", "correct horse battery")
+    page.click("#connectBtn")
+    until(page, "!document.getElementById('login').classList.contains('show') && !!document.querySelector('#hero')")
+    assert page.evaluate("store.get('nanocode.key')").startswith("ncd_")
+    page.evaluate("openPanel('settings', 'remote')")
+    until(page, "!!document.querySelector('.rm-you')")
+    assert page.locator("#rmPw").count() == 0 and "can only be changed on the computer" in page.inner_text(".st-pane")
+    page.on("dialog", lambda d: d.accept())
+    page.click(".rm-dev [data-out]")                                 # signs itself out
+    until(page, "document.getElementById('login').classList.contains('show')")
+    assert remote.devices() == [] and page.evaluate("store.get('nanocode.key')") is None
+    context.close()
+    owner = open_page(browser, app)                                  # the computer: with the key, it can change things
+    owner.evaluate("openPanel('settings', 'remote')")
+    until(owner, "!!document.querySelector('#rmPwForm')")
+    assert not owner.is_disabled("#rmPw") and "No device has signed in" in owner.inner_text(".st-pane")
+    assert owner.errors == []
+    owner.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
@@ -404,7 +436,7 @@ def test_settings_has_a_tab_for_each_part(browser, app):
     page.click("#settingsBtn")
     until(page, "!!document.querySelector('#toolBody .st-tab.on')")
     tabs = [t.strip() for t in page.locator("#toolBody .st-tab").all_inner_texts()]
-    assert tabs == ["General", "Providers", "Chats", "Shortcuts", "This browser"]
+    assert tabs == ["General", "Providers", "Chats", "Remote", "Shortcuts", "This browser"]
     assert page.locator(".st-tab.on").inner_text().strip() == "General" and page.locator("#providerBtn").count() == 1
     page.click('.st-tab[data-tab="providers"]')
     until(page, "!!document.querySelector('#provBox .card, #provBox .prov, #provBox button')")

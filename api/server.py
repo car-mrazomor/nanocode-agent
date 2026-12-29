@@ -25,6 +25,7 @@ import urllib.parse
 from pathlib import Path
 
 nc = None  # the nanocode module, set by serve()
+remote = None  # nanokit.remote (sign-in password, devices, tunnel), imported with the first ApiServer
 
 API_DEFAULT_PORT = 8765
 API_MAX_BODY = 60 * 1024 * 1024  # room for a few base64 images and files
@@ -40,7 +41,7 @@ API_HEADER_TIMEOUT = 30  # seconds to send the request line and headers
 API_BODY_TIMEOUT = 120  # seconds to send the body (room for big images on a slow link)
 API_MAX_HEADERS = 100
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
-HTTP_REASONS = {200: "OK", 202: "Accepted", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 409: "Conflict",
+HTTP_REASONS = {200: "OK", 202: "Accepted", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict",
                 405: "Method Not Allowed", 408: "Request Timeout", 413: "Payload Too Large",
                 429: "Too Many Requests", 431: "Request Header Fields Too Large", 500: "Internal Server Error"}
 
@@ -132,6 +133,12 @@ class ApiRun:
 
 class ApiServer:
     def __init__(self, key):
+        global remote
+        if remote is None:
+            try:
+                from nanokit import remote
+            except ImportError:           # an older install without it: the key is the only way in
+                remote = None
         self.key = key
         nc.st.email_in_page = True   # the model's email_send waits in the chat for the user's Send (nanokit/email.py)
         self.lock = asyncio.Lock()   # held while the provider changes: no turn starts meanwhile
@@ -142,6 +149,8 @@ class ApiServer:
         self.chat_locks = {}         # session id -> asyncio.Lock ("" for commands not about a chat)
         self.runs = {}
         self.responses, self.conversations = self.load()
+        self.tunnel = remote.Tunnel() if remote is not None else None
+        self.port = None             # where it listens (a tunnel points there)
 
     # Stored responses (previous_response_id) survive restarts: .nanocode/api.json in the project
     def store_path(self):
@@ -368,6 +377,8 @@ class ApiServer:
     async def handle(self, reader, writer):
         try:
             method, path, headers, body = await read_http_request(reader)
+            peer = writer.get_extra_info("peername")
+            headers[":peer"] = peer[0] if isinstance(peer, tuple) else ""   # no header can be called that
             await self.route(method, path, headers, body, writer, reader)
         except ApiError as e:
             await write_json(writer, e.status, {"error": {"message": str(e), "type": e.code}})
@@ -389,8 +400,12 @@ class ApiServer:
     def check_auth(self, headers):
         sent = headers.get("authorization", "")
         token = sent[7:].strip() if sent.lower().startswith("bearer ") else ""
-        if not token or not hmac.compare_digest(token, self.key):
-            raise ApiError(401, "missing or wrong API key (send: Authorization: Bearer <key>)", "authentication_error")
+        if token and hmac.compare_digest(token, self.key):
+            return None
+        device = remote.device_for(token) if token and remote is not None else None
+        if device:
+            return device
+        raise ApiError(401, "missing or wrong API key (send: Authorization: Bearer <key>)", "authentication_error")
 
     async def route(self, method, path, headers, body, writer, reader=None):
         path, _, query = path.partition("?")
@@ -398,7 +413,10 @@ class ApiServer:
         query = dict(urllib.parse.parse_qsl(query))
         if path in ("/health", "/v1/health"):
             # "installed": the version on disk (after nanocode update, before this server is restarted it differs)
-            return await write_json(writer, 200, {"status": "ok", "version": nc.__version__, "installed": installed_version()})
+            return await write_json(writer, 200, {"status": "ok", "version": nc.__version__, "installed": installed_version(),
+                                                  "login": remote is not None and remote.password_set()})
+        if method == "POST" and path == "/v1/login":     # a password for a device token (Settings → Remote)
+            return await self.login(headers, body, writer)
         if path.startswith("/n/"):                # a shared note: its secret link is the key, to that note only
             return await self.shared_note(method, path.split("/")[2:], body, writer)
         page = web_page(path) if method == "GET" else None
@@ -406,7 +424,7 @@ class ApiServer:
             content_type, body, extra = page
             writer.write(http_head(200, content_type, extra, len(body)) + body)
             return await writer.drain()
-        self.check_auth(headers)
+        who = self.check_auth(headers)          # None: the API key; else the device that signed in with the password
         parts = path.strip("/").split("/")
         if method == "GET" and path == "/v1/models":
             return await write_json(writer, 200, {"object": "list", "data": [
@@ -442,6 +460,8 @@ class ApiServer:
             return await self.cookbook(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if parts[:2] == ["v1", "email"]:
             return await self.email(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
+        if parts[:2] == ["v1", "remote"]:
+            return await self.remote(method, parts[2:], who, body, writer)
         if method == "POST" and path == "/v1/log":
             # An error in the web app (or another client): into nanocode's error log, so it can be found and
             # reported (nanocode doctor, bug reports). Text only, cut short; read-only servers take it too.
@@ -802,6 +822,59 @@ class ApiServer:
             raise ApiError(404, f"{method} /v1/cookbook/{'/'.join(rest)} isn't an endpoint", "not_found")
         except cb.CookbookError as e:
             raise ApiError(400, str(e)) from None
+
+    async def login(self, headers, body, writer):
+        if remote is None:
+            raise ApiError(404, "signing in needs nanokit/remote.py: nanocode update", "not_found")
+        data = parse_json(body)
+        try:
+            signed = await asyncio.to_thread(remote.login, data.get("password"), headers.get("user-agent", ""),
+                                             client_address(headers))
+        except remote.RemoteError as e:
+            raise ApiError(e.status, str(e), "authentication_error" if e.status in (401, 429) else "invalid_request_error") from None
+        return await write_json(writer, 200, signed)
+
+    async def remote(self, method, rest, who, body, writer):
+        """Settings → Remote: the sign-in password, signed-in devices, and the tunnel to this server. A device that
+        signed in with the password can see it all and sign devices out; the password and the tunnel take the key
+        (the page on the computer running nanocode has it), so a lost phone can't lock you out."""
+        if remote is None:
+            raise ApiError(404, "remote access needs nanokit/remote.py: nanocode update", "not_found")
+        data = parse_json(body) if method == "POST" and body else {}
+        try:
+            if not rest and method == "GET":
+                return await write_json(writer, 200, self.remote_state(who))
+            if method != "POST":
+                raise ApiError(404, "not found", "not_found")
+            if who and rest[:1] in (["password"], ["tunnel"]):
+                raise ApiError(403, "only the computer running nanocode (signed in with the API key) can change this",
+                               "permission_error")
+            if rest == ["password"]:
+                if data.get("password") is None:
+                    await asyncio.to_thread(remote.remove_password)
+                else:
+                    await asyncio.to_thread(remote.set_password, data.get("password"))
+            elif rest == ["tunnel"]:
+                kind = data.get("kind")
+                if kind in (None, "off"):
+                    await self.tunnel.stop()
+                else:
+                    if not remote.password_set() and not data.get("without_password"):
+                        raise remote.RemoteError("set a password first: it's how your other devices sign in")
+                    await self.tunnel.start(kind, self.port, data.get("url"))
+            elif rest == ["devices", "sign-out-all"]:
+                await asyncio.to_thread(remote.sign_out_all)
+            elif len(rest) == 3 and rest[0] == "devices" and rest[2] == "sign-out":
+                await asyncio.to_thread(remote.sign_out, rest[1])
+            else:
+                raise ApiError(404, "not found", "not_found")
+        except remote.RemoteError as e:
+            raise ApiError(e.status, str(e), "invalid_request_error") from None
+        return await write_json(writer, 200, self.remote_state(who))
+
+    def remote_state(self, who):
+        return {**remote.state(self.tunnel), "signed_in_with": "password" if who else "key",
+                "this_device": who["id"] if who else None}
 
     async def email(self, method, rest, query, body, writer):
         """The page's mailbox (nanokit/email.py: the same IMAP/SMTP as the model's email tools): folders, a list,
@@ -1851,6 +1924,16 @@ def parse_json(body):
     return data
 
 
+def client_address(headers):
+    """Who is asking: the connection's address, or behind a tunnel on this machine (cloudflared, Tailscale, a proxy)
+    the address it says it forwards for."""
+    peer = headers.get(":peer", "")
+    if peer in LOCAL_HOSTS or peer.startswith("127.") or peer == "::ffff:127.0.0.1":
+        forwarded = headers.get("cf-connecting-ip") or headers.get("x-forwarded-for", "").split(",")[0].strip()
+        return forwarded or peer
+    return peer
+
+
 async def read_http_request(reader):
     """Reads one request; a client that sends too slowly or too many headers is cut off."""
     method, path, headers = await asyncio.wait_for(read_http_head(reader), API_HEADER_TIMEOUT)
@@ -1956,12 +2039,28 @@ def api_settings(host=None, port=None):
     return host, port, key
 
 
+async def start_tunnel(api, kind=None):
+    """The tunnel asked for (nanocode web --tunnel), else the one that was on when nanocode last stopped."""
+    url = None
+    if not kind:
+        kind, url = remote.remembered_tunnel()
+    if not kind:
+        return
+    say(f"  {nc.DIM}starting the {kind} tunnel…{nc.RESET}")
+    info = await api.tunnel.start(kind, api.port, url)
+    if info["status"] == "on":
+        say(f"{nc.GREEN}⏺ reachable at{nc.RESET} {info['url']}  {nc.DIM}(sign in with the password from Settings → Remote"
+            f"{'' if remote.password_set() else ': none set yet, so only the API key works'}){nc.RESET}")
+    else:
+        say(f"{nc.YELLOW}⏺ the {kind} tunnel didn't start: {info['error']}{nc.RESET}")
+
+
 def say(text):
     """A line for the person running the server (no colors when it goes to a log file)."""
     nc.headless_write(sys.stderr, text + "\n")
 
 
-async def serve(module, host=None, port=None, yes=False):
+async def serve(module, host=None, port=None, yes=False, tunnel=None):
     global nc
     nc = module
     host, port, key = api_settings(host, port)
@@ -1983,6 +2082,7 @@ async def serve(module, host=None, port=None, yes=False):
     except OSError as e:
         say(f"{nc.RED}⏺ can't listen on {host}:{port}: {e}{nc.RESET}")
         return 1
+    api.port = server.sockets[0].getsockname()[1]
     cookbook = sys.modules.get("nanokit.cookbook")
     if cookbook is None:
         try:
@@ -2000,6 +2100,8 @@ async def serve(module, host=None, port=None, yes=False):
     if host not in LOCAL_HOSTS:
         say(f"  {nc.YELLOW}listening beyond this machine over plain HTTP: put it behind HTTPS"
             f"{'; anyone with the key can run commands here' if nc.st.auto_approve else ''}{nc.RESET}")
+    if api.tunnel is not None:
+        asyncio.ensure_future(start_tunnel(api, tunnel))
     main = asyncio.current_task()
     for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)):
         if sig is not None:                       # stopped by kill or a closed terminal: shut down as on Ctrl+C
@@ -2016,6 +2118,9 @@ async def serve(module, host=None, port=None, yes=False):
             task.cancel()
         if running:
             await asyncio.wait(running, timeout=5)
+        if api.tunnel is not None:
+            with contextlib.suppress(Exception):
+                await api.tunnel.stop(remember=False)   # started again with the server next time
         for session_id in list(api.chats):        # saved, and their Claude connections closed
             await api.close_chat(session_id)
         await nc.stop_all_shells()

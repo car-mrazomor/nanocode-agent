@@ -92,7 +92,7 @@ def test_web_command_starts_the_server_and_opens_the_browser(sandbox, monkeypatc
     opened, served = [], []
     monkeypatch.setattr(web.webbrowser, "open", lambda url: opened.append(url))
 
-    async def fake_serve(module, host=None, port=None):
+    async def fake_serve(module, host=None, port=None, tunnel=None):
         import asyncio
         await asyncio.sleep(1.2)
         served.append((host, port))

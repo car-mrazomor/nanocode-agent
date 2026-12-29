@@ -95,6 +95,8 @@ def web_cli(argv):
     parser.add_argument("--no-open", action="store_true", help="don't open the browser")
     parser.add_argument("-m", "--model")
     parser.add_argument("--provider", choices=list(nc.PROVIDERS))
+    parser.add_argument("--tunnel", choices=["cloudflared", "tailscale"],
+                        help="also reach it from other devices, through this tunnel (see docs/remote.md)")
     args = parser.parse_args(argv)
     try:
         from api import server
@@ -115,7 +117,7 @@ def web_cli(argv):
     async def main():
         if not args.no_open:
             asyncio.get_running_loop().call_later(1.0, webbrowser.open, url)
-        return await server.serve(nc, host, port)
+        return await server.serve(nc, host, port, tunnel=args.tunnel)
     print(f"nanocode web: {url.split('#')[0]}" + ("" if args.no_open else "  (opening it in your browser)"),
           file=sys.stderr)
     try:

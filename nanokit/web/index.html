@@ -1191,6 +1191,31 @@ main.welcome #composer { margin-bottom: 30vh; }
 .st-tab:focus-visible { outline: none; box-shadow: inset 0 -2px 0 var(--red); color: var(--fg); }
 .st-pane > .section:last-child { margin-bottom: 6px; }
 .st-pane .lead { margin: 0 0 14px; font-size: 12px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+/* Settings → Remote */
+.rm-note { display: flex; gap: 6px; align-items: flex-start; }
+.rm-note .i { flex: none; margin-top: 2px; }
+.rm-line { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 26px; }
+.rm-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--fg) 30%, transparent); }
+.rm-dot.on { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
+.rm-dot.starting { background: var(--warning); animation: cb-pulse 1.2s ease-in-out infinite; }
+.rm-dot.failed { background: var(--error); }
+.rm-stop { margin-left: auto; }
+.rm-form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.rm-form input { flex: 1 1 220px; min-width: 0; }
+.rm-url { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+.rm-url a { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--accent, var(--red)); font-size: 13px; }
+.rm-url button { flex: none; background: none; border: 0; padding: 4px; }
+.rm-err { margin-top: 8px; font-size: 12px; overflow-wrap: anywhere; }
+.rm-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 10px; }
+.rm-kinds button { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; text-align: left; padding: 10px; height: auto; align-items: center; }
+.rm-kinds button.on { border-color: var(--success); background: color-mix(in srgb, var(--success) 8%, transparent); }
+.rm-kinds button span { grid-column: 2; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); white-space: normal; line-height: 1.35; }
+.rm-devs { display: flex; flex-direction: column; }
+.rm-dev { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.rm-dev:last-child { border-bottom: 0; }
+.rm-dev > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.rm-dev > div span:last-child { font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.rm-you { font-size: 10px; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, var(--success) 20%, transparent); color: var(--success); align-self: flex-start; }
 .st-pane { min-height: min(380px, 60vh); }   /* the window keeps its size between tabs */
 .st-keys { display: grid; grid-template-columns: 150px 1fr; gap: 8px 18px; align-items: center; font-size: 13px; }
 .st-keys span { color: color-mix(in srgb, var(--fg) 75%, transparent); }
@@ -1789,6 +1814,8 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
 .login-card .primary { width: 100%; height: 36px; background: var(--send-btn-bg); color: #fff; border: 0; border-radius: 6px; font-weight: 500; transition: background .25s; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .login-card .primary:hover { background: var(--send-btn-hover); color: #fff; border: 0; }
 .login-card .primary .whirl canvas { filter: brightness(4); }
+.login-card .login-switch { display: block; margin: .9rem auto 0; background: none; border: 0; padding: 2px 4px; font-size: .75rem; color: color-mix(in srgb, var(--fg) 55%, transparent); text-decoration: underline; text-underline-offset: 3px; }
+.login-card .login-switch:hover { color: var(--fg); background: none; }
 .login-card .error { display: block; min-height: 1.2em; margin-top: .75rem; text-align: center; font-size: .8rem; }
 
 /* ── Frosted glass: translucent, blurred panels over the background ── */
@@ -2968,11 +2995,12 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <div id="login">
   <form class="login-card" id="loginForm" novalidate>
     <div class="logo"><img class="mark" src="logo.png" alt="">nanocode</div>
-    <label for="key">Connect to nanocode</label>
-    <p>Paste the API key that <code>nanocode serve</code> printed (or from <code>~/.nanocode/config.json</code>, under "api"). It's kept in this browser only.</p>
+    <label for="key" id="loginLabel">Connect to nanocode</label>
+    <p id="loginHint">Paste the API key that <code>nanocode serve</code> printed (or from <code>~/.nanocode/config.json</code>, under "api"). It's kept in this browser only.</p>
     <input id="key" type="password" autocomplete="off" placeholder="API key" required>
     <button class="primary" type="submit" id="connectBtn">Connect</button>
     <span id="loginError" class="error"></span>
+    <button type="button" class="login-switch" id="loginSwitch" hidden></button>
   </form>
 </div>
 
@@ -3042,7 +3070,7 @@ async function api(method, path, body) {
   }
   if (res.status >= 502 && res.status <= 504) { offline(true); throw new Error("can't reach nanocode (" + res.status + ")"); }
   offline(false);
-  if (res.status === 401) { askKey("That key didn't work."); throw new Error("unauthorized"); }
+  if (res.status === 401) { askKey(/^ncd_/.test(state.key || "") ? "This browser was signed out: sign in again." : "That key didn't work."); throw new Error("unauthorized"); }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error((data.error && data.error.message) || res.statusText);
   return data;
@@ -5616,6 +5644,7 @@ const SETTINGS_TABS = [
   { id: "general", label: "General", icon: "sliders" },
   { id: "providers", label: "Providers", icon: "cpu" },
   { id: "chats", label: "Chats", icon: "chat" },
+  { id: "remote", label: "Remote", icon: "globe" },
   { id: "shortcuts", label: "Shortcuts", icon: "type" },
   { id: "browser", label: "This browser", icon: "key" },
 ];
@@ -5645,8 +5674,85 @@ async function settingsPanel(out, tab, focus) {
     return providersSection(pane.querySelector("#provBox"), redraw);
   }
   if (tab === "chats") return settingsChats(pane, redraw);
+  if (tab === "remote") return settingsRemote(pane);
   if (tab === "shortcuts") return settingsShortcuts(pane);
   if (tab === "browser") return settingsBrowser(pane);
+}
+// Settings → Remote: reach this nanocode from your phone or anywhere. A password to sign in with (each device gets
+// its own token, listed below, signed out one by one), and a tunnel that gives the server an https address.
+// Only the API key (the computer running nanocode) changes the password or the tunnel; a signed-in device can look.
+async function settingsRemote(pane) {
+  if (!pane.isConnected) return;
+  let r;
+  try { r = await api("GET", "/v1/remote"); } catch (e) { pane.innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return; }
+  const owner = r.signed_in_with === "key", t = r.tunnel, av = t.available || {};
+  const call = async (path, body, done) => {
+    try { await api("POST", "/v1/remote/" + path, body || {}); } catch (e) { toast(e.message, "error"); return settingsRemote(pane); }
+    if (done) toast(done, "success");
+    settingsRemote(pane);
+  };
+  const dot = { on: "on", starting: "starting", failed: "failed" }[t.status] || "off";
+  const tunnelName = { cloudflared: "Cloudflare tunnel", tailscale: "Tailscale", custom: "Your own address" }[t.kind] || "";
+  pane.innerHTML = '<p class="lead">Use nanocode from your phone or any other device: set a password, then open the address below there and sign in.</p>' +
+    (owner ? "" : '<p class="desc rm-note">' + icon("info") + " You're signed in with the password. The password and the tunnel can only be changed on the computer running nanocode.</p>") +
+    '<div class="section"><h3>1 · Sign-in password</h3><div class="card"><div class="rm-line"><span class="rm-dot ' + (r.password_set ? "on" : "off") + '"></span>' +
+      (r.password_set ? "On: your other devices sign in with it" : "Off: only the API key works") + "</div>" +
+      (owner ? '<form class="rm-form" id="rmPwForm"><input type="password" id="rmPw" autocomplete="new-password" placeholder="' + (r.password_set ? "New password" : "Password") +
+      " (at least " + r.min_password + ' characters)"><button type="submit" class="primary">' + (r.password_set ? "Change" : "Set password") + "</button>" +
+      (r.password_set ? '<button type="button" id="rmPwOff" class="danger">Turn off</button>' : "") + "</form>" +
+      '<p class="desc">Changing it or turning it off signs every device out.</p>' : "") + "</div></div>" +
+    '<div class="section"><h3>2 · Address</h3><div class="card">' +
+      '<div class="rm-line"><span class="rm-dot ' + dot + '"></span>' + (t.status === "on" ? esc(tunnelName) + " is on" : t.status === "starting" ? "Starting " + esc(tunnelName) + "…" :
+        t.status === "failed" ? esc(tunnelName) + " didn't start" : "Off: only this computer can open nanocode") +
+      (t.status !== "off" && owner ? '<button id="rmStop" class="rm-stop">' + icon("stop") + " Stop</button>" : "") + "</div>" +
+      (t.url ? '<div class="rm-url"><a href="' + esc(t.url) + '" target="_blank" rel="noopener">' + esc(t.url) + '</a><button id="rmCopy" title="Copy the address">' + icon("copy") + "</button></div>" : "") +
+      (t.error ? '<div class="error rm-err">' + esc(t.error) + "</div>" : "") +
+      (owner ? '<div class="rm-kinds">' +
+        '<button data-kind="cloudflared"' + (t.kind === "cloudflared" ? ' class="on"' : "") + ">" + icon("globe") + "<b>Cloudflare</b><span>" + (av.cloudflared ? "A public https address, no account. A new one each start." : "Needs cloudflared: brew install cloudflared") + "</span></button>" +
+        '<button data-kind="tailscale"' + (t.kind === "tailscale" ? ' class="on"' : "") + ">" + icon("shield") + "<b>Tailscale</b><span>" + (av.tailscale ? "Only your own devices, on your tailnet." : "Needs Tailscale on this computer and your phone") + "</span></button>" +
+      "</div>" +
+      '<form class="rm-form" id="rmOwnForm"><input id="rmOwn" placeholder="Or your own: https://nanocode.example.com (a proxy to port ' + esc(String(location.port || "")) + ')"><button type="submit">Use</button></form>' : "") +
+    "</div></div>" +
+    '<div class="section"><h3>3 · Signed-in devices</h3><div class="card">' +
+      (r.devices.length ? '<div class="rm-devs">' + r.devices.slice().reverse().map((d) => '<div class="rm-dev"><div><b>' + esc(d.name || "a browser") + "</b>" +
+        (d.id === r.this_device ? ' <span class="rm-you">this browser</span>' : "") + "<span>signed in " + esc(ago(d.created)) + " · last used " + esc(ago(d.seen)) +
+        (d.address ? " · " + esc(d.address) : "") + '</span></div><button class="danger" data-out="' + esc(d.id) + '">Sign out</button></div>').join("") + "</div>" +
+        '<div class="actions"><button id="rmAllOut" class="danger">Sign out every device</button></div>'
+        : '<div class="empty-note" style="padding:6px 0">No device has signed in with the password yet.</div>') +
+    "</div></div>";
+  const pw = pane.querySelector("#rmPwForm");
+  if (pw) pw.onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector("#rmPw").value; if (v) call("password", { password: v }, r.password_set ? "Password changed: every device was signed out" : "Password set"); };
+  const off = pane.querySelector("#rmPwOff");
+  if (off) off.onclick = async () => { if (confirm("Turn off signing in with a password? Every device is signed out, and only the API key works.")) call("password", { password: null }, "Password sign-in is off"); };
+  for (const b of pane.querySelectorAll("[data-kind]")) b.onclick = () => {
+    if (!r.password_set) return toast("Set a password first: it's how your other devices sign in", "warning");
+    call("tunnel", { kind: b.dataset.kind });
+    setTimeout(() => settingsRemote(pane), 150);                  // shows "Starting…" while it comes up
+  };
+  const own = pane.querySelector("#rmOwnForm");
+  if (own) own.onsubmit = (e) => {
+    e.preventDefault();
+    const url = pane.querySelector("#rmOwn").value.trim();
+    if (!url) return;
+    if (!r.password_set) return toast("Set a password first: it's how your other devices sign in", "warning");
+    call("tunnel", { kind: "custom", url });
+  };
+  const stopBtn = pane.querySelector("#rmStop");
+  if (stopBtn) stopBtn.onclick = () => call("tunnel", { kind: "off" }, "Stopped: only this computer can open nanocode");
+  const copy = pane.querySelector("#rmCopy");
+  if (copy) wireCopy(copy, () => t.url);
+  for (const b of pane.querySelectorAll("[data-out]")) b.onclick = async () => {
+    const me = b.dataset.out === r.this_device;
+    if (me && !(confirm("Sign this browser out?"))) return;
+    await call("devices/" + encodeURIComponent(b.dataset.out) + "/sign-out", {}, me ? "" : "Signed out");
+    if (me) { store.set("nanocode.key", null); state.key = null; askKey(""); }
+  };
+  const all = pane.querySelector("#rmAllOut");
+  if (all) all.onclick = async () => { if (confirm("Sign out every device that signed in with the password" + (owner ? "" : ", this one too") + "?")) {
+    await call("devices/sign-out-all", {}, "Every device was signed out");
+    if (!owner) { store.set("nanocode.key", null); state.key = null; askKey(""); }
+  } };
+  if (t.status === "starting") setTimeout(() => settingsRemote(pane), 1500);
 }
 function settingsGeneral(pane) {
   const ws = state.ws || {};
@@ -5713,7 +5819,12 @@ function settingsBrowser(pane) {
   pane.innerHTML = '<div class="section"><h3>API key</h3><p class="desc" style="margin-top:0">This page keeps the server\'s API key in this ' +
     'browser, so it can talk to nanocode. Forgetting it asks for the key again (it\'s in <code>~/.nanocode/config.json</code> under "api").</p>' +
     '<div class="actions"><button id="forget" class="danger">' + icon("key") + ' Forget the API key</button></div></div>';
-  pane.querySelector("#forget").onclick = () => { store.set("nanocode.key", null); askKey(""); };
+  if (/^ncd_/.test(state.key || "")) {
+    pane.innerHTML = '<div class="section"><h3>Signed in</h3><p class="desc" style="margin-top:0">This browser signed in with the password ' +
+      "(Settings → Remote). Signing out forgets it here and on the server.</p>" +
+      '<div class="actions"><button id="forget" class="danger">' + icon("power") + " Sign out</button></div></div>";
+  }
+  pane.querySelector("#forget").onclick = signOut;
 }
 // Settings → Providers: every provider with whether it can be used; switch to one; save or remove its key, its
 // address (Ollama, llama.cpp, LocalAI, LM Studio, custom ones) and models; add an OpenAI-compatible API of your own. Keys are never
@@ -6434,13 +6545,42 @@ function setBusy(b) {
 // The send button is a "+" while there's nothing to send (hover it for "+ New"), and an arrow once there is.
 function resize() { const i = $("input"); i.style.height = "auto"; i.style.height = Math.min(i.scrollHeight, innerHeight * 0.4) + "px"; }
 
-// --- Key ---
+// --- Key, or a password (Settings → Remote turns signing in with one on; each device gets a token of its own) ---
+const login = { password: false, offered: false };
+function loginMode(password) {
+  login.password = password;
+  const k = $("key"), sw = $("loginSwitch");
+  $("loginLabel").textContent = password ? "Sign in to nanocode" : "Connect to nanocode";
+  $("loginHint").innerHTML = password ? "The password set in Settings → Remote on the computer running nanocode. This browser stays signed in until you sign it out."
+    : 'Paste the API key that <code>nanocode serve</code> printed (or from <code>~/.nanocode/config.json</code>, under "api"). It\'s kept in this browser only.';
+  k.placeholder = password ? "Password" : "API key";
+  k.autocomplete = password ? "current-password" : "off";
+  $("connectBtn").textContent = password ? "Sign in" : "Connect";
+  sw.hidden = !login.offered;
+  sw.textContent = password ? "Use the API key instead" : "Sign in with a password instead";
+}
 function askKey(message) {
   $("login").classList.add("show");
   $("loginError").textContent = message || "";
+  $("connectBtn").disabled = false;
+  loginMode(login.password);
+  fetch("/health", { cache: "no-store" }).then((r) => r.json()).then((h) => {
+    if (!!h.login === login.offered) return;
+    login.offered = !!h.login;
+    loginMode(login.offered);
+  }).catch(() => {});
+  if (!matchMedia("(pointer: coarse)").matches) $("key").focus();     // phones: no keyboard popping up by itself
+}
+async function signIn(password) {
   const b = $("connectBtn");
-  b.disabled = false; b.textContent = "Connect";
-  $("key").focus();
+  b.disabled = true; b.textContent = "Signing in";
+  try {
+    const res = await fetch("/v1/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { askKey((data.error && data.error.message) || "Can't sign in (" + res.status + ")"); return; }
+    $("key").value = "";
+    connect(data.token);
+  } catch (e) { askKey("Can't reach nanocode: " + e.message); }
 }
 async function connect(key) {
   state.key = key;
@@ -6467,7 +6607,13 @@ async function connect(key) {
 }
 
 // --- Wiring ---
-$("loginForm").onsubmit = (e) => { e.preventDefault(); connect($("key").value.trim()); };
+$("loginForm").onsubmit = (e) => {
+  e.preventDefault();
+  const v = login.password ? $("key").value : $("key").value.trim();
+  if (!v) return;
+  login.password ? signIn(v) : connect(v);
+};
+$("loginSwitch").onclick = () => { $("loginError").textContent = ""; loginMode(!login.password); $("key").value = ""; $("key").focus(); };
 $("send").onclick = submit;
 $("stop").onclick = stop;
 $("newBtn").onclick = newChat;
@@ -6496,7 +6642,14 @@ if (store.get("nanocode.sidebar") === "mini") {      // closed last time: no ani
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("no-anim")));
 }
 $("backdrop").onclick = () => toggleMenu();
-$("logout").onclick = () => { store.set("nanocode.key", null); askKey(""); };
+$("logout").onclick = signOut;
+// Forgets the key here; a browser that signed in with the password is signed out on the server too.
+async function signOut() {
+  if (/^ncd_/.test(state.key || "")) {
+    try { const r = await api("GET", "/v1/remote"); if (r.this_device) await api("POST", "/v1/remote/devices/" + encodeURIComponent(r.this_device) + "/sign-out", {}); } catch (e) {}
+  }
+  store.set("nanocode.key", null); state.key = null; askKey("");
+}
 // Opens or closes a sidebar section with the domino animation. Closing waits for the rows to finish leaving before
 // hiding them; a click in the middle of one starts the other cleanly (gen).
 function toggleGroup(button, group) {

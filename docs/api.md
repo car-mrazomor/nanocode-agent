@@ -88,7 +88,8 @@ print(reply.choices[0].message.content)
 | `DELETE` | `/v1/providers/{name}` | Remove a provider you added (not the one in use; built-in ones can only lose their key) |
 | `POST` | `/v1/provider` | Switch the server to another provider, for every client: `{"provider": "ollama", "model": "qwen3"}` (the model is optional). What `/provider` does in the terminal. `409` while a reply is being written; refused (`400`) on a read-only API |
 | `GET` | `/` | The [web app](web-ui.md) (no key needed for the page; it asks for the key) |
-| `GET` | `/health`, `/v1/health` | Liveness check (no key needed) |
+| `GET` | `/health`, `/v1/health` | Liveness check (no key needed); `"login": true` when other devices can sign in with a password |
+| `POST` | `/v1/login` · `GET`, `POST` `/v1/remote/…` | Signing in with a password (a device token, used like the key), signed-in devices, and the tunnel: see [Remote access](remote.md#api) |
 
 ### Chat completions
 
@@ -206,7 +207,7 @@ Flags win over environment variables, which win over the config.
 ## Security
 
 - **The key is always required** (except `/health`), even on `127.0.0.1`. Anyone with it can make nanocode edit files and run commands in that folder.
-- It listens on `127.0.0.1` by default: only this machine. With `--host 0.0.0.0` it warns you; put it behind HTTPS (nginx, Caddy, a tunnel) if it's reachable from the internet.
+- It listens on `127.0.0.1` by default: only this machine. With `--host 0.0.0.0` it warns you; put it behind HTTPS (nginx, Caddy, a tunnel) if it's reachable from the internet. For the web app from your phone, [Remote access](remote.md) sets up a password and a tunnel for you, and the server stays on `127.0.0.1`.
 - Use `"permissions": "read-only"` when you only need answers.
 - There's no browser CORS: apps like Open WebUI connect server to server, which is what you want.
 
