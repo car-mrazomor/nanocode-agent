@@ -1040,6 +1040,42 @@ def test_a_plugin_panel_in_the_sidebar(browser, app):
         plugins.STATE["loaded"] = False
 
 
+ICONS_OFF_THE_LINE = """() => {
+  const out = [];
+  for (const svg of document.querySelectorAll('svg.i')) {
+    const el = svg.parentElement; if (!el || !el.offsetParent) continue;
+    const r = svg.getBoundingClientRect(); if (!r.width) continue;
+    let t = null;
+    for (const n of el.childNodes) {
+      if (n.nodeType === 3 && n.nodeValue.trim()) { const rg = document.createRange(); rg.selectNodeContents(n); t = rg.getClientRects()[0]; if (t) break; }
+      if (n.nodeType === 1 && n !== svg && !n.querySelector('svg') && n.textContent.trim() && getComputedStyle(n).display !== 'block') {
+        const rr = n.getBoundingClientRect(); if (rr.height && rr.height < 40) { t = rr; break; } }
+    }
+    if (!t) continue;
+    const d = (r.top + r.height / 2) - (t.top + t.height / 2);
+    if (Math.abs(d) >= 1.5) out.push(Math.round(d * 10) / 10 + 'px: ' + el.tagName + '.' + el.className + ' ' + el.textContent.trim().slice(0, 30));
+  }
+  return out;
+}"""
+
+
+def test_icons_sit_on_the_line_with_their_text(browser, app):
+    page = open_page(browser, app)
+    off = []
+    def check(where):
+        page.wait_for_timeout(500)
+        off.extend(where + ": " + x for x in page.evaluate(ICONS_OFF_THE_LINE))
+    check("the page")
+    for panel in ("documents", "canvas", "home", "plugins", "inbox", "info", "changes", "machines"):
+        page.evaluate(f"openPanel('{panel}')")
+        check(panel)
+    for tab in ("general", "remote", "secrets", "backups", "browser"):
+        page.evaluate(f"openPanel('settings', '{tab}')")
+        check("settings " + tab)
+    assert off == [] and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

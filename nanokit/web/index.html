@@ -1360,8 +1360,10 @@ main.welcome #composer { margin-bottom: 30vh; }
 .st-pane > .section:last-child { margin-bottom: 6px; }
 .st-pane .lead { margin: 0 0 14px; font-size: 12px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
 /* Settings → Remote */
-.rm-note { display: flex; gap: 6px; align-items: flex-start; }
-.rm-note .i { flex: none; margin-top: 2px; }
+.rm-note { display: block; position: relative; padding-left: 22px; }          /* text and <code> flow as one paragraph */
+.rm-note > .i:first-child { position: absolute; left: 0; top: calc((1lh - 16px) / 2); }
+.dc-bar button.primary, .rm-form button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.dc-bar button.primary .i, .rm-form button .i { width: 14px; height: 14px; }
 .rm-line { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 26px; }
 .rm-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: color-mix(in srgb, var(--fg) 30%, transparent); }
 .rm-dot.on { background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 22%, transparent); }
