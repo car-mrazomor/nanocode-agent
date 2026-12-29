@@ -814,6 +814,24 @@ def test_a_terminal_and_files_on_this_machine(browser, app):
     page.context.close()
 
 
+def test_secrets_go_in_and_never_come_back(browser, app, monkeypatch):
+    monkeypatch.setenv("NANOCODE_VAULT", "file")
+    page = open_page(browser, app)
+    page.evaluate("openPanel('settings', 'secrets')")
+    until(page, "!!document.querySelector('#vtForm')")
+    page.fill("#vtName", "github_token")
+    page.fill("#vtValue", "ghp_supersecret_42")
+    page.fill("#vtNote", "pushing to GitHub")
+    page.click("#vtForm button[type=submit]")
+    until(page, "document.querySelector('#toolBody .rm-devs') && document.querySelector('#toolBody .rm-devs').textContent.includes('$GITHUB_TOKEN')")
+    assert "pushing to GitHub" in page.inner_text("#toolBody .rm-devs") and "ghp_" not in page.content()
+    page.once("dialog", lambda d: d.accept())
+    page.click("#toolBody [data-del=GITHUB_TOKEN]")
+    until(page, "!document.querySelector('#toolBody .rm-devs')")
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
@@ -853,7 +871,7 @@ def test_settings_has_a_tab_for_each_part(browser, app):
     page.click("#settingsBtn")
     until(page, "!!document.querySelector('#toolBody .st-tab.on')")
     tabs = [t.strip() for t in page.locator("#toolBody .st-tab").all_inner_texts()]
-    assert tabs == ["General", "Providers", "Chats", "Remote", "Shortcuts", "This browser"]
+    assert tabs == ["General", "Providers", "Chats", "Remote", "Secrets", "Shortcuts", "This browser"]
     assert page.locator(".st-tab.on").inner_text().strip() == "General" and page.locator("#providerBtn").count() == 1
     page.click('.st-tab[data-tab="providers"]')
     until(page, "!!document.querySelector('#provBox .card, #provBox .prov, #provBox button')")

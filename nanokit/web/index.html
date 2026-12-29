@@ -5914,6 +5914,7 @@ const SETTINGS_TABS = [
   { id: "providers", label: "Providers", icon: "cpu" },
   { id: "chats", label: "Chats", icon: "chat" },
   { id: "remote", label: "Remote", icon: "globe" },
+  { id: "secrets", label: "Secrets", icon: "key" },
   { id: "shortcuts", label: "Shortcuts", icon: "type" },
   { id: "browser", label: "This browser", icon: "key" },
 ];
@@ -5944,8 +5945,45 @@ async function settingsPanel(out, tab, focus) {
   }
   if (tab === "chats") return settingsChats(pane, redraw);
   if (tab === "remote") return settingsRemote(pane);
+  if (tab === "secrets") return settingsSecrets(pane);
   if (tab === "shortcuts") return settingsShortcuts(pane);
   if (tab === "browser") return settingsBrowser(pane);
+}
+// Settings → Secrets (nanokit/vault.py over /v1/vault): keys and tokens the model uses as $NAME in its commands,
+// without ever seeing them. The page only sends values: it never gets one back.
+async function settingsSecrets(pane) {
+  if (!pane.isConnected) return;
+  let v;
+  try { v = await api("GET", "/v1/vault"); } catch (e) { pane.innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return; }
+  const where = { keychain: "the macOS Keychain", "secret-tool": "your system's keyring (Secret Service)", file: "~/.nanocode/vault.json, readable only by you" }[v.backend] || v.backend;
+  pane.innerHTML = '<p class="lead">API keys, tokens and passwords the model can use without seeing them: its commands get each one as <code>$NAME</code>, and if one ever shows up in what a command prints, the model sees <code>[secret NAME]</code> instead.</p>' +
+    '<p class="desc rm-note">' + icon("shield") + " Kept in " + esc(where) + ". The values never come back to this page: you can replace or delete one.</p>" +
+    '<div class="section"><h3>Add or replace</h3><div class="card"><form class="rm-form" id="vtForm" autocomplete="off">' +
+    '<input id="vtName" placeholder="NAME, like GITHUB_TOKEN" spellcheck="false" style="flex:1 1 160px;text-transform:uppercase">' +
+    '<input id="vtValue" type="password" placeholder="Its value" autocomplete="new-password" style="flex:2 1 220px">' +
+    '<input id="vtNote" placeholder="What it\'s for (the model sees this)" style="flex:1 1 100%"><button type="submit" class="primary">Save</button></form></div></div>' +
+    '<div class="section"><h3>In the vault' + (v.data.length ? " · " + v.data.length : "") + '</h3><div class="card">' +
+    (v.data.length ? '<div class="rm-devs">' + v.data.map((x) => '<div class="rm-dev"><div><b><code>$' + esc(x.name) + "</code></b><span>" + esc(x.note || "no note") + " · " + x.length + " characters · saved " + esc(ago(x.updated)) +
+      '</span></div><button type="button" data-edit="' + esc(x.name) + '">Replace</button><button class="danger" data-del="' + esc(x.name) + '">Delete</button></div>').join("") + "</div>"
+      : '<div class="empty-note" style="padding:6px 0">No secrets yet.</div>') + "</div></div>";
+  pane.querySelector("#vtForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const name = pane.querySelector("#vtName").value.trim().toUpperCase(), value = pane.querySelector("#vtValue").value;
+    if (!name || !value) return toast("Give a name and a value", "error");
+    try { await api("POST", "/v1/vault", { name, value, note: pane.querySelector("#vtNote").value }); toast("Saved $" + name, "success"); }
+    catch (err) { return toast(err.message, "error"); }
+    settingsSecrets(pane);
+  };
+  for (const b of pane.querySelectorAll("[data-edit]")) b.onclick = () => {
+    const x = v.data.find((d) => d.name === b.dataset.edit);
+    pane.querySelector("#vtName").value = x.name; pane.querySelector("#vtNote").value = x.note || "";
+    pane.querySelector("#vtValue").focus();
+  };
+  for (const b of pane.querySelectorAll("[data-del]")) b.onclick = async () => {
+    if (!confirm("Delete $" + b.dataset.del + " from the vault?")) return;
+    try { await api("DELETE", "/v1/vault/" + encodeURIComponent(b.dataset.del)); } catch (err) { toast(err.message, "error"); }
+    settingsSecrets(pane);
+  };
 }
 // Settings → Remote: reach this nanocode from your phone or anywhere. A password to sign in with (each device gets
 // its own token, listed below, signed out one by one), and a tunnel that gives the server an https address.

@@ -1756,6 +1756,20 @@ def show_tool_result(text, is_error):
     out(f"     {color}{first}{more}{RESET}")
 
 
+ENV_SOURCES = []   # fns -> {name: value}: more environment for the commands the model runs (the vault's secrets)
+REDACTORS = []     # fns(text) -> text: applied to every tool's output before the model sees it
+
+
+def command_env():
+    env = {}
+    for source in ENV_SOURCES:
+        try:
+            env.update(source() or {})
+        except Exception as e:
+            log_error(e)
+    return env
+
+
 async def run_tool(name, args):
     """Runs a tool by name; never raises. Returns (text, is_error)."""
     entry = TOOLS.get(name) or MCP_TOOLS.get(name)
@@ -1798,6 +1812,11 @@ async def run_tool(name, args):
                  if isinstance(a, str) and a.strip()]
         if extra:                              # e.g. type errors after an edit, a formatter's note
             text = text + "\n\n" + "\n\n".join(extra)
+    for redact in REDACTORS:                   # e.g. the vault's secrets, never shown to the model
+        try:
+            text = redact(text)
+        except Exception as e:
+            log_error(e)
     if is_error:
         st.turn_errors += 1
     key = TOOL_PREVIEW.get(name)
@@ -2186,7 +2205,8 @@ async def tool_bash(args):
     timeout = min(max(int(args.get("timeout") or 120), 1), 600)
     if not await allowed("bash", command):
         return denied()
-    env = {**os.environ, "PAGER": "cat", "GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "NO_COLOR": "1"}
+    env = {**os.environ, "PAGER": "cat", "GIT_PAGER": "cat", "GIT_TERMINAL_PROMPT": "0", "NO_COLOR": "1",
+           **command_env()}
     extra = {"start_new_session": True} if os.name != "nt" else {}
     command = await wrapped_command(command)
     proc = await asyncio.create_subprocess_shell(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,

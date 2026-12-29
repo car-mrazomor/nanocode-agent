@@ -532,6 +532,21 @@ class ApiServer:
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
         if parts[:2] in (["v1", "machines"], ["v1", "terminals"]):
             return await self.machines(method, parts[1], parts[2:], query, body, writer, reader)
+        if parts[:2] == ["v1", "vault"]:            # secrets: names and notes out, values only in
+            from nanokit import vault
+            try:
+                if len(parts) == 2 and method == "GET":
+                    return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(vault.listing), "backend": vault.backend()})
+                if len(parts) == 2 and method == "POST":
+                    data = parse_json(body)
+                    return await write_json(writer, 200, await asyncio.to_thread(vault.put, data.get("name"), data.get("value"), data.get("note")))
+                if len(parts) == 3 and method == "DELETE":
+                    await asyncio.to_thread(vault.remove, parts[2])
+                    return await write_json(writer, 200, {"name": parts[2], "deleted": True})
+            except KeyError:
+                raise ApiError(404, "no such secret", "not_found") from None
+            except vault.VaultError as e:
+                raise ApiError(400, str(e)) from None
         if parts[:2] == ["v1", "canvas"]:
             return await self.canvas(method, parts[2:], body, writer)
         if parts[:2] == ["v1", "documents"]:

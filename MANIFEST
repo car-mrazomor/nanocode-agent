@@ -52,6 +52,7 @@ nanokit/snapshots.py
 nanokit/stats.py
 nanokit/themes.py
 nanokit/trajectories.py
+nanokit/vault.py
 nanokit/voice.py
 nanokit/web_tools.py
 nanokit/web.py

@@ -114,7 +114,7 @@ async def shell_start(name, command):
         handle = open(log, "ab")
         info["proc"] = await asyncio.create_subprocess_shell(
             command, stdin=subprocess.PIPE, stdout=handle, stderr=subprocess.STDOUT, cwd=cwd,
-            env={**os.environ, "PAGER": "cat", "GIT_PAGER": "cat"}, **extra)
+            env={**os.environ, "PAGER": "cat", "GIT_PAGER": "cat", **nc.command_env()}, **extra)
         info["handle"] = handle
     nc.st.shells[name] = info
     return info
