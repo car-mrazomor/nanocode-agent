@@ -1968,6 +1968,20 @@ input[type="color"]::-moz-color-swatch { border: none; border-radius: 50%; }
 /* ── Connect (the API key) ── */
 #login { position: fixed; inset: 0; z-index: 1080; display: none; align-items: flex-start; justify-content: center; padding: 15vh 16px 16px; background: rgba(0, 0, 0, .5); }
 #login.show { display: flex; }
+/* Invited people (Settings → Remote → People): what's the owner's is hidden; a viewer reads along */
+body.role-editor [data-panel="email"], body.role-editor [data-panel="cookbook"], body.role-editor [data-panel="notes"],
+body.role-editor [data-panel="machines"], body.role-editor [data-panel="ports"],
+body.role-viewer [data-panel="email"], body.role-viewer [data-panel="cookbook"], body.role-viewer [data-panel="notes"],
+body.role-viewer [data-panel="machines"], body.role-viewer [data-panel="ports"] { display: none !important; }
+body.role-viewer #box, body.role-viewer #newBtn, body.role-viewer .rail-btn.new { display: none !important; }
+#viewerNote { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 14px; border: 1px dashed var(--border); border-radius: 12px;
+  color: color-mix(in srgb, var(--fg) 60%, transparent); font-size: 13px; background: var(--panel); }
+#viewerNote[hidden] { display: none; }
+#viewerNote .i { width: 15px; height: 15px; }
+.theme-win select.rm-role { flex: none; width: auto; height: 28px; font-size: 12px; padding: 0 8px; }
+.theme-win .rm-form select.rm-role { height: auto; align-self: stretch; font-size: 13px; }
+.rm-link { display: flex; gap: 6px; align-items: center; margin-top: 8px; }
+.rm-link input { flex: 1; min-width: 0; font-size: 12px; }
 .login-card {
   position: relative; z-index: 1; width: 360px; max-width: 90vw; padding: 2rem; background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
   animation: modal-enter .25s ease-out; box-shadow: 0 8px 32px rgba(0, 0, 0, .45);
@@ -2970,6 +2984,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <div id="composer">
     <button id="scrollBtn" title="Scroll to bottom" aria-label="Scroll to bottom"><svg class="i"><use href="#i-down"/></svg></button>
     <div id="slash" class="pop up" hidden></div>
+    <div id="viewerNote" hidden><svg class="i"><use href="#i-eye"/></svg> You were invited as a viewer: you can read along, not write.</div>
     <div id="box">
       <div class="ctop">
         <textarea id="input" rows="1" placeholder="Message nanocode…  (/ for commands)" aria-label="Message"></textarea>
@@ -5131,6 +5146,7 @@ function buildNav() {
   }
 }
 function openPanel(id, arg) {
+  if (invited() && OWNER_PANELS.includes(id)) return toast("That's the owner's: you were invited as " + (state.role === "editor" ? "an editor" : "a viewer"), "warning");
   if (id === "theme") return openTheme();
   if (id === "notes") return toggleNotes(undefined, "notes");
   if (id === "notebooks") return toggleNotes(undefined, "books");
@@ -5945,10 +5961,11 @@ const SETTINGS_TABS = [
   { id: "browser", label: "This browser", icon: "key" },
 ];
 async function settingsPanel(out, tab, focus) {
-  if (!SETTINGS_TABS.some((t) => t.id === tab)) tab = store.get("nanocode.settings.tab");
-  if (!SETTINGS_TABS.some((t) => t.id === tab)) tab = "general";
+  const TABS = invited() ? SETTINGS_TABS.filter((t) => !OWNER_TABS.includes(t.id)) : SETTINGS_TABS;
+  if (!TABS.some((t) => t.id === tab)) tab = store.get("nanocode.settings.tab");
+  if (!TABS.some((t) => t.id === tab)) tab = "general";
   store.set("nanocode.settings.tab", tab);
-  out.innerHTML = '<div class="st-tabs" role="tablist" aria-label="Settings">' + SETTINGS_TABS.map((t) =>
+  out.innerHTML = '<div class="st-tabs" role="tablist" aria-label="Settings">' + TABS.map((t) =>
     '<button class="st-tab' + (t.id === tab ? " on" : "") + '" role="tab" data-tab="' + t.id + '" aria-selected="' + (t.id === tab) +
     '" tabindex="' + (t.id === tab ? 0 : -1) + '">' + icon(t.icon) + esc(t.label) + "</button>").join("") +
     '</div><div class="st-pane" role="tabpanel"></div>';
@@ -6066,6 +6083,20 @@ async function settingsRemote(pane) {
     if (done) toast(done, "success");
     settingsRemote(pane);
   };
+  const signOutHere = () => { store.set("nanocode.key", null); state.key = null; setRole(null); askKey(""); };
+  if (r.role && r.role !== "owner") {                         // someone you invited: who they are here, and signing out
+    const me = r.devices[0] || {};
+    pane.innerHTML = '<p class="lead">You joined this nanocode as <b>' + esc(me.name || "") + "</b>, " + (r.role === "editor" ? "an editor: you can chat and work on documents, boards and apps." : "a viewer: you can read along.") +
+      ' Its settings, providers, secrets and machines are the owner\'s.</p><div class="actions"><button class="danger" id="rmLeave">Sign out</button></div>';
+    pane.querySelector("#rmLeave").onclick = async () => {
+      if (!confirm("Sign this browser out? You'll need a new invite link to come back.")) return;
+      try { await api("POST", "/v1/remote/devices/" + encodeURIComponent(me.id) + "/sign-out", {}); } catch (e) { return toast(e.message, "error"); }
+      signOutHere();
+    };
+    return;
+  }
+  const roleName = { editor: "Editor", viewer: "Viewer" };
+  const people = r.devices.filter((d) => d.role !== "owner"), mine = r.devices.filter((d) => d.role === "owner");
   const dot = { on: "on", starting: "starting", failed: "failed" }[t.status] || "off";
   const tunnelName = { cloudflared: "Cloudflare tunnel", tailscale: "Tailscale", custom: "Your own address" }[t.kind] || "";
   pane.innerHTML = '<p class="lead">Use nanocode from your phone or any other device: set a password, then open the address below there and sign in.</p>' +
@@ -6089,12 +6120,39 @@ async function settingsRemote(pane) {
       '<form class="rm-form" id="rmOwnForm"><input id="rmOwn" placeholder="Or your own: https://nanocode.example.com (a proxy to port ' + esc(String(location.port || "")) + ')"><button type="submit">Use</button></form>' : "") +
     "</div></div>" +
     '<div class="section"><h3>3 · Signed-in devices</h3><div class="card">' +
-      (r.devices.length ? '<div class="rm-devs">' + r.devices.slice().reverse().map((d) => '<div class="rm-dev"><div><b>' + esc(d.name || "a browser") + "</b>" +
+      (mine.length ? '<div class="rm-devs">' + mine.slice().reverse().map((d) => '<div class="rm-dev"><div><b>' + esc(d.name || "a browser") + "</b>" +
         (d.id === r.this_device ? ' <span class="rm-you">this browser</span>' : "") + "<span>signed in " + esc(ago(d.created)) + " · last used " + esc(ago(d.seen)) +
         (d.address ? " · " + esc(d.address) : "") + '</span></div><button class="danger" data-out="' + esc(d.id) + '">Sign out</button></div>').join("") + "</div>" +
         '<div class="actions"><button id="rmAllOut" class="danger">Sign out every device</button></div>'
         : '<div class="empty-note" style="padding:6px 0">No device has signed in with the password yet.</div>') +
+    "</div></div>" +
+    '<div class="section"><h3>4 · People</h3><div class="card"><p class="desc" style="margin-top:0">Invite someone with a link: they join under their name. <b>Editors</b> chat and work on documents, boards and apps (the model runs commands for them as it does for you); <b>viewers</b> read along. Neither sees your settings, providers, secrets, backups, machines, email or notes.</p>' +
+      '<form class="rm-form" id="rmInvForm"><select id="rmInvRole" class="rm-role"><option value="editor">Editor</option><option value="viewer">Viewer</option></select><input id="rmInvNote" placeholder="Who it\'s for (only you see it)"><button type="submit" class="primary">' + icon("link") + " Make an invite link</button></form>" +
+      '<div id="rmInvMade"></div>' +
+      (r.invites.length ? '<div class="rm-devs">' + r.invites.slice().reverse().map((i) => '<div class="rm-dev"><div><b>Invite' + (i.note ? " · " + esc(i.note) : "") + "</b><span>" + roleName[i.role] + " · made " + esc(ago(i.created)) +
+        " · works until " + esc(new Date(i.expires * 1000).toLocaleDateString()) + " · " + (i.uses - i.used) + " use" + (i.uses - i.used === 1 ? "" : "s") + ' left</span></div><button class="danger" data-revoke="' + esc(i.id) + '">Cancel it</button></div>').join("") + "</div>" : "") +
+      (people.length ? '<div class="rm-devs">' + people.slice().reverse().map((d) => '<div class="rm-dev"><div><b>' + esc(d.name || "someone") + "</b><span>joined " + esc(ago(d.created)) + " · last here " + esc(ago(d.seen)) + "</span></div>" +
+        '<select class="rm-role" data-role="' + esc(d.id) + '"><option value="editor"' + (d.role === "editor" ? " selected" : "") + '>Editor</option><option value="viewer"' + (d.role === "viewer" ? " selected" : "") + ">Viewer</option></select>" +
+        '<button class="danger" data-out="' + esc(d.id) + '">Remove</button></div>').join("") + "</div>"
+        : '<div class="empty-note" style="padding:6px 0">Nobody has joined yet.</div>') +
     "</div></div>";
+  const inv = pane.querySelector("#rmInvForm");
+  inv.onsubmit = async (e) => {
+    e.preventDefault();
+    let made;
+    try { made = await api("POST", "/v1/remote/invites", { role: pane.querySelector("#rmInvRole").value, note: pane.querySelector("#rmInvNote").value }); }
+    catch (err) { return toast(err.message, "error"); }
+    const base = (t.status === "on" && t.url ? t.url.replace(/\/$/, "") : location.origin) + "/";
+    const link = base + "#invite=" + made.code;
+    await settingsRemote(pane);
+    const box = pane.querySelector("#rmInvMade");
+    box.innerHTML = '<div class="rm-link"><input readonly><button type="button" title="Copy the link">' + icon("copy") + '</button></div><p class="desc">Send it to them: it works once, for a week, and is shown only now.' +
+      (t.status === "on" ? "" : " Nothing reaches this computer from outside yet: start an address above (2) first, or they can only open it here.") + "</p>";
+    box.querySelector("input").value = link;
+    wireCopy(box.querySelector("button"), () => link);
+  };
+  for (const b of pane.querySelectorAll("[data-revoke]")) b.onclick = () => call("invites/" + encodeURIComponent(b.dataset.revoke) + "/revoke", {}, "Cancelled: that link doesn't work any more");
+  for (const sel of pane.querySelectorAll("[data-role]")) sel.onchange = () => call("devices/" + encodeURIComponent(sel.dataset.role) + "/role", { role: sel.value }, "Now " + (sel.value === "editor" ? "an editor" : "a viewer"));
   const pw = pane.querySelector("#rmPwForm");
   if (pw) pw.onsubmit = (e) => { e.preventDefault(); const v = pane.querySelector("#rmPw").value; if (v) call("password", { password: v }, r.password_set ? "Password changed: every device was signed out" : "Password set"); };
   const off = pane.querySelector("#rmPwOff");
@@ -6120,12 +6178,12 @@ async function settingsRemote(pane) {
     const me = b.dataset.out === r.this_device;
     if (me && !(confirm("Sign this browser out?"))) return;
     await call("devices/" + encodeURIComponent(b.dataset.out) + "/sign-out", {}, me ? "" : "Signed out");
-    if (me) { store.set("nanocode.key", null); state.key = null; askKey(""); }
+    if (me) signOutHere();
   };
   const all = pane.querySelector("#rmAllOut");
   if (all) all.onclick = async () => { if (confirm("Sign out every device that signed in with the password" + (owner ? "" : ", this one too") + "?")) {
     await call("devices/sign-out-all", {}, "Every device was signed out");
-    if (!owner) { store.set("nanocode.key", null); state.key = null; askKey(""); }
+    if (!owner) signOutHere();
   } };
   if (t.status === "starting") setTimeout(() => settingsRemote(pane), 1500);
 }
@@ -7090,6 +7148,7 @@ async function connect(key) {
   b.disabled = true; b.textContent = "Connecting"; b.insertBefore(spin, b.firstChild);
   try {
     await api("GET", "/v1/capabilities");
+    setRole(await api("GET", "/v1/me").catch(() => ({ role: "owner" })));
     store.set("nanocode.key", key);
     $("login").classList.remove("show");
     await loadWorkspace();
@@ -7114,8 +7173,45 @@ $("loginForm").onsubmit = (e) => {
   e.preventDefault();
   const v = login.password ? $("key").value : $("key").value.trim();
   if (!v) return;
+  if (login.invite) return join(v);
   login.password ? signIn(v) : connect(v);
 };
+// An invite link (Settings → Remote → People): #invite=<code>. You join under your name, with the role it gives.
+function askJoin(message) {
+  $("login").classList.add("show");
+  $("loginLabel").textContent = "Join nanocode";
+  $("loginHint").textContent = "You've been invited. Your name, as the others here will see it:";
+  const k = $("key");
+  k.type = "text"; k.placeholder = "Your name"; k.autocomplete = "name";
+  $("connectBtn").textContent = "Join"; $("connectBtn").disabled = false;
+  $("loginSwitch").hidden = true;
+  $("loginError").textContent = message || "";
+  if (!matchMedia("(pointer: coarse)").matches) k.focus();
+}
+async function join(name) {
+  const b = $("connectBtn");
+  b.disabled = true; b.textContent = "Joining";
+  try {
+    const res = await fetch("/v1/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: login.invite, name }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { askJoin((data.error && data.error.message) || "Can't join (" + res.status + ")"); return; }
+    login.invite = null;
+    const k = $("key"); k.value = ""; k.type = "password"; k.autocomplete = "off";
+    await connect(data.token);
+    toast("You joined as " + (data.device.role === "viewer" ? "a viewer: you can read along" : "an editor"), "success");
+  } catch (e) { askJoin("Can't reach nanocode: " + e.message); }
+}
+// Invited people: editors chat and work on documents, boards and apps; viewers read along. Neither sees your
+// settings, providers, secrets, backups, machines, email, notes or the cookbook (the server refuses them too).
+const OWNER_PANELS = ["email", "cookbook", "notes", "machines", "ports"], OWNER_TABS = ["providers", "chats", "secrets", "backups"];
+function setRole(me) {
+  state.role = (me && me.role) || "owner";
+  state.me = me || {};
+  document.body.classList.toggle("role-editor", state.role === "editor");
+  document.body.classList.toggle("role-viewer", state.role === "viewer");
+  $("viewerNote").hidden = state.role !== "viewer";
+}
+const invited = () => state.role === "editor" || state.role === "viewer";
 $("loginSwitch").onclick = () => { $("loginError").textContent = ""; loginMode(!login.password); $("key").value = ""; $("key").focus(); };
 $("send").onclick = submit;
 $("stop").onclick = stop;
@@ -10878,8 +10974,9 @@ document.addEventListener("visibilitychange", () => {
 
 // `nanocode web` opens this page with the key in the address's #fragment (never sent to the server).
 const fromHash = new URLSearchParams(location.hash.slice(1)).get("key");
-if (fromHash) history.replaceState(null, "", location.pathname);
-const saved = fromHash || store.get("nanocode.key");
+login.invite = new URLSearchParams(location.hash.slice(1)).get("invite");
+if (fromHash || login.invite) history.replaceState(null, "", location.pathname);
+const saved = login.invite ? null : fromHash || store.get("nanocode.key");
 // The theme the head script picked is painted; now its background and effects can start (the page exists).
 (function bootTheme() {
   const s = Theme.saved();
@@ -10888,7 +10985,7 @@ const saved = fromHash || store.get("nanocode.key");
   Theme.applyBubbles(state.bubbles);
 })();
 setDetail(detail());
-if (saved) connect(saved); else askKey("");
+if (saved) connect(saved); else if (login.invite) askJoin(""); else askKey("");
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
 <script>

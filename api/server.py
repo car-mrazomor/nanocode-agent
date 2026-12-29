@@ -460,6 +460,15 @@ class ApiServer:
                                                   "login": remote is not None and remote.password_set()})
         if method == "POST" and path == "/v1/login":     # a password for a device token (Settings → Remote)
             return await self.login(headers, body, writer)
+        if method == "POST" and path == "/v1/join":      # an invite link's code and a name for a device token
+            if remote is None:
+                raise ApiError(404, "joining needs nanokit/remote.py: nanocode update", "not_found")
+            data = parse_json(body)
+            try:
+                joined = await asyncio.to_thread(remote.join, data.get("code"), data.get("name"), client_address(headers))
+            except remote.RemoteError as e:
+                raise ApiError(e.status, str(e), "authentication_error" if e.status in (401, 429) else "invalid_request_error") from None
+            return await write_json(writer, 200, joined)
         if method == "GET" and path.startswith("/a/"):   # an app's page: its signed link is the key, to it only
             from nanokit import apps, widgets
             bits = path.split("/")[2:]
@@ -489,6 +498,12 @@ class ApiServer:
             return await writer.drain()
         who = self.check_auth(headers)          # None: the API key; else the device that signed in with the password
         parts = path.strip("/").split("/")
+        role = remote.role_of(who) if who and remote is not None else "owner"
+        if role != "owner":
+            people_gate(role, method, parts, who)
+        if method == "GET" and path == "/v1/me":
+            return await write_json(writer, 200, {"role": role, "name": who.get("name") if who and role != "owner" else None,
+                                                  "device": who["id"] if who else None})
         if method == "GET" and path == "/v1/models":
             return await write_json(writer, 200, {"object": "list", "data": [
                 {"id": "nanocode", "object": "model", "created": int(time.time()), "owned_by": "nanocode",
@@ -759,7 +774,7 @@ class ApiServer:
             if mode not in (None, "plan", "build"):
                 raise ApiError(400, "mode is plan or build")
             if data.get("command"):                  # a slash command, like typing it in the terminal
-                text = web_command(data.get("input"))
+                text = web_command(data.get("input"), True if role != "owner" else None)
                 run = self.start(text, session_id, command=True, confirmed=bool(data.get("confirmed")), mode=mode)
                 return await write_json(writer, 202, {"run_id": run.id, "status": "started"})
             prompt, history, instructions, images = api_prompt(data.get("input"), data.get("instructions"))
@@ -1014,6 +1029,9 @@ class ApiServer:
         try:
             if not rest and method == "GET":
                 return await write_json(writer, 200, self.remote_state(who))
+            if rest == ["invites"] and method == "POST":
+                made = await asyncio.to_thread(remote.invite, data.get("role"), data.get("note"), data.get("days") or 7, data.get("uses") or 1)
+                return await write_json(writer, 200, made)
             if method != "POST":
                 raise ApiError(404, "not found", "not_found")
             if who and rest[:1] in (["password"], ["tunnel"]):
@@ -1032,6 +1050,12 @@ class ApiServer:
                     if not remote.password_set() and not data.get("without_password"):
                         raise remote.RemoteError("set a password first: it's how your other devices sign in")
                     await self.tunnel.start(kind, self.port, data.get("url"))
+            elif len(rest) == 3 and rest[0] == "invites" and rest[2] == "revoke":
+                await asyncio.to_thread(remote.revoke_invite, rest[1])
+            elif len(rest) == 3 and rest[0] == "devices" and rest[2] == "role":
+                if who and rest[1] == who["id"]:
+                    raise ApiError(400, "you can't change your own role")
+                await asyncio.to_thread(remote.set_role, rest[1], data.get("role"))
             elif rest == ["devices", "sign-out-all"]:
                 await asyncio.to_thread(remote.sign_out_all)
             elif len(rest) == 3 and rest[0] == "devices" and rest[2] == "sign-out":
@@ -1256,8 +1280,12 @@ class ApiServer:
         raise ApiError(404, "not found", "not_found")
 
     def remote_state(self, who):
-        return {**remote.state(self.tunnel), "signed_in_with": "password" if who else "key",
-                "this_device": who["id"] if who else None}
+        state = {**remote.state(self.tunnel), "signed_in_with": "password" if who else "key",
+                 "this_device": who["id"] if who else None, "role": remote.role_of(who)}
+        if state["role"] != "owner":              # invited people see their own device, nothing else
+            state.update(devices=[d for d in state["devices"] if d["id"] == who["id"]], invites=[],
+                         tunnel={"status": state["tunnel"].get("status"), "kind": None, "url": None, "available": {}})
+        return state
 
     async def email(self, method, rest, query, body, writer):
         """The page's mailbox (nanokit/email.py: the same IMAP/SMTP as the model's email tools): folders, a list,
@@ -2499,6 +2527,27 @@ def api_settings(host=None, port=None):
         nc.st.config["api"] = {**cfg, "key": key}
         nc.save_config()
     return host, port, key
+
+
+# What the people you invited (Settings → Remote → People) can't reach: your settings and accounts.
+OWNER_ONLY = {"vault", "backups", "machines", "terminals", "provider", "providers", "email", "cookbook", "ports", "notes",
+              "context", "sessions/delete"}
+
+
+def people_gate(role, method, parts, who):
+    """ApiError (403) for what an editor or a viewer may not do. Editors chat and work on documents, boards and apps;
+    viewers read. Neither reaches settings, providers, secrets, backups, machines, email or deleting chats."""
+    top = "/".join(parts[1:3]) if parts[1:3] == ["sessions", "delete"] else (parts[1] if len(parts) > 1 else "")
+    own_sign_out = parts[:3] == ["v1", "remote", "devices"] and parts[3:] == [who["id"], "sign-out"]
+    if top in OWNER_ONLY:
+        raise ApiError(403, f"you were invited as {'an editor' if role == 'editor' else 'a viewer'}: this is for the owner",
+                       "permission_error")
+    if top == "remote" and method != "GET" and not own_sign_out:
+        raise ApiError(403, "only the owner manages who has access", "permission_error")
+    if role == "editor" and method == "DELETE" and top == "sessions":
+        raise ApiError(403, "only the owner deletes chats", "permission_error")
+    if role == "viewer" and method not in ("GET", "HEAD") and not own_sign_out and parts[:2] != ["v1", "log"]:
+        raise ApiError(403, "you were invited as a viewer: you can read along, not change anything", "permission_error")
 
 
 async def auto_backups():

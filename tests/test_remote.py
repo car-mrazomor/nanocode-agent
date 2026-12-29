@@ -116,6 +116,62 @@ def test_signing_in_over_http_and_what_a_device_may_change():
     with_server(test)
 
 
+def test_invite_links_and_roles():
+    made = remote.invite("editor", "Ana")
+    assert made["code"].startswith(remote.INVITE_PREFIX) and [i["id"] for i in remote.invites()] == [made["id"]]
+    with pytest.raises(remote.RemoteError, match="name"):
+        remote.join(made["code"], "  ")
+    joined = remote.join(made["code"], "Ana  Lopez")
+    assert joined["device"]["name"] == "Ana Lopez" and joined["device"]["role"] == "editor"
+    with pytest.raises(remote.RemoteError, match="doesn't work"):          # once only
+        remote.join(made["code"], "Bob")
+    assert remote.invites() == []
+    with pytest.raises(remote.RemoteError):
+        remote.invite("owner")
+    device = remote.device_for(joined["token"])
+    assert remote.role_of(device) == "editor" and remote.role_of(None) == "owner"
+    remote.set_role(device["id"], "viewer")
+    assert remote.role_of(remote.device_for(joined["token"])) == "viewer"
+    remote.set_password("correct horse battery")                            # people you invited stay signed in
+    remote.sign_out_all()
+    assert remote.device_for(joined["token"]) is not None
+    other = remote.invite("viewer")
+    remote.revoke_invite(other["id"])
+    with pytest.raises(remote.RemoteError):
+        remote.join(other["code"], "Cy")
+
+
+def test_what_invited_people_may_do_over_http():
+    async def test(port, api):
+        status, _, body = await request(port, "POST", "/v1/remote/invites", {"role": "editor", "note": "Ana"})
+        code = json.loads(body)["code"]
+        assert (await request(port, "POST", "/v1/join", {"code": "nci_wrong", "name": "X"}, key=None))[0] == 401
+        status, _, body = await request(port, "POST", "/v1/join", {"code": code, "name": "Ana"}, key=None)
+        ana = json.loads(body)["token"]
+        me = json.loads((await request(port, "GET", "/v1/me", key=ana))[2])
+        assert me["role"] == "editor" and me["name"] == "Ana"
+        assert json.loads((await request(port, "GET", "/v1/me"))[2])["role"] == "owner"
+        for method, path in (("GET", "/v1/vault"), ("GET", "/v1/backups"), ("GET", "/v1/machines"), ("GET", "/v1/providers"),
+                             ("POST", "/v1/remote/invites"), ("DELETE", "/v1/sessions/abc"), ("POST", "/v1/sessions/delete")):
+            assert (await request(port, method, path, {} if method == "POST" else None, key=ana))[0] == 403, path
+        assert (await request(port, "GET", "/v1/documents", key=ana))[0] == 200
+        status, _, body = await request(port, "POST", "/v1/documents", {"title": "Plan"}, key=ana)
+        assert status == 200
+        seen = json.loads((await request(port, "GET", "/v1/remote", key=ana))[2])
+        assert seen["role"] == "editor" and len(seen["devices"]) == 1 and seen["invites"] == [] and seen["tunnel"]["url"] is None
+        status, _, body = await request(port, "POST", "/v1/remote/invites", {"role": "viewer"})
+        status, _, body = await request(port, "POST", "/v1/join", {"code": json.loads(body)["code"], "name": "Vic"}, key=None)
+        vic = json.loads(body)
+        assert (await request(port, "GET", "/v1/sessions", key=vic["token"]))[0] == 200
+        assert (await request(port, "POST", "/v1/documents", {"title": "No"}, key=vic["token"]))[0] == 403
+        assert (await request(port, "POST", "/v1/runs", {"input": "hi"}, key=vic["token"]))[0] == 403
+        status, _, _ = await request(port, "POST", f"/v1/remote/devices/{vic['device']['id']}/role", {"role": "editor"})
+        assert status == 200 and json.loads((await request(port, "GET", "/v1/me", key=vic["token"]))[2])["role"] == "editor"
+        assert (await request(port, "POST", f"/v1/remote/devices/{vic['device']['id']}/sign-out", {}, key=vic["token"]))[0] == 200
+        assert (await request(port, "GET", "/v1/me", key=vic["token"]))[0] == 401
+    with_server(test)
+
+
 @needs_sh
 def test_a_tunnel_needs_a_password_then_gives_an_address(tmp_path, monkeypatch):
     fake_bin(tmp_path, monkeypatch, "cloudflared", """

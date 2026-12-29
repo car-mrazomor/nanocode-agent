@@ -2,6 +2,9 @@
 
 - A password to sign in with, instead of pasting the API key. Each device that signs in gets a token of its own,
   listed in Settings → Remote, where it can be signed out. Changing the password signs every device out.
+- People: an invite link (Settings → Remote → People) lets someone join under their own name, as an editor (they
+  chat and work on documents, boards and apps, but can't reach settings, providers, secrets, backups, machines or
+  email) or a viewer (they read along). You can change their role or sign them out.
 - A tunnel that gives this server an https address: a Cloudflare quick tunnel (cloudflared, no account; a new
   address each start), Tailscale (`tailscale serve`: only your own devices on your tailnet), or an address of your
   own (a reverse proxy, ngrok…), only shown so it can be copied.
@@ -27,6 +30,8 @@ TRIES = 5                 # wrong passwords from one address in WINDOW seconds, 
 ALL_TRIES = 30            # from everywhere together (a tunnel can hide who's asking)
 WINDOW = 600
 TOKEN_PREFIX = "ncd_"
+INVITE_PREFIX = "nci_"
+INVITED = ("editor", "viewer")
 TUNNELS = ("cloudflared", "tailscale", "custom")
 URL_WAIT = 40             # seconds for a tunnel to say its address
 SCRYPT = {"n": 2 ** 14, "r": 8, "p": 1}
@@ -81,14 +86,14 @@ def set_password(password, current=None):
     data = load()
     salt = secrets.token_hex(16)
     data["password"] = {"salt": salt, "hash": _hash(password, salt), **SCRYPT, "set": time.time()}
-    data["devices"] = []
+    data["devices"] = [d for d in data.get("devices") or [] if d.get("role") in INVITED]   # people you invited stay
     save(data)
 
 
 def remove_password():
     data = load()
     data.pop("password", None)
-    data["devices"] = []
+    data["devices"] = [d for d in data.get("devices") or [] if d.get("role") in INVITED]
     save(data)
 
 
@@ -135,10 +140,8 @@ def login(password, name="", address=""):
         raise RemoteError("wrong password", 401)
     _failures.pop(address, None)
     token = TOKEN_PREFIX + secrets.token_urlsafe(32)
-    device = {"id": secrets.token_hex(6), "name": device_name(name), "created": time.time(), "seen": time.time(),
-              "address": address, "hash": hashlib.sha256(token.encode()).hexdigest()}
     data = load()
-    data["devices"] = (data.get("devices") or [])[-49:] + [device]
+    device = _new_device(data, token, device_name(name), address)
     save(data)
     return {"token": token, "device": public(device)}
 
@@ -157,7 +160,90 @@ def device_name(agent):
 
 
 def public(device):
-    return {k: device.get(k) for k in ("id", "name", "created", "seen", "address")}
+    return {**{k: device.get(k) for k in ("id", "name", "created", "seen", "address")}, "role": role_of(device)}
+
+
+def role_of(device):
+    """None (the API key) and devices that signed in with the password: "owner"; invited people: their role."""
+    return (device or {}).get("role") if (device or {}).get("role") in INVITED else "owner"
+
+
+# --- people: invite links ---
+
+def _new_device(data, token, name, address, role=None):
+    device = {"id": secrets.token_hex(6), "name": name, "created": time.time(), "seen": time.time(),
+              "address": address, "hash": hashlib.sha256(token.encode()).hexdigest(), **({"role": role} if role else {})}
+    owners = [d for d in data.get("devices") or [] if d.get("role") not in INVITED][-49:]
+    people = [d for d in data.get("devices") or [] if d.get("role") in INVITED][-199:]
+    data["devices"] = owners + people + [device]
+    return device
+
+
+def invite(role, note="", days=7, uses=1):
+    """A new invite link's code (shown once; only its hash is kept)."""
+    if role not in INVITED:
+        raise RemoteError("the role is editor or viewer")
+    code = INVITE_PREFIX + secrets.token_urlsafe(18)
+    entry = {"id": secrets.token_hex(5), "role": role, "note": " ".join(str(note or "").split())[:80],
+             "created": time.time(), "expires": time.time() + max(1, min(int(days or 7), 90)) * 86400,
+             "uses": max(1, min(int(uses or 1), 100)), "used": 0, "hash": hashlib.sha256(code.encode()).hexdigest()}
+    data = load()
+    data["invites"] = [i for i in data.get("invites") or [] if i["expires"] > time.time()][-49:] + [entry]
+    save(data)
+    return {**public_invite(entry), "code": code}
+
+
+def public_invite(entry):
+    return {k: entry.get(k) for k in ("id", "role", "note", "created", "expires", "uses", "used")}
+
+
+def invites():
+    return [public_invite(i) for i in load().get("invites") or [] if i["expires"] > time.time() and i["used"] < i["uses"]]
+
+
+def revoke_invite(invite_id):
+    data = load()
+    before = len(data.get("invites") or [])
+    data["invites"] = [i for i in data.get("invites") or [] if i.get("id") != invite_id]
+    if len(data["invites"]) == before:
+        raise RemoteError("no such invite", 404)
+    save(data)
+
+
+def join(code, name, address=""):
+    """Someone opening an invite link, under their own name: {"token", "device"}. Wrong codes count as wrong passwords."""
+    wait = wait_for(address)
+    if wait:
+        raise RemoteError(f"too many tries: try again in {int(wait // 60) + 1} min", 429)
+    name = " ".join(str(name or "").split())[:40]
+    if not name:
+        raise RemoteError("say who you are: your name")
+    digest = hashlib.sha256(str(code or "").encode()).hexdigest()
+    data = load()
+    entry = next((i for i in data.get("invites") or [] if hmac.compare_digest(i.get("hash", ""), digest)), None)
+    if entry is None or entry["expires"] <= time.time() or entry["used"] >= entry["uses"]:
+        _failures.setdefault(address, []).append(time.time())
+        raise RemoteError("this invite link doesn't work any more: ask for a new one", 401)
+    entry["used"] += 1
+    token = TOKEN_PREFIX + secrets.token_urlsafe(32)
+    device = _new_device(data, token, name, address, entry["role"])
+    device["invite"] = entry["id"]
+    save(data)
+    return {"token": token, "device": public(device)}
+
+
+def set_role(device_id, role):
+    if role not in INVITED + ("owner",):
+        raise RemoteError("the role is owner, editor or viewer")
+    data = load()
+    device = next((d for d in data.get("devices") or [] if d.get("id") == device_id), None)
+    if device is None:
+        raise RemoteError("no such device", 404)
+    if role == "owner":
+        device.pop("role", None)
+    else:
+        device["role"] = role
+    save(data)
 
 
 _seen_saved = {}
@@ -195,8 +281,9 @@ def sign_out(device_id):
 
 
 def sign_out_all():
+    """Every device that signed in with the password (the people you invited stay: sign them out one by one)."""
     data = load()
-    data["devices"] = []
+    data["devices"] = [d for d in data.get("devices") or [] if d.get("role") in INVITED]
     save(data)
 
 
@@ -353,4 +440,4 @@ def remembered_tunnel():
 
 def state(tunnel):
     return {"password_set": password_set(), "min_password": MIN_PASSWORD, "devices": devices(),
-            "tunnel": tunnel.info()}
+            "invites": invites(), "tunnel": tunnel.info()}

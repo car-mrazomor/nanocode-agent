@@ -106,7 +106,7 @@ print(reply.choices[0].message.content)
 | `POST` | `/v1/provider` | Switch the server to another provider, for every client: `{"provider": "ollama", "model": "qwen3"}` (the model is optional). What `/provider` does in the terminal. `409` while a reply is being written; refused (`400`) on a read-only API |
 | `GET` | `/` | The [web app](web-ui.md) (no key needed for the page; it asks for the key) |
 | `GET` | `/health`, `/v1/health` | Liveness check (no key needed); `"login": true` when other devices can sign in with a password |
-| `POST` | `/v1/login` · `GET`, `POST` `/v1/remote/…` | Signing in with a password (a device token, used like the key), signed-in devices, and the tunnel: see [Remote access](remote.md#api) |
+| `POST` | `/v1/login` · `GET`, `POST` `/v1/remote/…` | Signing in with a password (a device token, used like the key), signed-in devices, invite links and roles (`/v1/join`, `/v1/me`), and the tunnel: see [Remote access](remote.md#api) |
 
 ### Chat completions
 

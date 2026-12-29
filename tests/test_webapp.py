@@ -878,6 +878,40 @@ def test_an_app_on_the_home_screen_keeps_its_data(browser, app):
     page.context.close()
 
 
+def test_inviting_someone_and_what_they_see(browser, app):
+    page = open_page(browser, app)
+    page.evaluate("openPanel('settings', 'remote')")
+    until(page, "!!document.querySelector('#rmInvForm')")
+    page.select_option("#rmInvRole", "editor")
+    page.fill("#rmInvNote", "Ana")
+    page.click("#rmInvForm button[type=submit]")
+    until(page, "!!document.querySelector('#rmInvMade input')")
+    link = page.input_value("#rmInvMade input")
+    assert "#invite=nci_" in link and "Ana" in page.inner_text("#toolBody .st-pane")
+    page.context.close()
+    other = browser.new_context(viewport={"width": 1280, "height": 800}).new_page()
+    other.errors = []
+    other.on("pageerror", lambda e: other.errors.append(str(e)))
+    other.goto(link)
+    until(other, "document.querySelector('#login').classList.contains('show') && $('connectBtn').textContent === 'Join'")
+    other.fill("#key", "Ana")
+    other.click("#connectBtn")
+    until(other, "!document.querySelector('#login').classList.contains('show') && document.body.classList.contains('role-editor')")
+    assert "#invite" not in other.url
+    assert other.evaluate("getComputedStyle(document.querySelector('#tools [data-panel=email]')).display") == "none"
+    other.evaluate("openPanel('settings')")
+    until(other, "!!document.querySelector('#rmLeave') || !!document.querySelector('.st-tab')")
+    tabs = other.eval_on_selector_all(".st-tab", "els => els.map(e => e.textContent)")
+    assert "Secrets" not in tabs and "Providers" not in tabs and "Remote" in tabs
+    from nanokit import remote
+    (ana,) = [d for d in remote.devices() if d["role"] == "editor"]
+    remote.set_role(ana["id"], "viewer")
+    other.reload()
+    until(other, "document.body.classList.contains('role-viewer')")
+    assert other.is_visible("#viewerNote") and not other.is_visible("#input") and other.errors == []
+    other.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

@@ -23,6 +23,18 @@ On the other device, open the address. The page asks for the password and shows 
 - **What a device can do:** chat and everything else the page does, like the computer itself. It can't change the password or the tunnel. Only the page opened with the API key (the computer running nanocode) can, so a lost phone can't lock you out. Sign it out from the computer.
 - The sidebar's key button and Settings → This browser show **Sign out** on a device that signed in with the password.
 
+## People: invite links and roles
+
+Settings → Remote → **People** invites someone else. Pick a role, note who it's for (only you see that), and **Make an invite link**. Send them the link: it works once, for a week, and is shown only then. They open it, type their name and **Join**. They're listed under People, where you can change their role or remove them. Cancel a link nobody has used yet the same way.
+
+| Role | Can | Can't |
+|---|---|---|
+| **Owner** (you: the API key, or a device signed in with the password) | Everything | |
+| **Editor** | Chat (the model edits files and runs commands for them as it does for you), documents, boards, apps, the Inbox, read-only slash commands | Your settings and providers, secrets, backups, machines and terminals, email, notes, the cookbook, ports, deleting chats, managing who has access |
+| **Viewer** | Read along: chats as they're written, documents, boards, apps | Send messages or change anything |
+
+The page hides what they can't use, and the server refuses it (`403`). Changing the password or **Sign out every device** leaves the people you invited signed in; remove them one by one. The link needs an address that reaches this computer (step 2 below).
+
 ## 2 · The address
 
 Pick one in Settings → Remote. Whichever is on starts again with the server next time; Stop turns it off.
@@ -52,6 +64,10 @@ The server itself keeps listening only on `127.0.0.1`: the tunnel connects to it
 | `GET` | `/v1/remote` | `password_set`, `devices` (id, name, created, seen, address), `tunnel` (`kind`, `status`: off, starting, on, failed; `url`, `error`, which tools are `available`), `signed_in_with` (`key` or `password`) and `this_device` |
 | `POST` | `/v1/remote/password` | `{"password": "…"}` sets or changes it; `{"password": null}` turns signing in with one off. Both sign every device out |
 | `POST` | `/v1/remote/tunnel` | `{"kind": "cloudflared"}`, `"tailscale"`, `{"kind": "custom", "url": "https://…"}`, or `"off"`. Needs a password set first |
-| `POST` | `/v1/remote/devices/{id}/sign-out` · `/v1/remote/devices/sign-out-all` | Sign one device out, or all of them |
+| `POST` | `/v1/remote/devices/{id}/sign-out` · `/v1/remote/devices/sign-out-all` | Sign one device out, or all the ones that signed in with the password |
+| `POST` | `/v1/remote/invites` · `/v1/remote/invites/{id}/revoke` | `{"role": "editor" \| "viewer", "note", "days": 7, "uses": 1}` → an invite with its `code` (shown once; the link is `/#invite=<code>`); cancel one. `GET /v1/remote` lists the open `invites` |
+| `POST` | `/v1/join` | `{"code", "name"}` → `{"token", "device"}`, without the key: someone joining from an invite link. `401` for a used, expired or wrong code (wrong ones count like wrong passwords) |
+| `POST` | `/v1/remote/devices/{id}/role` | `{"role": "owner" \| "editor" \| "viewer"}` |
+| `GET` | `/v1/me` | `{"role", "name", "device"}` for the key or token sent |
 
 `GET /health` says `"login": true` when a password is set, so the page knows to ask for it. Changing the password or the tunnel needs the API key (`403` with a device token).
