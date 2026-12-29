@@ -284,6 +284,31 @@ def test_openrouter_turn_with_retry_and_tool(sandbox, monkeypatch):
     assert list(nc.sessions_dir().glob("*.json"))
 
 
+def test_a_broken_reply_says_so(sandbox, monkeypatch):
+    """A retry tells the web app why it waits; an empty or unreadable reply is an error, not silence; a reply whose
+    stream stops before it ends gets a note that it may be cut off."""
+    nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "x/y", "k"
+    events, replies = [], []
+    nc.EVENTS.set(lambda kind, data: events.append((kind, data)))
+
+    async def no_sleep(_):
+        return None
+    monkeypatch.setattr(nc.asyncio, "sleep", no_sleep)
+    mock_http(monkeypatch, lambda req: replies.pop(0))
+    replies[:] = [httpx.Response(503, json={"error": {"message": "busy"}}), sse([])]
+    with pytest.raises(RuntimeError, match="empty reply"):
+        run(nc.send("hi", display="hi"))
+    assert any(k == "status" and "busy · retrying in 2s (try 2 of 4)" in d["text"] for k, d in events)
+    assert nc.st.messages[-1]["role"] == "user"
+    replies[:] = [httpx.Response(200, text="data: {broken\n\ndata: [DONE]\n\n")]
+    with pytest.raises(RuntimeError, match="can't read"):
+        run(nc.send("again", display="again"))
+    replies[:] = [httpx.Response(200, text='data: {"choices": [{"delta": {"content": "half a"}}]}\n\n')]
+    run(nc.send("more", display="more"))
+    assert nc.st.messages[-1]["content"] == "half a"
+    assert any(k == "notice" and "cut off" in d["text"] for k, d in events)
+
+
 def test_openrouter_auth_error_is_clear(sandbox, monkeypatch):
     nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "x/y", "bad"
     mock_http(monkeypatch, lambda req: httpx.Response(401, json={"error": {"message": "No auth"}}))

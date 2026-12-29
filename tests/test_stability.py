@@ -6,6 +6,8 @@ import sys
 import time
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import nanocode as nc  # noqa: E402
 from test_nanocode import call, mock_http, plain, run, sse, tool_call_chunk  # noqa: E402
@@ -255,6 +257,51 @@ def test_a_reply_stopped_while_it_streams_is_kept_and_marked(sandbox, monkeypatc
     assert "stopped" not in nc.with_images(nc.st.messages)[-1]            # nanocode's own mark, never sent to a model
     turns = nc.messages_to_turns(nc.st.messages)
     assert turns[-1] == {"role": "assistant", "text": "Half a reply", "time": last["time"], "stopped": True}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="no SIGTERM handlers on Windows")
+def test_a_server_shut_down_mid_reply_keeps_the_chat(sandbox, monkeypatch):
+    """Stopped (Ctrl+C, kill, a closed terminal) while a reply is being written: the question and the reply as far
+    as it got are saved, so the page finds the chat again after a restart."""
+    import signal
+    import socket
+    from api import server
+    nc.st.backend, nc.st.model, nc.st.openrouter_key = "api", "z-ai/glm-5.3", "k"
+    started = asyncio.Event()
+
+    async def model_call(system_prompt, messages, use_tools=True):
+        nc.stream_text("Half a reply")
+        started.set()
+        await asyncio.sleep(30)
+    monkeypatch.setattr(nc, "model_call", model_call)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    monkeypatch.setenv("NANOCODE_API_KEY", "shutdown-key-123")
+
+    async def go():
+        serving = asyncio.ensure_future(server.serve(nc, "127.0.0.1", port))
+        for _ in range(100):
+            await asyncio.sleep(0.05)
+            try:
+                r, w = await asyncio.open_connection("127.0.0.1", port)
+                break
+            except OSError:
+                continue
+        body = json.dumps({"input": "write something"}).encode()
+        w.write(b"POST /v1/runs HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer shutdown-key-123\r\n"
+                b"Content-Type: application/json\r\nContent-Length: " + str(len(body)).encode() + b"\r\n\r\n" + body)
+        await w.drain()
+        await asyncio.wait_for(started.wait(), 10)
+        w.close()
+        os.kill(os.getpid(), signal.SIGTERM)     # as `kill` does: handled, not the end of the process
+        await asyncio.wait([serving], timeout=10)
+        assert serving.done()
+    run(go())
+    saved = [json.loads(p.read_text()) for p in nc.sessions_dir().glob("*.json")]
+    chat = next(d for d in saved if d.get("title") == "write something")
+    assert [(m["role"], m["content"], m.get("stopped")) for m in chat["messages"]] == \
+        [("user", "write something", None), ("assistant", "Half a reply", True)]
 
 
 def test_help_in_the_web_app_shows_its_own_keys(sandbox, monkeypatch, capsys):

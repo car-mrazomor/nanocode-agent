@@ -812,6 +812,13 @@ def emit(kind, **data):
         sink(kind, data)
 
 
+def notice(text, color=None):
+    """A line about the turn (not part of the reply): in the terminal, and in the web app's chat."""
+    out(f"  {color or YELLOW}⎿  {text}{RESET}")
+    if not COMMAND_OUTPUT.get():
+        emit("notice", text=text)
+
+
 def record_turn(kind, data):
     """On the Claude subscription, Claude Code keeps the conversation and nanocode has no messages of its own. So
     nanocode keeps its own copy of what was said (saved with the chat as "turns"), like with every other provider:
@@ -3515,6 +3522,7 @@ async def openrouter_stream(system_prompt, messages, use_tools=True):
 
 async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
     text, tool_calls, usage = "", {}, {}
+    finished, unreadable = False, 0
     see = sees_images()
     payload = {"model": call_model(), "max_tokens": 16000, "stream": True, "usage": {"include": True},
                "messages": with_cache_marks([{"role": "system", "content": system_prompt}] + with_images(messages, see))}
@@ -3551,11 +3559,14 @@ async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
                     if not line.startswith("data:"):
                         continue
                     data = line[5:].strip()
+                    if data == "[DONE]":
+                        finished = True
                     if not data or data == "[DONE]":
                         continue
                     try:
                         chunk = json.loads(data)
                     except json.JSONDecodeError:
+                        unreadable += 1
                         continue
                     if chunk.get("error"):
                         err = chunk["error"]
@@ -3566,6 +3577,7 @@ async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
                     if chunk.get("usage"):
                         usage = chunk["usage"]
                     for choice in chunk.get("choices") or []:
+                        finished = finished or bool(choice.get("finish_reason"))
                         delta = choice.get("delta") or {}
                         if delta.get("reasoning") or delta.get("reasoning_details"):
                             set_thinking(True)
@@ -3584,6 +3596,11 @@ async def _openrouter_stream(system_prompt, messages, use_tools, reasoning):
             raise RuntimeError(f"connection lost mid-reply ({type(e).__name__}); try again") from e
         raise RetryableError(f"network error ({type(e).__name__})") from e
     stream_end()
+    if not text and not tool_calls and unreadable:
+        raise RuntimeError(f"{api.label if api else 'OpenRouter'} sent a reply nanocode can't read "
+                           f"({unreadable} broken line{'s' * (unreadable > 1)})")
+    if (text or tool_calls) and not finished:
+        notice("the connection to the model ended before the reply did: it may be cut off")
     text = clean_reply(text).strip() if LEAKED_TAGS.search(text or "") else text
     message = {"role": "assistant", "content": text or None}
     if tool_calls:
@@ -3784,6 +3801,7 @@ async def model_call(system_prompt, messages, use_tools=True):
             wait = min(e.retry_after if e.retry_after is not None else 2 ** (attempt + 1), 30)
             if wait:
                 out(f"  {DIM}⎿  {e}; retrying in {wait:.0f}s{RESET}")
+                emit("status", text=f"{e} · retrying in {wait:.0f}s (try {attempt + 2} of 4)")
                 await asyncio.sleep(wait)
 
 
@@ -3907,8 +3925,10 @@ async def api_query(text, images=None):
     await auto_compact()
     guard = RepeatGuard()
     st.messages.append({"role": "user", "content": text, "time": time.time(), **({"images": list(images)} if images else {})})
+    if st.serving:
+        save_session()        # the question is kept even if the server is killed before the reply is done
     try:
-        for _ in range(100):
+        for step in range(100):
             system_prompt = build_system_prompt()
             st.ctx_budget = context_budget(system_prompt)
             history, trimmed = fit_history(st.messages, st.ctx_budget)
@@ -3923,12 +3943,15 @@ async def api_query(text, images=None):
             message["time"] = time.time()              # nanocode's own: never sent to a model (see with_images)
             st.messages.append(message)
             calls = message.get("tool_calls") or []
+            if not calls and not step and not (message.get("content") or "").strip():
+                st.messages.pop()
+                raise RuntimeError("the model sent back an empty reply: try again, or another model")
             if not calls:
                 break
             for call, result in zip(calls, await run_tool_calls(calls, guard)):
                 st.messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
         else:
-            out(f"  {YELLOW}⎿  stopped after 100 steps in one turn{RESET}")
+            notice("stopped after 100 steps in one turn")
     except BaseException as e:
         # Stopped while the model was writing: keep what it wrote so far (the person saw it), marked as stopped.
         partial = st.live_md if isinstance(e, asyncio.CancelledError) and isinstance(st.live_md, str) else ""

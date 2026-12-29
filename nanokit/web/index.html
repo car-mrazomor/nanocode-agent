@@ -1035,6 +1035,7 @@ html.b-shadow.b-user-nobg.b-user-bar .msg.user { box-shadow: inset 3px 0 0 var(-
 .msg.error { color: var(--error); border-left-color: var(--error); animation: msg-enter .3s ease-out both; }
 .msg.meta { color: var(--color-muted-alt); font-size: .75rem; }
 .msg.meta .mark { color: var(--red); }
+.msg.notice { color: var(--color-warning, #e5c07b); font-size: .75rem; opacity: .9; }
 .term .b { font-weight: 700; } .term .d { opacity: .6; } .term .it { font-style: italic; } .term .u { text-decoration: underline; }
 
 /* ── Composer ── */
@@ -3896,7 +3897,7 @@ function fmtTokens(n) { return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1
 // The reply's last line: tokens, cost, time, and a copy button.
 function replyFooter(parts) {
   const last = [...chat.querySelectorAll(".msg.ai:not(.typing)")].pop();
-  if (!last || last.querySelector(".msg-footer")) return add("meta", '<span class="mark">▣</span> ' + esc(parts.join(" · ")));
+  if (!last || last.querySelector(".msg-footer")) return parts.length ? add("meta", '<span class="mark">▣</span> ' + esc(parts.join(" · "))) : null;
   last.classList.remove("pulse"); void last.offsetWidth; last.classList.add("pulse");   // the bubble lights up as it lands
   footerOn(last, parts);
 }
@@ -6233,12 +6234,13 @@ function restoreDraft() {
 }
 // A message sent while nanocode can't be reached waits (shown faded) and goes as soon as it's back. One at a time.
 const outbox = { item: null };
-function holdMessage(item) {
-  outbox.item = item;
+function holdMessage(item, queued) {
+  outbox.item = item; item.queued = !!queued;
   item.bubble.classList.add("waiting");
   const note = document.createElement("div");
   note.className = "wait-note";
-  note.innerHTML = "<span>Waiting for the connection: it's sent when nanocode is back · </span><a href=\"#\">Cancel</a>";
+  note.innerHTML = "<span>" + (queued ? "Sends when this reply is done" : "Waiting for the connection: it's sent when nanocode is back") +
+    " · </span><a href=\"#\">Cancel</a>";
   note.querySelector("a").onclick = (e) => {
     e.preventDefault();
     if (outbox.item !== item) return;
@@ -6255,6 +6257,7 @@ async function flushOutbox() {
   const item = outbox.item;
   if (!item || state.busy) return;
   let runId;
+  if (!item.body.session_id && state.session) item.body.session_id = state.session;   // queued as the chat began
   try { runId = (await api("POST", "/v1/runs", item.body)).run_id; } catch (e) { return; }   // still down: next time
   if (outbox.item !== item) return;
   outbox.item = null;
@@ -6263,8 +6266,9 @@ async function flushOutbox() {
 }
 async function submit() {
   const input = $("input"), text = input.value.trim();
-  if ((!text && !state.images.length) || state.busy) return;
-  if (outbox.item) { toast("A message is already waiting for the connection", "warning"); return; }
+  if (!text && !state.images.length) return;
+  if (outbox.item) { toast(state.busy ? "A message is already waiting to be sent" : "A message is already waiting for the connection", "warning"); return; }
+  if (state.busy && /^[\/#]/.test(text)) { toast("Wait for the reply to finish (or stop it) before a command", "warning"); return; }
   $("slash").hidden = true;
   if (/^[\/#]/.test(text) && !state.images.length) {
     const [word, ...rest] = text.split(/\s+/), arg = rest.join(" ");
@@ -6300,6 +6304,7 @@ async function submit() {
   body.session_id = state.session || undefined;
   body.mode = state.mode;
   if (state.temp) body.temporary = true;
+  if (state.busy) { holdMessage({ body, text, bubble, attached }, true); bottom(); return; }   // goes once this reply is done
   setBusy(true);
   status("sending…", true);
   let runId;
@@ -6348,6 +6353,11 @@ async function followRun(runId, text) {
       } else if (ev.event === "delta") {
         if (!reply) { reply = aiMsg(""); source = ""; hideTyping(); }
         source += ev.text; paint(reply, source);
+      } else if (ev.event === "status") {
+        status(ev.text, true);
+      } else if (ev.event === "notice") {
+        paintNow(reply); reply = null;
+        add("notice", esc("⎿ " + ev.text));
       } else if (ev.event === "text_end") {
         paintNow(reply); reply = null;
       } else if (ev.event === "tool.started") {
@@ -6369,6 +6379,8 @@ async function followRun(runId, text) {
         replyFooter(parts);
         if (ev.error) retryLine(ev.error);
       }
+      const held = outbox.item;
+      if (held && held.queued && held.bubble.isConnected && held.bubble !== chat.lastElementChild) chat.appendChild(held.bubble);   // stays last
       if (follow) bottom();
     });
   } catch (e) {
@@ -6398,6 +6410,7 @@ async function followRun(runId, text) {
     if (notes.loaded) loadNotes();
     if (books.loaded || books.open) bookTouched();
     if (reopen && shown()) openSession(reopen, true);
+    else if (shown() && outbox.item) flushOutbox();
   }
 }
 function notify(title, body) {

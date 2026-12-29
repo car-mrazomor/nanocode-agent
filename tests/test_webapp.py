@@ -350,6 +350,21 @@ def test_a_failed_reply_can_be_retried(browser, app):
     page.context.close()
 
 
+def test_a_message_sent_while_a_reply_runs_waits_for_it(browser, app):
+    app.replies = [text_chunks("First answer."), text_chunks("Second answer.")]
+    page = open_page(browser, app)
+    send(page, "one")
+    page.evaluate("state.busy = true")                            # as if the reply were still coming
+    page.fill("#input", "two")
+    page.press("#input", "Enter")
+    until(page, "!!document.querySelector('.msg.user.waiting')")
+    assert "Sends when this reply is done" in page.inner_text(".msg.user.waiting") and len(app.requests) == 1
+    page.evaluate("state.busy = false; flushOutbox()")
+    until(page, "!state.busy && [...document.querySelectorAll('.msg.ai:not(.typing) .body')].some((b) => b.textContent.includes('Second answer'))")
+    assert not page.evaluate("!!document.querySelector('.msg.user.waiting')") and len(app.requests) == 2
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

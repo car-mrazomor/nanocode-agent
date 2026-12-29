@@ -261,7 +261,13 @@ def search(query, limit=10, project=None):
     finally:
         conn.close()
     return [{"project": r[0], "id": r[1], "title": r[2], "updated": r[3] or 0,
-             "snippet": " ".join((r[4] or "").split()), "file": r[5], "backend": r[6]} for r in rows]
+             "snippet": plain_snippet(r[4] or ""), "file": r[5], "backend": r[6]} for r in rows]
+
+
+def plain_snippet(text):
+    """A snippet as words: on one line, without markdown's marks (**bold**, `code`, # headings, ~~struck~~)."""
+    text = re.sub(r"(?m)\*\*|~~|`+|^\s*#{1,6}\s+", "", text)
+    return " ".join(text.split())
 
 
 async def refresh(everywhere=True):

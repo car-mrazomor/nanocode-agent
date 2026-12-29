@@ -18,6 +18,7 @@ import mimetypes
 import os
 import re
 import secrets
+import signal
 import sys
 import time
 import urllib.parse
@@ -1999,12 +2000,22 @@ async def serve(module, host=None, port=None, yes=False):
     if host not in LOCAL_HOSTS:
         say(f"  {nc.YELLOW}listening beyond this machine over plain HTTP: put it behind HTTPS"
             f"{'; anyone with the key can run commands here' if nc.st.auto_approve else ''}{nc.RESET}")
+    main = asyncio.current_task()
+    for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)):
+        if sig is not None:                       # stopped by kill or a closed terminal: shut down as on Ctrl+C
+            with contextlib.suppress(NotImplementedError, RuntimeError, ValueError):
+                asyncio.get_running_loop().add_signal_handler(sig, main.cancel)
     try:
         async with server:
             await server.serve_forever()
     except asyncio.CancelledError:
         pass
     finally:
+        running = [r.task for r in api.runs.values() if r.task and not r.task.done()]
+        for task in running:                      # a reply being written is kept as far as it got, marked stopped
+            task.cancel()
+        if running:
+            await asyncio.wait(running, timeout=5)
         for session_id in list(api.chats):        # saved, and their Claude connections closed
             await api.close_chat(session_id)
         await nc.stop_all_shells()

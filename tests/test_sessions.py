@@ -307,3 +307,9 @@ def test_delete_asks_and_a_no_keeps_the_chats(sandbox, monkeypatch):
     monkeypatch.setattr(nc, "ask_permission", no)
     asyncio.run(nc.run_input("/delete all"))
     assert [c["id"] for c in nc.list_sessions()] == ["keep"]
+
+
+def test_search_snippets_are_plain_words():
+    from nanokit.sessions import plain_snippet
+    assert plain_snippet("Here is **bold**,\n\n# A heading\n```py\nx = `y`\n``` in __init__.py") == \
+        "Here is bold, A heading py x = y in __init__.py"
