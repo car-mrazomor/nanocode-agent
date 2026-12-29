@@ -5915,6 +5915,7 @@ const SETTINGS_TABS = [
   { id: "chats", label: "Chats", icon: "chat" },
   { id: "remote", label: "Remote", icon: "globe" },
   { id: "secrets", label: "Secrets", icon: "key" },
+  { id: "backups", label: "Backups", icon: "archive" },
   { id: "shortcuts", label: "Shortcuts", icon: "type" },
   { id: "browser", label: "This browser", icon: "key" },
 ];
@@ -5946,8 +5947,50 @@ async function settingsPanel(out, tab, focus) {
   if (tab === "chats") return settingsChats(pane, redraw);
   if (tab === "remote") return settingsRemote(pane);
   if (tab === "secrets") return settingsSecrets(pane);
+  if (tab === "backups") return settingsBackups(pane);
   if (tab === "shortcuts") return settingsShortcuts(pane);
   if (tab === "browser") return settingsBrowser(pane);
+}
+// Settings → Backups (nanokit/backups.py over /v1/backups): nanocode's data in a zip, by hand or every day.
+async function settingsBackups(pane) {
+  if (!pane.isConnected) return;
+  let b;
+  try { b = await api("GET", "/v1/backups"); } catch (e) { pane.innerHTML = '<div class="error">' + esc(e.message) + "</div>"; return; }
+  const every = b.every_hours > 0 ? (b.every_hours === 24 ? "every day" : "every " + b.every_hours + " hours") : "never on their own";
+  pane.innerHTML = '<p class="lead">Your config, memory, notes, skills, agents and chats, and this project\'s documents, boards and widgets, in one zip. Not in it: Python environments and tools (they\'re installed again), logs, and the vault\'s secrets.</p>' +
+    '<p class="desc rm-note">' + icon("info") + " Made " + esc(every) + " while nanocode runs, the newest " + b.keep + " kept, in " + esc(b.folder) +
+    ' (readable only by you: the config holds your API keys). <code>"backups": {"every_hours": 24, "keep": 10}</code> in the config changes it.</p>' +
+    '<div class="actions"><button type="button" class="primary" id="bkNow">' + icon("archive") + " Back up now</button></div>" +
+    '<div class="section"><h3>Backups' + (b.data.length ? " · " + b.data.length : "") + '</h3><div class="card">' +
+    (b.data.length ? '<div class="rm-devs">' + b.data.map((x) => '<div class="rm-dev"><div><b>' + esc(new Date(x.made * 1000).toLocaleString()) + "</b><span>" +
+      esc((x.note || "") + (x.files != null ? " · " + x.files + " files" : "") + " · " + fmtSize(x.size)) + '</span></div><button type="button" data-dl="' + esc(x.name) + '" title="Download it">' + icon("download") +
+      '</button><button type="button" data-back="' + esc(x.name) + '">Put back</button><button class="danger" data-del="' + esc(x.name) + '" title="Delete it">' + icon("trash") + "</button></div>").join("") + "</div>"
+      : '<div class="empty-note" style="padding:6px 0">None yet.</div>') + "</div></div>";
+  pane.querySelector("#bkNow").onclick = async (e) => {
+    e.target.disabled = true;
+    try { const made = await api("POST", "/v1/backups", { note: "by hand" }); toast("Backed up " + made.files + " files (" + fmtSize(made.size) + ")", "success"); }
+    catch (err) { toast(err.message, "error"); }
+    settingsBackups(pane);
+  };
+  for (const btn of pane.querySelectorAll("[data-dl]")) btn.onclick = async () => {
+    try {
+      const res = await fetch("/v1/backups/" + encodeURIComponent(btn.dataset.dl), { headers: { "Authorization": "Bearer " + state.key } });
+      if (!res.ok) throw new Error("can't download it (" + res.status + ")");
+      const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
+      a.href = url; a.download = btn.dataset.dl; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    } catch (err) { toast(err.message, "error"); }
+  };
+  for (const btn of pane.querySelectorAll("[data-back]")) btn.onclick = async () => {
+    if (!confirm("Put this backup back? Its files replace the ones there now (what's there now is backed up first, so you can undo it). Restart nanocode afterwards.")) return;
+    try { const r = await api("POST", "/v1/backups/" + encodeURIComponent(btn.dataset.back) + "/restore"); toast("Put back " + r.files + " files: restart nanocode to use them", "success"); }
+    catch (err) { toast(err.message, "error"); }
+    settingsBackups(pane);
+  };
+  for (const btn of pane.querySelectorAll("[data-del]")) btn.onclick = async () => {
+    if (!confirm("Delete this backup?")) return;
+    try { await api("DELETE", "/v1/backups/" + encodeURIComponent(btn.dataset.del)); } catch (err) { toast(err.message, "error"); }
+    settingsBackups(pane);
+  };
 }
 // Settings → Secrets (nanokit/vault.py over /v1/vault): keys and tokens the model uses as $NAME in its commands,
 // without ever seeing them. The page only sends values: it never gets one back.

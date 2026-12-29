@@ -5,6 +5,7 @@ api/server.py
 nanokit/__init__.py
 nanokit/acp.py
 nanokit/agents.py
+nanokit/backups.py
 nanokit/browser.py
 nanokit/canvas.py
 nanokit/changes.py

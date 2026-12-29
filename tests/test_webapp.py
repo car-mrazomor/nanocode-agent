@@ -832,6 +832,21 @@ def test_secrets_go_in_and_never_come_back(browser, app, monkeypatch):
     page.context.close()
 
 
+def test_a_backup_from_settings(browser, app):
+    nc.home_dir().mkdir(parents=True, exist_ok=True)
+    (nc.home_dir() / "memory.md").write_text("likes tea\n")
+    page = open_page(browser, app)
+    page.evaluate("openPanel('settings', 'backups')")
+    until(page, "!!document.querySelector('#bkNow')")
+    assert "every day" in page.inner_text("#toolBody .st-pane")
+    page.click("#bkNow")
+    until(page, "!!document.querySelector('#toolBody [data-back]')")
+    assert "by hand" in page.inner_text("#toolBody .rm-devs")
+    from nanokit import backups
+    assert len(backups.listing()) == 1 and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
@@ -871,7 +886,7 @@ def test_settings_has_a_tab_for_each_part(browser, app):
     page.click("#settingsBtn")
     until(page, "!!document.querySelector('#toolBody .st-tab.on')")
     tabs = [t.strip() for t in page.locator("#toolBody .st-tab").all_inner_texts()]
-    assert tabs == ["General", "Providers", "Chats", "Remote", "Secrets", "Shortcuts", "This browser"]
+    assert tabs == ["General", "Providers", "Chats", "Remote", "Secrets", "Backups", "Shortcuts", "This browser"]
     assert page.locator(".st-tab.on").inner_text().strip() == "General" and page.locator("#providerBtn").count() == 1
     page.click('.st-tab[data-tab="providers"]')
     until(page, "!!document.querySelector('#provBox .card, #provBox .prov, #provBox button')")

@@ -532,6 +532,28 @@ class ApiServer:
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
         if parts[:2] in (["v1", "machines"], ["v1", "terminals"]):
             return await self.machines(method, parts[1], parts[2:], query, body, writer, reader)
+        if parts[:2] == ["v1", "backups"]:
+            from nanokit import backups
+            try:
+                if len(parts) == 2 and method == "GET":
+                    return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(backups.listing),
+                                                          "folder": nc.tilde(backups.folder()), **backups.settings()})
+                if len(parts) == 2 and method == "POST":
+                    return await write_json(writer, 200, await asyncio.to_thread(backups.make, parse_json(body).get("note") or "by hand"))
+                if len(parts) == 3 and method == "GET":
+                    data = await asyncio.to_thread(backups.find(parts[2]).read_bytes)
+                    writer.write(http_head(200, "application/zip", {"Content-Disposition": f'attachment; filename="{parts[2]}"',
+                                                                    "Cache-Control": "no-store"}, len(data)) + data)
+                    return await writer.drain()
+                if len(parts) == 3 and method == "DELETE":
+                    await asyncio.to_thread(backups.remove, parts[2])
+                    return await write_json(writer, 200, {"name": parts[2], "deleted": True})
+                if parts[3:] == ["restore"] and method == "POST":
+                    if who is not None:
+                        raise ApiError(403, "only the computer running nanocode puts a backup back", "forbidden")
+                    return await write_json(writer, 200, await asyncio.to_thread(backups.restore, parts[2]))
+            except KeyError:
+                raise ApiError(404, "no such backup", "not_found") from None
         if parts[:2] == ["v1", "vault"]:            # secrets: names and notes out, values only in
             from nanokit import vault
             try:
@@ -2422,6 +2444,19 @@ def api_settings(host=None, port=None):
     return host, port, key
 
 
+async def auto_backups():
+    """A backup when the last one is older than "backups": {"every_hours"} (a day), checked every hour."""
+    try:
+        from nanokit import backups
+    except ImportError:
+        return
+    while True:
+        await asyncio.sleep(60)                   # not in the way of starting up
+        with contextlib.suppress(Exception):
+            await asyncio.to_thread(backups.auto)
+        await asyncio.sleep(3600 - 60)
+
+
 async def start_tunnel(api, kind=None):
     """The tunnel asked for (nanocode web --tunnel), else the one that was on when nanocode last stopped."""
     url = None
@@ -2485,6 +2520,7 @@ async def serve(module, host=None, port=None, yes=False, tunnel=None):
             f"{'; anyone with the key can run commands here' if nc.st.auto_approve else ''}{nc.RESET}")
     if api.tunnel is not None:
         asyncio.ensure_future(start_tunnel(api, tunnel))
+    backups_task = asyncio.ensure_future(auto_backups())
     main = asyncio.current_task()
     for sig in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGHUP", None)):
         if sig is not None:                       # stopped by kill or a closed terminal: shut down as on Ctrl+C
@@ -2496,6 +2532,7 @@ async def serve(module, host=None, port=None, yes=False, tunnel=None):
     except asyncio.CancelledError:
         pass
     finally:
+        backups_task.cancel()
         running = [r.task for r in api.runs.values() if r.task and not r.task.done()]
         for task in running:                      # a reply being written is kept as far as it got, marked stopped
             task.cancel()

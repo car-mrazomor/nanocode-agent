@@ -19,6 +19,7 @@ The cost is OpenRouter's real price, "free (local)" on Ollama, and on the Claude
 | `/resume [n]` | Continue a saved chat (every chat is saved per project) |
 | `/recap` | This session: files changed, commands run, cost, and what's next |
 | `/compact` | Summarize a long chat to free context |
+| `/backup [list \| restore <name>]` | Back up nanocode's data, list the backups, or put one back |
 | `/handoff [focus]` | Go on in a new chat that starts from a summary of this one (what to focus on is optional) |
 | `/undo` | Revert the last file change |
 | `/learn` | Review this chat and save lessons and skills |
