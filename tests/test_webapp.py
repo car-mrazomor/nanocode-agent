@@ -767,6 +767,19 @@ def test_a_board_drawn_together(browser, app):
     page.context.close()
 
 
+def test_a_made_picture_shows_in_the_chat(browser, app):
+    import base64
+    png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    app.replies = [[tool_call_chunk("c1", "image_generate", {"prompt": "a dot", "path": "dot.png"})],
+                   httpx.Response(200, json={"choices": [{"message": {"images": [{"image_url": {"url": "data:image/png;base64," + png}}]}}]}),
+                   text_chunks("Here it is.")]
+    page = open_page(browser, app)
+    send(page, "draw a dot")
+    until(page, "!!document.querySelector('.msg.sent img') && document.querySelector('.msg.sent img').naturalWidth === 1")
+    assert Path("dot.png").read_bytes() == base64.b64decode(png) and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

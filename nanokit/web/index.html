@@ -4050,6 +4050,11 @@ function toolDone(d, output, isError) {
   if (!isError && (d._name === "email_send" || d._name === "email_draft")) mailCardFor(d, d._name, d._args, output);
   if (!isError && d._name === "email_read") mailNodeLink(d, d._args);
   if (!isError && d._name === "widget") widgetCardFor(d, output);
+  const sentAt = !isError && d._name === "image_generate" ? String(output || "").indexOf("sent to the user: ") : -1;
+  if (sentAt >= 0) {                              // the picture it made, as send_file shows one
+    const el = add("sent", ""); el.dataset.sendfile = "1";
+    showSent(el, String(output).slice(sentAt), false);
+  }
   const docId = !isError && (d._name === "document" || d._name === "canvas") && /\(((?:d|c)_[0-9a-f]{10})[,)]/.exec(String(output || ""));
   if (docId && !d.querySelector(".sa-watch")) {
     const b = document.createElement("button");

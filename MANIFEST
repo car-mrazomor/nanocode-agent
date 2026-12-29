@@ -32,6 +32,7 @@ nanokit/init.py
 nanokit/keybinds.py
 nanokit/lsp.py
 nanokit/mcp_http.py
+nanokit/media.py
 nanokit/mentions.py
 nanokit/modes.py
 nanokit/notes.py
