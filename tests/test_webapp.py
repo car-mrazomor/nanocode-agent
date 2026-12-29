@@ -668,6 +668,41 @@ def test_a_chat_asks_another_chat(browser, app):
     page.context.close()
 
 
+def test_a_widget_shows_live_in_the_chat_with_its_versions(browser, app):
+    html = ("<html><head><title>t</title></head><body><p id=n>0</p><button id=b>ask</button><div style='height:300px'></div>"
+            "<script>document.getElementById('n').textContent = String(6 * 7);"
+            "document.getElementById('b').onclick = () => nanocode.ask('more of this');</script></body></html>")
+    app.replies = [[tool_call_chunk("c1", "widget", {"html": html, "title": "Answer"})], text_chunks("There it is."),
+                   [tool_call_chunk("c2", "widget", {"html": html.replace("6 * 7", "6 * 8"), "id": "ID", "note": "bigger"})],
+                   text_chunks("Changed.")]
+    page = open_page(browser, app)
+    send(page, "show me")
+    until(page, "!!document.querySelector('.wg-card iframe')")
+    frame = page.frame_locator(".wg-card iframe")
+    assert frame.locator("#n").inner_text(timeout=10000) == "42"
+    until(page, "parseInt(document.querySelector('.wg-card iframe').style.height) >= 300")
+    assert page.inner_text(".wg-card .wg-top b") == "Answer"
+    frame.locator("#b").click()
+    until(page, "$('input').value === 'more of this'")
+    src = page.get_attribute(".wg-card iframe", "src")
+    assert page.evaluate("(u) => fetch(u).then(r => r.headers.get('content-security-policy'))", src).startswith("default-src 'none'")
+    assert page.evaluate("(u) => fetch(u.slice(0, -4) + 'aaaa').then(r => r.status)", src) == 404
+    wid = src.split("/")[2]
+    app.replies[2] = [tool_call_chunk("c2", "widget", {"html": html.replace("6 * 7", "6 * 8"), "id": wid, "note": "bigger"})]
+    page.fill("#input", "")
+    send(page, "change it")
+    until(page, "document.querySelectorAll('.wg-card').length === 2")
+    second = page.locator(".wg-card").nth(1)
+    assert page.frame_locator(".wg-card >> nth=1 >> iframe").locator("#n").inner_text(timeout=10000) == "48"
+    assert second.locator(".wg-note").inner_text() == "bigger" and second.locator("select").is_visible()
+    second.locator("select").select_option("1")
+    until(page, "document.querySelectorAll('.wg-card iframe')[1].src.includes('/1/')")
+    page.wait_for_timeout(300)
+    assert page.frame_locator(".wg-card >> nth=1 >> iframe").locator("#n").inner_text(timeout=10000) == "42"
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

@@ -51,6 +51,7 @@ nanokit/trajectories.py
 nanokit/voice.py
 nanokit/web_tools.py
 nanokit/web.py
+nanokit/widgets.py
 nanokit/web/index.html
 nanokit/web/logo.png
 nanokit/web/logos/arcade.png

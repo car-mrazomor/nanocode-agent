@@ -284,6 +284,17 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .ch-note .said { white-space: pre-wrap; }
 .ch-note .row button { height: 26px; }
 .ch-empty { padding: 16px 4px; color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: 12px; }
+/* A widget: the model's small HTML page, live in the chat (sandboxed), with its versions */
+.wg-card { max-width: min(760px, 100%); margin: 6px 0 4px 8px; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--border)); border-radius: 10px; background: var(--panel); overflow: hidden; font-size: 13px; animation: msg-enter .25s ease-out both; }
+.wg-card .wg-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--red) 7%, transparent); font-size: 12px; }
+.wg-card .wg-top .i { color: var(--red); width: 14px; height: 14px; flex: none; }
+.wg-card .wg-top b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wg-card .wg-top select { margin-left: auto; height: 24px; font-size: 11px; max-width: 200px; }
+.wg-card .wg-top a { font-size: 11px; color: color-mix(in srgb, var(--fg) 60%, transparent); text-decoration: none; flex: none; }
+.wg-card .wg-top a:hover { color: var(--red); }
+.wg-card .wg-note { padding: 6px 12px 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
+.wg-card .wg-note:empty { display: none; }
+.wg-card iframe { display: block; width: 100%; height: 160px; border: 0; background: #fff; color-scheme: normal; }
 /* A sub-agent's window: its task, its steps as it works, its report */
 .node-head .sa-watch { flex: none; height: auto; padding: 1px 8px; margin-left: 6px; font-size: 10px; border-radius: 999px; background: none; border: 1px solid color-mix(in srgb, var(--red) 40%, var(--border)); color: var(--red); cursor: pointer; }
 .node-head .sa-watch:hover { background: color-mix(in srgb, var(--red) 10%, transparent); }
@@ -3989,6 +4000,7 @@ function toolDone(d, output, isError) {
   d.querySelector(".node-content").appendChild(out);
   if (!isError && (d._name === "email_send" || d._name === "email_draft")) mailCardFor(d, d._name, d._args, output);
   if (!isError && d._name === "email_read") mailNodeLink(d, d._args);
+  if (!isError && d._name === "widget") widgetCardFor(d, output);
   if (!d.parentElement.querySelector(".running")) d.parentElement.classList.remove("streaming");
 }
 // When a turn is over, a tool that never reported back (the turn was stopped, or failed) is marked stopped.
@@ -7655,6 +7667,51 @@ function changesSendButton() {
     submit();
   };
 }
+// Widgets (nanokit/widgets.py): the tool's result ends with [widget:<id>:<version>]; the card shows that version in a
+// sandboxed frame from its signed link (no same-origin: it can't reach the page, the API or the key).
+async function widgetCardFor(node, output) {
+  const m = /\[widget:(w_[0-9a-f]{10}):(\d+)\]/.exec(String(output || ""));
+  if (!m) return;
+  const card = document.createElement("div");
+  card.className = "wg-card";
+  card.innerHTML = '<div class="wg-top">' + icon("grid") + '<b>Widget</b><select title="Its versions"></select><a target="_blank" rel="noopener" title="Open it in a tab of its own">Open ↗</a></div><div class="wg-note"></div>' +
+    '<iframe sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer" loading="lazy"></iframe>';
+  const thread = node.closest(".thread");
+  (thread || node).after(card);
+  let w;
+  try { w = await api("GET", "/v1/widgets/" + m[1]); }
+  catch (e) { card.querySelector(".wg-note").textContent = e.message; card.querySelector("iframe").remove(); return; }
+  card.querySelector("b").textContent = w.title;
+  const sel = card.querySelector("select"), frame = card.querySelector("iframe");
+  for (const v of w.versions) {
+    const o = document.createElement("option");
+    o.value = v.n; o.textContent = "Version " + v.n + (v.n === w.versions.length ? " · latest" : "");
+    sel.appendChild(o);
+  }
+  sel.hidden = w.versions.length < 2;
+  const show = (n) => {
+    const v = w.versions.find((x) => x.n === Number(n)) || w.versions[w.versions.length - 1];
+    frame.src = v.url;
+    card.querySelector("a").href = v.url;
+    card.querySelector(".wg-note").textContent = v.note || "";
+    sel.value = v.n;
+  };
+  sel.onchange = () => show(sel.value);
+  show(m[2]);
+}
+window.addEventListener("message", (e) => {
+  const d = e.data;
+  if (!d || typeof d !== "object" || !d.nanocodeWidget) return;
+  const frame = [...document.querySelectorAll(".wg-card iframe")].find((f) => f.contentWindow === e.source);
+  if (!frame) return;                                   // only our widgets' frames are listened to
+  if (d.nanocodeWidget === "height" && Number.isFinite(d.height)) frame.style.height = Math.max(60, Math.min(1200, d.height)) + "px";
+  if (d.nanocodeWidget === "ask" && typeof d.text === "string") {
+    $("input").value = d.text.slice(0, 20000);
+    $("input").dispatchEvent(new Event("input"));
+    if (!matchMedia("(pointer: coarse)").matches) $("input").focus();
+    toast("The widget put a message in the box: send it, or change it first");
+  }
+});
 // Sub-agents: each one's task, steps and report (GET /v1/sessions/{id}/agents), in the tool window, live while it works.
 const subagent = { id: null, task: null, timer: 0 };
 async function openSubagent(task, agentId) {

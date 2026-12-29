@@ -40,7 +40,7 @@ self.addEventListener("fetch", () => {});
 """
 
 CSP = ("default-src 'none'; script-src {scripts} 'self'; style-src 'unsafe-inline'; connect-src 'self'; "
-       "img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
+       "img-src 'self' data: blob:; frame-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; "
        "frame-ancestors 'none'")
 _CSP_CACHE = {}
 

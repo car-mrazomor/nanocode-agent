@@ -12,6 +12,7 @@ import asyncio
 import base64
 import binascii
 import contextlib
+import hashlib
 import hmac
 import json
 import mimetypes
@@ -151,6 +152,11 @@ class ApiServer:
         self.responses, self.conversations = self.load()
         self.tunnel = remote.Tunnel() if remote is not None else None
         self.port = None             # where it listens (a tunnel points there)
+        try:                         # widget links are signed with the key: they last as long as it does
+            from nanokit import widgets
+            widgets.SECRET = hashlib.sha256(b"widgets:" + key.encode()).digest()
+        except ImportError:
+            pass
         try:                         # chats sending each other messages (the chats tool) go through this server
             from nanokit import crosschat
             crosschat.BRIDGE = self.chat_message
@@ -454,6 +460,16 @@ class ApiServer:
                                                   "login": remote is not None and remote.password_set()})
         if method == "POST" and path == "/v1/login":     # a password for a device token (Settings → Remote)
             return await self.login(headers, body, writer)
+        if method == "GET" and path.startswith("/w/"):   # a widget's page: its signed link is the key, to it only
+            from nanokit import widgets
+            bits = path.split("/")[2:]
+            html = await asyncio.to_thread(widgets.page, *bits) if len(bits) == 3 else None
+            if html is None:
+                raise ApiError(404, "no such widget", "not_found")
+            data = html.encode()
+            writer.write(http_head(200, "text/html; charset=utf-8", {"Content-Security-Policy": widgets.CSP,
+                                                                     "Cache-Control": "private, max-age=3600"}, len(data)) + data)
+            return await writer.drain()
         if path.startswith("/n/"):                # a shared note: its secret link is the key, to that note only
             return await self.shared_note(method, path.split("/")[2:], body, writer)
         page = web_page(path) if method == "GET" else None
@@ -514,6 +530,12 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(
                 api_session_info, session_id, self.chats.get(session_id),
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
+        if method == "GET" and parts[:2] == ["v1", "widgets"] and len(parts) == 3:
+            from nanokit import widgets
+            m = await asyncio.to_thread(widgets.meta, parts[2])
+            if m is None:
+                raise ApiError(404, "no such widget", "not_found")
+            return await write_json(writer, 200, widgets.public(m))
         if method == "GET" and path == "/v1/ports":
             from nanokit import ports
             try:
