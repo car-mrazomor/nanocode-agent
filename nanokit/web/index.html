@@ -123,7 +123,7 @@ body.bg-pattern-synapse {
 
 /* ── Sidebar ── */
 #side {
-  width: 15rem; flex: none; display: flex; flex-direction: column; position: relative; z-index: 2; overflow: hidden;
+  width: var(--side-w, 15rem); flex: none; display: flex; flex-direction: column; position: relative; z-index: 2; overflow: hidden;
   background: var(--sidebar-bg, var(--panel)); border: 1px solid color-mix(in srgb, var(--fg) 11%, transparent);
   box-shadow: 0 4px 12px rgba(0, 0, 0, .1); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   transition: width .25s ease, opacity .2s ease, padding .25s ease, margin .25s ease, visibility .25s;
@@ -1817,6 +1817,23 @@ button.cb-chip:hover { background: color-mix(in srgb, var(--fg) 14%, transparent
 .tool-win .desc { margin: 0 0 12px; }
 .tool-win .actions:empty { display: none; }
 
+/* Layout: the sidebar's width and the tool window docked beside the chat (both dragged by their edges) */
+#sideGrip { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 4; touch-action: none; }
+#sideGrip:hover, body.resizing #sideGrip { background: color-mix(in srgb, var(--red) 35%, transparent); }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
+body.resizing iframe { pointer-events: none; }
+#dockGrip { display: none; }
+@media (max-width: 768px) { #toolDock, #sideGrip { display: none; } }
+@media (min-width: 769px) {
+  body.docked #toolWrap { left: auto; width: var(--dock-w, 560px); z-index: 50; }
+  body.docked #toolBackdrop { display: none; }
+  body.docked #toolWin, body.docked #toolWin.wide { left: 0 !important; top: 8px !important; translate: none !important; width: calc(100% - 8px) !important;
+    height: calc(100% - 16px); max-height: none; animation: none; }
+  body.docked #toolHead { cursor: default; }
+  body.docked #dockGrip { display: block; position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 2; touch-action: none; }
+  body.docked #dockGrip:hover, body.docked.resizing #dockGrip { background: color-mix(in srgb, var(--red) 35%, transparent); }
+  body.docked:has(#toolWrap:not([hidden])) main { margin-right: var(--dock-w, 560px); }
+}
 /* ── Theme window ── */
 .modal-wrap { position: fixed; inset: 0; z-index: 1060; }
 .backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .45); animation: fade-in .2s ease-out; }
@@ -2859,6 +2876,8 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
   <symbol id="logo" viewBox="0 0 48 48"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/></linearGradient></defs><rect x="1" y="1" width="46" height="46" rx="12" fill="#1b1d21" stroke="#34373d"/><rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#logo-g)"/><path d="M24 17l9 7-9 7" fill="none" stroke="#e6e7ea" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
   <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M7 21h10"/><path d="M12 17v4"/><path d="m8 12 3-3 2 2 3-3"/></symbol>
+  <symbol id="i-dock" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></symbol>
+  <symbol id="i-float" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="8" y="9" width="8" height="6" rx="1"/></symbol>
   <symbol id="i-diff" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
   <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
@@ -2942,6 +2961,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <button class="ghost icon" id="menu" aria-label="Sidebar" title="Hide sidebar"><svg class="i"><use href="#i-menu"/></svg></button>
 
 <aside id="side">
+  <div id="sideGrip" title="Drag to resize (double-click: back to its size)"></div>
   <div class="side-head">
     <div class="brand" id="brand" title="New chat"><span>nanocode</span></div>
   </div>
@@ -3147,10 +3167,11 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 </div>
 <div id="toolWrap" class="modal-wrap" hidden>
   <div class="backdrop" id="toolBackdrop"></div>
+  <div id="dockGrip" title="Drag to resize (double-click: back to its size)"></div>
   <div id="toolWin" class="theme-win tool-win" role="dialog" aria-labelledby="toolTitle">
     <div class="win-head" id="toolHead">
       <h4 id="toolTitle"><span id="toolIcon"></span><span id="toolName"></span></h4>
-      <span class="win-tools"><button class="win-btn" id="toolClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span>
+      <span class="win-tools"><button class="win-btn" id="toolDock" title="Dock it beside the chat" aria-label="Dock or float"></button><button class="win-btn" id="toolClose" title="Close (Esc)" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span>
     </div>
     <div class="win-body pagebody" id="toolBody"></div>
   </div>
@@ -6712,6 +6733,50 @@ function draggable(win, handle) {
 }
 draggable($("themeWin"), $("themeHead"));
 draggable($("toolWin"), $("toolHead"));
+// --- Layout: the sidebar's width (drag its edge; a double-click puts it back) and the tool window docked beside
+// the chat as a pane of its own (its edge drags too). Kept per person: each one invited has a layout of their own.
+const layout = {
+  key: () => "nanocode.layout" + (state.me && state.me.device && state.role !== "owner" ? "." + state.me.device : ""),
+  get() { try { return JSON.parse(store.get(layout.key()) || "{}") || {}; } catch { return {}; } },
+  set(patch) { store.set(layout.key(), JSON.stringify(Object.assign(layout.get(), patch))); },
+};
+const wide = () => matchMedia("(min-width: 769px)").matches;
+const docked = () => document.body.classList.contains("docked") && wide();
+function applyLayout() {
+  const l = layout.get(), b = document.body.style;
+  document.body.classList.add("no-anim");                   // no sliding into place
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove("no-anim")));
+  if (l.side) b.setProperty("--side-w", l.side + "px"); else b.removeProperty("--side-w");
+  b.setProperty("--dock-w", (l.dockW || 560) + "px");
+  document.body.classList.toggle("docked", !!l.dock);
+  $("toolDock").title = l.dock ? "Float it over the chat" : "Dock it beside the chat";
+  $("toolDock").innerHTML = icon(l.dock ? "float" : "dock");
+}
+function grip(el, onMove, onEnd, onReset) {
+  let moving = false;
+  el.addEventListener("pointerdown", (e) => { if (e.button) return; moving = true; el.setPointerCapture(e.pointerId); document.body.classList.add("resizing"); e.preventDefault(); });
+  el.addEventListener("pointermove", (e) => { if (moving) onMove(e.clientX); });
+  const end = () => { if (!moving) return; moving = false; document.body.classList.remove("resizing"); onEnd(); };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("dblclick", onReset);
+}
+grip($("sideGrip"), (x) => {
+  const w = Math.round(Math.max(180, Math.min(x - $("side").getBoundingClientRect().left, 480)));
+  document.body.style.setProperty("--side-w", w + "px"); document.body.classList.add("no-anim");
+}, () => { document.body.classList.remove("no-anim"); layout.set({ side: parseInt(getComputedStyle(document.body).getPropertyValue("--side-w")) || null }); },
+() => { layout.set({ side: null }); applyLayout(); });
+grip($("dockGrip"), (x) => {
+  document.body.style.setProperty("--dock-w", Math.round(Math.max(320, Math.min(innerWidth - x, innerWidth - 360))) + "px");
+}, () => layout.set({ dockW: parseInt(getComputedStyle(document.body).getPropertyValue("--dock-w")) || 560 }),
+() => { layout.set({ dockW: 560 }); applyLayout(); });
+$("toolDock").onclick = () => {
+  layout.set({ dock: !layout.get().dock });
+  applyLayout();
+  const st = $("toolWin").style; st.left = st.top = ""; st.translate = "";
+};
+applyLayout();
+
 
 // --- / menu in the box ---
 // @ in the box: files, notes, other chats and custom agents to mention (GET /v1/mentions), in the same menu.
@@ -7149,6 +7214,7 @@ async function connect(key) {
   try {
     await api("GET", "/v1/capabilities");
     setRole(await api("GET", "/v1/me").catch(() => ({ role: "owner" })));
+    applyLayout();
     store.set("nanocode.key", key);
     $("login").classList.remove("show");
     await loadWorkspace();
@@ -9435,7 +9501,7 @@ $("input").addEventListener("keydown", (e) => {
   if (e.key === "Escape" && state.busy && !windowOpen()) stop();     // with a window open, Esc closes it instead
 });
 function windowOpen() {
-  return !$("toolWrap").hidden || !$("themeWrap").hidden || !$("menuPop").hidden || !$("mailWrap").hidden ||
+  return (!$("toolWrap").hidden && !docked()) || !$("themeWrap").hidden || !$("menuPop").hidden || !$("mailWrap").hidden ||
     !$("cookWrap").hidden || !$("searchWrap").hidden || !!floating;
 }
 const box = $("box");
@@ -9460,7 +9526,8 @@ document.addEventListener("keydown", (e) => {
     if (mailEscape()) return;
     if (cookEscape()) return;
     if (!$("notesPane").hidden && (!$("toolWrap").hidden || !$("themeWrap").hidden) === false && document.activeElement !== $("input")) { toggleNotes(false); return; }
-    closeTheme(); closeTool(); document.body.classList.remove("menu");
+    closeTheme(); document.body.classList.remove("menu");
+    if (!docked() || $("toolWrap").contains(document.activeElement)) closeTool();   // docked: Esc in the chat leaves it
   }
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "o") { e.preventDefault(); newChat(); }
   if (e.ctrlKey && e.altKey && (e.code === "KeyI" || e.key.toLowerCase() === "i")) {

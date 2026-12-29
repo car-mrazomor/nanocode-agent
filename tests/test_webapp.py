@@ -912,6 +912,51 @@ def test_inviting_someone_and_what_they_see(browser, app):
     other.context.close()
 
 
+def test_the_layout_resizes_docks_and_is_remembered(browser, app):
+    page = open_page(browser, app)
+    side = lambda: page.evaluate("$('side').getBoundingClientRect().width")
+    start = side()
+    box = page.locator("#sideGrip").bounding_box()
+    page.mouse.move(box["x"] + 3, box["y"] + 300)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 103, box["y"] + 300, steps=5)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    assert abs(side() - (start + 100)) < 8
+    page.evaluate("openPanel('documents')")
+    until(page, "!$('toolWrap').hidden")
+    page.click("#toolDock")
+    until(page, "document.body.classList.contains('docked')")
+    page.wait_for_timeout(300)
+    win = page.locator("#toolWin").bounding_box()
+    assert win["x"] + win["width"] > 1270 and abs(win["width"] - 552) < 4          # on the right, its own pane
+    assert page.evaluate("getComputedStyle(document.querySelector('main')).marginRight") == "560px"
+    assert not page.is_visible("#toolBackdrop")
+    page.click("#input")
+    page.keyboard.press("Escape")                                                   # Esc in the chat leaves it
+    assert page.is_visible("#toolWin")
+    page.keyboard.type("still typing")
+    assert page.input_value("#input") == "still typing"
+    g = page.locator("#dockGrip").bounding_box()
+    page.mouse.move(g["x"] + 4, g["y"] + 300)
+    page.mouse.down()
+    page.mouse.move(g["x"] - 96, g["y"] + 300, steps=5)
+    page.mouse.up()
+    page.reload()
+    until(page, "!!document.querySelector('#hero') || !!document.querySelector('.msg')")
+    assert abs(side() - (start + 100)) < 8 and page.evaluate("document.body.classList.contains('docked')")
+    page.evaluate("openPanel('documents')")
+    until(page, "!$('toolWrap').hidden")
+    page.wait_for_timeout(300)
+    assert abs(page.locator("#toolWin").bounding_box()["width"] - 652) < 6
+    page.click("#toolDock")
+    page.evaluate("closeTool()")
+    page.dblclick("#sideGrip")
+    page.wait_for_timeout(400)
+    assert not page.evaluate("document.body.classList.contains('docked')") and abs(side() - start) < 2 and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")
