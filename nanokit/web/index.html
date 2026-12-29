@@ -260,6 +260,30 @@ body.no-anim #side, body.no-anim #rail { transition: none !important; }
 .session .kind { flex-shrink: 0; opacity: .35; display: inline-flex; align-items: center; color: var(--fg); }
 .session .kind svg { width: 12px; height: 12px; }
 body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none; }
+/* The Changes pane: the project's git diff, with review comments on lines */
+.ch-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; font-size: 12px; }
+.ch-bar select { height: 28px; max-width: 260px; }
+.ch-bar .ch-sum { color: color-mix(in srgb, var(--fg) 60%, transparent); font-family: var(--font-mono, ui-monospace, monospace); }
+.ch-bar .ch-sum .a { color: var(--color-success, #2ecc71); }
+.ch-bar .ch-sum .d { color: var(--color-error, #e74c3c); }
+.ch-bar .ch-send { margin-left: auto; }
+.ch-files .node-diff { margin-bottom: 8px; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.ch-files .node-diff > summary { padding: 7px 10px; }
+.ch-files .diff-pre { max-height: none; padding: 4px 0; }
+.ch-files .diff-pre > span { display: flex; cursor: pointer; padding-right: 10px; }
+.ch-files .diff-pre > span:hover { outline: 1px solid color-mix(in srgb, var(--red) 35%, transparent); outline-offset: -1px; }
+.ch-files .diff-pre .ln { flex: none; width: 4.2em; padding-right: .8em; text-align: right; color: color-mix(in srgb, var(--fg) 35%, transparent); user-select: none; }
+.ch-files .diff-pre .tx { white-space: pre; }
+.ch-files .diff-pre .diff-hunk { color: color-mix(in srgb, var(--fg) 45%, transparent); cursor: default; }
+.ch-files .diff-pre .diff-hunk:hover { outline: 0; }
+.ch-files .diff-stat-new.st { text-transform: lowercase; }
+.ch-files .diff-pre > .ch-note { display: block; white-space: normal !important; cursor: default !important; margin: 4px 10px 6px 5em; padding: 8px; border: 1px solid var(--border); border-left: 2px solid var(--red); border-radius: 6px; background: var(--panel); font-family: var(--font, inherit); font-size: 12px; }
+.ch-note:hover { outline: 0 !important; }
+.ch-note textarea { width: 100%; min-height: 54px; resize: vertical; box-sizing: border-box; font: inherit; }
+.ch-note .row { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.ch-note .said { white-space: pre-wrap; }
+.ch-note .row button { height: 26px; }
+.ch-empty { padding: 16px 4px; color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: 12px; }
 /* The model's question (ask_user), in the chat and in the Inbox */
 .msg.question { align-self: flex-start; margin-left: 8px; max-width: min(560px, 92%); background: var(--panel); border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border)); border-radius: 8px; gap: 8px; }
 .msg.question .q-head, .inbox-q .q-head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--red); font-weight: 600; }
@@ -2695,6 +2719,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="logo" viewBox="0 0 48 48"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/></linearGradient></defs><rect x="1" y="1" width="46" height="46" rx="12" fill="#1b1d21" stroke="#34373d"/><rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#logo-g)"/><path d="M24 17l9 7-9 7" fill="none" stroke="#e6e7ea" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
   <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
   <symbol id="i-reply-all" viewBox="0 0 24 24"><path d="m7 17-5-5 5-5"/><path d="m12 17-5-5 5-5"/><path d="M22 18v-2a4 4 0 0 0-4-4H7"/></symbol>
@@ -4894,6 +4919,7 @@ const PANELS = [
   { id: "tasks", label: "Tasks", icon: "clock", cmd: "/cron list", desc: "Prompts that run on a schedule (they run while the gateway or the app is running).",
     forms: [{ placeholder: "every day at 9:00 | summarize yesterday's commits", run: (v) => "/cron add " + v, button: "Schedule" },
             { placeholder: "pause|resume|remove|run <id>", run: (v) => "/cron " + v, button: "Run" }] },
+  { id: "changes", label: "Changes", icon: "diff", desc: "What changed in the project, as git sees it. Click a line to leave a comment; send them to the chat for the model to address." },
   { id: "checkpoints", label: "Checkpoints", icon: "undo", cmd: "/rollback", desc: "Every turn's file changes, kept apart from your git repo.",
     buttons: [{ label: "Undo last turn", cmd: "/undo" }, { label: "Redo", cmd: "/redo" }],
     forms: [{ placeholder: "Turn number to go back to", run: (v) => "/rollback " + v, button: "Restore" }] },
@@ -4969,6 +4995,7 @@ function openPanel(id, arg) {
   const actions = panel.querySelector(".actions"), out = panel.querySelector("#out");
   if (id === "settings") { panel.querySelector(".desc").remove(); return settingsPanel(out, arg); }
   if (id === "inbox") return inboxPanel(out);
+  if (id === "changes") return changesPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
     term.className = "term";
@@ -6737,6 +6764,7 @@ async function followRun(runId, text) {
         q.insertAdjacentHTML("beforeend", '<div class="q-done">Not answered: the reply ended first.</div>');
       }
       inboxCheck();
+      if (state.tool === "changes" && !$("toolWrap").hidden && !$("toolBody").contains(document.activeElement)) changesPanel($("toolBody").querySelector("#out"));
     }
     if (reopen && shown()) openSession(reopen, true);
     else if (shown() && outbox.item) flushOutbox();
@@ -7473,6 +7501,116 @@ function setDetail(n, say) {
   if (n !== 2) document.body.classList.add("detail-" + n);
   for (const d of chat.querySelectorAll("details.node")) d.open = n === 3;
   if (say) toast("Detail: " + DETAIL[n].label, "success");
+}
+// The Changes pane: GET /v1/changes (nanokit/changes.py) as files of hunks; comments on lines go to the chat together.
+const changes = { base: "", data: null, comments: [], open: new Set() };
+async function changesPanel(out) {
+  if (!out) return;
+  out.innerHTML = '<div class="ch-empty">Reading the changes…</div>';
+  let data;
+  try { data = await api("GET", "/v1/changes" + (changes.base ? "?base=" + encodeURIComponent(changes.base) : "")); }
+  catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "changes") return;
+  changes.data = data;
+  out.innerHTML = '<div class="ch-bar"><select class="ch-base"></select><button type="button" class="ch-refresh" title="Read them again">' + icon("refresh") + '</button><span class="ch-sum"></span><button type="button" class="primary ch-send" hidden></button></div><div class="ch-files"></div>';
+  const sel = out.querySelector(".ch-base");
+  const opts = [["", "Since the last commit"]].concat(data.branches.filter((b) => b !== data.branch).map((b) => [b, "Since it left " + b]));
+  for (const [v, t] of opts) { const o = document.createElement("option"); o.value = v; o.textContent = t; sel.appendChild(o); }
+  sel.value = changes.base;
+  sel.onchange = () => { changes.base = sel.value; changesPanel(out); };
+  out.querySelector(".ch-refresh").onclick = () => changesPanel(out);
+  out.querySelector(".ch-sum").innerHTML = data.files.length
+    ? esc(data.files.length + (data.files.length === 1 ? " file" : " files")) + ' · <span class="a">+' + data.additions + '</span> <span class="d">−' + data.deletions + "</span>" + (data.branch ? " · " + esc(data.branch) : "")
+    : "";
+  const files = out.querySelector(".ch-files");
+  if (!data.files.length) { files.innerHTML = '<div class="ch-empty">Nothing has changed' + (changes.base ? " since it left " + esc(changes.base) : " since the last commit") + ".</div>"; }
+  for (const f of data.files) files.appendChild(changesFile(f, data.files.length <= 6));
+  if (data.more_files) files.insertAdjacentHTML("beforeend", '<div class="ch-empty">and ' + data.more_files + " more files</div>");
+  changesSendButton();
+}
+function changesFile(f, openIt) {
+  const box = document.createElement("details");
+  box.className = "node-output node-diff";
+  box.open = changes.open.has(f.path) || openIt;
+  box.ontoggle = () => { if (box.open) changes.open.add(f.path); else changes.open.delete(f.path); };
+  const st = f.status !== "modified" ? '<span class="diff-stat-new st">' + esc(f.untracked ? "new" : f.status) + "</span>" : "";
+  box.innerHTML = '<summary><span class="diff-file"></span><span class="diff-stats">' + st +
+    (f.additions ? '<span class="diff-stat-add">+' + f.additions + "</span>" : "") + (f.deletions ? '<span class="diff-stat-del">−' + f.deletions + "</span>" : "") +
+    '</span></summary><pre class="diff-pre"></pre>';
+  box.querySelector(".diff-file").textContent = (f.old_path ? f.old_path + " → " : "") + f.path;
+  const pre = box.querySelector("pre");
+  if (f.binary) { pre.innerHTML = '<span class="diff-hunk"><span class="tx">a binary file</span></span>'; return box; }
+  for (const h of f.hunks) {
+    const head = document.createElement("span");
+    head.className = "diff-hunk";
+    head.innerHTML = '<span class="ln"></span><span class="tx"></span>';
+    head.querySelector(".tx").textContent = h.header;
+    pre.appendChild(head);
+    for (const l of h.lines) {
+      const row = document.createElement("span");
+      row.className = l.t === "+" ? "diff-add" : l.t === "-" ? "diff-del" : "diff-ctx";
+      row.innerHTML = '<span class="ln"></span><span class="tx"></span>';
+      row.querySelector(".ln").textContent = l.new != null ? l.new : l.old;
+      row.querySelector(".tx").textContent = l.text || "\u00a0";
+      row.onclick = () => changesComment(row, { path: f.path, line: l.new != null ? l.new : l.old, old: l.new == null, text_at: l.text });
+      pre.appendChild(row);
+      for (const c of changes.comments.filter((c) => c.path === f.path && c.line === (l.new != null ? l.new : l.old) && c.old === (l.new == null))) row.after(changesNote(c));
+    }
+  }
+  if (f.cut) pre.insertAdjacentHTML("beforeend", '<span class="diff-hunk"><span class="ln"></span><span class="tx">… the rest of this file is cut: it changed a lot</span></span>');
+  return box;
+}
+function changesComment(row, where) {
+  if (row.nextElementSibling && row.nextElementSibling.classList.contains("ch-note") && row.nextElementSibling.querySelector("textarea")) return row.nextElementSibling.querySelector("textarea").focus();
+  const note = document.createElement("span");
+  note.className = "ch-note";
+  note.innerHTML = '<textarea placeholder="What should change here?"></textarea><span class="row"><button type="button" class="cancel">Cancel</button><button type="button" class="primary save">Comment</button></span>';
+  note.onclick = (e) => e.stopPropagation();
+  const ta = note.querySelector("textarea");
+  const save = () => {
+    const text = ta.value.trim();
+    if (!text) return note.remove();
+    const c = Object.assign({ id: Math.random().toString(36).slice(2), comment: text }, where);
+    changes.comments.push(c);
+    note.replaceWith(changesNote(c));
+    changesSendButton();
+  };
+  note.querySelector(".cancel").onclick = () => note.remove();
+  note.querySelector(".save").onclick = save;
+  ta.onkeydown = (e) => {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); note.remove(); }
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
+  };
+  row.after(note);
+  ta.focus();
+}
+function changesNote(c) {
+  const note = document.createElement("span");
+  note.className = "ch-note";
+  note.dataset.id = c.id;
+  note.innerHTML = '<span class="said"></span><span class="row"><button type="button" class="del">Remove</button></span>';
+  note.querySelector(".said").textContent = c.comment;
+  note.onclick = (e) => e.stopPropagation();
+  note.querySelector(".del").onclick = () => { changes.comments = changes.comments.filter((x) => x.id !== c.id); note.remove(); changesSendButton(); };
+  return note;
+}
+function changesSendButton() {
+  const b = $("toolBody").querySelector(".ch-send");
+  if (!b) return;
+  const n = changes.comments.length;
+  b.hidden = !n;
+  b.textContent = "Send " + n + (n === 1 ? " comment" : " comments") + " to the chat";
+  b.onclick = () => {
+    const lines = ["Review comments on the changes. Please address each one:"];
+    for (const c of changes.comments) {
+      const at = (c.text_at || "").trim();
+      lines.push("\n- " + c.path + ":" + c.line + (c.old ? " (a removed line)" : "") + (at ? " (`" + at.slice(0, 120) + "`)" : "") + "\n  " + c.comment);
+    }
+    changes.comments = [];
+    closeTool();
+    $("input").value = lines.join("\n");
+    submit();
+  };
 }
 // The model's question (the ask_user tool): its turn waits for the answer, given here or in the Inbox.
 function questionForm(q, box, after) {

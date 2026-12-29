@@ -6,6 +6,7 @@ nanokit/__init__.py
 nanokit/acp.py
 nanokit/agents.py
 nanokit/browser.py
+nanokit/changes.py
 nanokit/commands.py
 nanokit/compare.py
 nanokit/cron.py

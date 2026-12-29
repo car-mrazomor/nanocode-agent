@@ -465,6 +465,12 @@ class ApiServer:
             return await self.cookbook(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
         if parts[:2] == ["v1", "email"]:
             return await self.email(method, [urllib.parse.unquote(x) for x in parts[2:]], query, body, writer)
+        if method == "GET" and path == "/v1/changes":
+            from nanokit import changes
+            try:
+                return await write_json(writer, 200, await asyncio.to_thread(changes.changes, query.get("base") or None))
+            except changes.ChangesError as e:
+                raise ApiError(400, str(e)) from None
         if parts[:2] == ["v1", "inbox"]:
             return await self.inbox(method, parts[2:], body, writer)
         if method == "GET" and path == "/v1/mentions":

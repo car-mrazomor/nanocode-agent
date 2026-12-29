@@ -575,6 +575,30 @@ def test_the_model_asks_and_waits_for_the_answer(browser, app):
     page.context.close()
 
 
+def test_the_changes_pane_and_review_comments(browser, app):
+    import subprocess
+    run = lambda *a: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)
+    run("init", "-q")
+    Path("app.py").write_text("a = 1\nb = 2\n")
+    run("add", "-A"); run("commit", "-qm", "first")
+    Path("app.py").write_text("a = 1\nb = 3\n")
+    page = open_page(browser, app)
+    page.evaluate("openPanel('changes')")
+    until(page, "!!document.querySelector('#toolBody .ch-files .diff-add')")
+    assert "app.py" in page.inner_text("#toolBody .diff-file") and "+1" in page.inner_text("#toolBody .ch-sum")
+    page.click("#toolBody .diff-add")
+    page.fill("#toolBody .ch-note textarea", "use a constant")
+    page.click("#toolBody .ch-note .save")
+    assert page.inner_text("#toolBody .ch-send") == "Send 1 comment to the chat"
+    page.click("#toolBody .ch-send")
+    until(page, "!state.busy && document.querySelectorAll('.msg.ai:not(.typing)').length > 0")
+    sent = [m["content"] for m in app.requests[-1]["messages"] if m["role"] == "user"][-1]
+    sent = sent if isinstance(sent, str) else " ".join(p.get("text", "") for p in sent)
+    assert "app.py:2 (`b = 3`)" in sent and "use a constant" in sent and page.is_hidden("#toolWrap")
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

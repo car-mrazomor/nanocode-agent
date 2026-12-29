@@ -43,6 +43,7 @@ print(reply.choices[0].message.content)
 | `POST` | `/v1/runs/{id}/stop` | Stop a run |
 | `POST` | `/v1/runs/{id}/steer` | Send `{"text"}` into a running turn: the model reads it at its next step (a `steered` event says when). `409` once the turn is over, or on the Claude subscription |
 | `GET` · `POST` | `/v1/inbox` · `/v1/inbox/{id}/answer` · `/v1/inbox/{id}/decline` | The model's questions waiting for an answer (`ask_user`), in every chat (`id`, `session_id`, `title`, `question`, `options`, `created`); answer one (`{"answer"}`) or decline it. A run streams `question` and `question.closed` events |
+| `GET` | `/v1/changes?base=` | The project's git diff, since the last commit (untracked files as added) or since it left `base`: `files` (`path`, `old_path`, `status`, `additions`, `deletions`, `binary`, `hunks` of `lines` with `t`, `old`, `new`, `text`), `branch`, `branches`. `400` outside a git repository |
 | `GET` | `/v1/mentions?q=` | What `@q` could mean: files, notes (`@note:<id>`), chats (`@chat:<id>`) and custom agents, each with `kind`, `label`, `insert` |
 | `POST` | `/v1/sessions/{id}/pin` | Pin a chat to the top of the list, `{"pinned": false}` to unpin; `/v1/sessions` marks pinned ones `"pinned": true` |
 | `GET` | `/v1/models` | Lists `nanocode` (for apps that need a model list) |
