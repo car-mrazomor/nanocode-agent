@@ -847,6 +847,37 @@ def test_a_backup_from_settings(browser, app):
     page.context.close()
 
 
+def test_an_app_on_the_home_screen_keeps_its_data(browser, app):
+    html = ("<html><head></head><body><b id=n>…</b><button id=plus>+1</button><script>"
+            "async function show(){document.getElementById('n').textContent = String((await nanocode.storage.get('count')) || 0);}"
+            "document.getElementById('plus').onclick = async () => { const c = ((await nanocode.storage.get('count')) || 0) + 1;"
+            " await nanocode.storage.set('count', c); show(); }; show();</script></body></html>")
+    app.replies = [[tool_call_chunk("c1", "app", {"action": "create", "name": "Counter", "html": html, "icon": "🔢"})],
+                   text_chunks("It's on your Home screen.")]
+    page = open_page(browser, app)
+    send(page, "make a counter app")
+    until(page, "!!document.querySelector('.node .sa-watch')")
+    page.click(".node .sa-watch")
+    until(page, "!!document.querySelector('#toolBody .ap-frame')")
+    frame = page.frame_locator("#toolBody .ap-frame")
+    assert frame.locator("#n").inner_text(timeout=10000) == "0"
+    frame.locator("#plus").click()
+    frame.locator("#plus").click()
+    page.wait_for_timeout(300)
+    assert frame.locator("#n").inner_text() == "2"
+    page.click("#toolBody .dc-back")
+    until(page, "!!document.querySelector('#toolBody .hm-tile')")
+    assert page.inner_text("#toolBody .hm-tile .hm-name") == "Counter" and page.inner_text("#toolBody .hm-tile .hm-icon") == "🔢"
+    page.click("#toolBody .hm-tile")                                # opened again: the data was kept
+    until(page, "!!document.querySelector('#toolBody .ap-frame')")
+    page.wait_for_timeout(300)
+    assert page.frame_locator("#toolBody .ap-frame").locator("#n").inner_text(timeout=10000) == "2"
+    from nanokit import apps
+    (a,) = apps.listing()
+    assert apps.data(a["id"]) == {"count": 2} and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

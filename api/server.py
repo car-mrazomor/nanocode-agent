@@ -460,6 +460,16 @@ class ApiServer:
                                                   "login": remote is not None and remote.password_set()})
         if method == "POST" and path == "/v1/login":     # a password for a device token (Settings → Remote)
             return await self.login(headers, body, writer)
+        if method == "GET" and path.startswith("/a/"):   # an app's page: its signed link is the key, to it only
+            from nanokit import apps, widgets
+            bits = path.split("/")[2:]
+            html = await asyncio.to_thread(apps.page, bits[0], bits[1]) if len(bits) >= 2 else None
+            if html is None:
+                raise ApiError(404, "no such app", "not_found")
+            data = html.encode()
+            writer.write(http_head(200, "text/html; charset=utf-8", {"Content-Security-Policy": widgets.CSP,
+                                                                     "Cache-Control": "no-store"}, len(data)) + data)
+            return await writer.drain()
         if method == "GET" and path.startswith("/w/"):   # a widget's page: its signed link is the key, to it only
             from nanokit import widgets
             bits = path.split("/")[2:]
@@ -532,6 +542,8 @@ class ApiServer:
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
         if parts[:2] in (["v1", "machines"], ["v1", "terminals"]):
             return await self.machines(method, parts[1], parts[2:], query, body, writer, reader)
+        if parts[:2] == ["v1", "apps"]:
+            return await self.apps(method, parts[2:], body, writer)
         if parts[:2] == ["v1", "backups"]:
             from nanokit import backups
             try:
@@ -1145,6 +1157,51 @@ class ApiServer:
         except mc.MachineError as e:
             raise ApiError(400, str(e)) from None
         except (ValueError, binascii.Error) as e:
+            raise ApiError(400, str(e)) from None
+        raise ApiError(404, "not found", "not_found")
+
+    async def apps(self, method, rest, body, writer):
+        """The Home screen's apps (nanokit/apps.py): list, make one from a widget, rename, order, versions, delete,
+        and each app's own data (what its page saves through nanocode.storage)."""
+        from nanokit import apps, widgets
+        try:
+            if not rest and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(apps.listing)})
+            if not rest and method == "POST":                 # a widget's version, kept as an app
+                data = parse_json(body)
+                w = widgets.meta(str(data.get("widget") or ""))
+                if w is None:
+                    raise KeyError("widget")
+                n = int(data.get("version") or w["versions"][-1]["n"])
+                html = (widgets.root() / w["id"] / f"{n}.html").read_text(encoding="utf-8")
+                m = await asyncio.to_thread(apps.save, html, data.get("name") or w["title"], None, data.get("icon"), None,
+                                            data.get("description") or "", f"from the widget {w['id']}")
+                return await write_json(writer, 200, apps.public(m))
+            if rest == ["order"] and method == "POST":
+                await asyncio.to_thread(apps.set_order, list(parse_json(body).get("ids") or []))
+                return await write_json(writer, 200, {"ok": True})
+            if len(rest) == 1 and method == "GET":
+                m = apps.meta(rest[0])
+                if m is None:
+                    raise KeyError(rest[0])
+                return await write_json(writer, 200, apps.public(m))
+            if len(rest) == 1 and method in ("PUT", "PATCH"):
+                data = parse_json(body)
+                m = await asyncio.to_thread(apps.save, "", data.get("name"), rest[0], data.get("icon"), data.get("color"), data.get("description"))
+                return await write_json(writer, 200, apps.public(m))
+            if len(rest) == 1 and method == "DELETE":
+                await asyncio.to_thread(apps.remove, rest[0])
+                return await write_json(writer, 200, {"id": rest[0], "deleted": True})
+            if rest[1:] == ["back"] and method == "POST":
+                m = await asyncio.to_thread(apps.go_back, rest[0], parse_json(body).get("version"))
+                return await write_json(writer, 200, apps.public(m))
+            if rest[1:] == ["data"] and method == "POST":
+                data = parse_json(body)
+                value = await asyncio.to_thread(apps.store, rest[0], data.get("op"), data.get("key"), data.get("value"))
+                return await write_json(writer, 200, {"value": value})
+        except (KeyError, OSError):
+            raise ApiError(404, "no such app", "not_found") from None
+        except ValueError as e:
             raise ApiError(400, str(e)) from None
         raise ApiError(404, "not found", "not_found")
 

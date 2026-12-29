@@ -310,6 +310,29 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .fl-list .pick .i { width: 14px; height: 14px; flex: none; color: color-mix(in srgb, var(--fg) 55%, transparent); }
 .fl-list { max-height: 62vh; }
 .fl-text { min-height: 58vh; white-space: pre; }
+/* Home: the apps the model built, as tiles; one open in a frame */
+.hm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 18px 12px; padding: 12px 4px 8px; }
+.hm-tile { display: flex; flex-direction: column; align-items: center; gap: 8px; height: auto; padding: 10px 4px; background: none; border: 1px solid transparent; border-radius: 12px; }
+.hm-tile:hover { background: color-mix(in srgb, var(--fg) 5%, transparent); border-color: var(--border); }
+.hm-tile.dragging { opacity: .4; }
+.hm-icon { width: 60px; height: 60px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 30px; line-height: 1; color: #fff; font-weight: 700;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 90%, #fff), color-mix(in srgb, var(--c) 80%, #000)); box-shadow: 0 2px 8px rgb(0 0 0 / .25); flex: none; }
+.hm-icon.sm { width: 26px; height: 26px; border-radius: 7px; font-size: 14px; }
+.hm-icon.c-teal { --c: #12a594; } .hm-icon.c-pink { --c: #d6409f; }
+.hm-name { font-size: 12px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.hm-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 48px 20px; color: color-mix(in srgb, var(--fg) 60%, transparent); }
+.hm-empty .i { width: 34px; height: 34px; color: var(--red); }
+.hm-empty b { color: var(--fg); font-size: 15px; }
+.hm-empty span { max-width: 440px; font-size: 13px; line-height: 1.5; }
+.ap-frame { display: block; width: 100%; height: min(74vh, 820px); border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.ap-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ap-tab { font-size: 14px; color: color-mix(in srgb, var(--fg) 60%, transparent); text-decoration: none; padding: 0 6px; }
+.ap-tab:hover { color: var(--red); }
+.dc-bar .ap-change { display: inline-flex; align-items: center; gap: 5px; height: 28px; font-size: 12px; }
+.dc-bar .ap-change .i, .dc-bar .ap-more .i { width: 13px; height: 13px; }
+.dc-bar .ap-more { height: 28px; width: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.more-menu.over-window { z-index: 1100; }
+.wg-card .wg-home { margin-left: 4px; font-size: 11px; height: 22px; padding: 0 8px; }
 /* Canvas: a whiteboard in the tool window (widened), drawn in the theme's colors */
 .theme-win.tool-win.wide { width: min(1240px, 96vw); max-height: 92vh; }
 .cv-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -4070,11 +4093,11 @@ function toolDone(d, output, isError) {
     const el = add("sent", ""); el.dataset.sendfile = "1";
     showSent(el, String(output).slice(sentAt), false);
   }
-  const docId = !isError && (d._name === "document" || d._name === "canvas") && /\(((?:d|c)_[0-9a-f]{10})[,)]/.exec(String(output || ""));
+  const docId = !isError && (d._name === "document" || d._name === "canvas" || d._name === "app") && /\(((?:d|c|a)_[0-9a-f]{10})[,)]/.exec(String(output || ""));
   if (docId && !d.querySelector(".sa-watch")) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "sa-watch"; b.textContent = "Open";
-    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openPanel(d._name === "canvas" ? "canvas" : "documents", docId[1]); };
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openPanel({ canvas: "canvas", app: "home" }[d._name] || "documents", docId[1]); };
     d.querySelector(".node-status").before(b);
   }
   if (!d.parentElement.querySelector(".running")) d.parentElement.classList.remove("streaming");
@@ -5032,6 +5055,7 @@ async function command(text, opts) {
 
 // --- Tool panels (the sidebar's Tools) ---
 const PANELS = [
+  { id: "home", label: "Home", icon: "grid", desc: "The apps the model built for you. Ask for one: “make me a habit tracker”." },
   { id: "inbox", label: "Inbox", icon: "inbox", desc: "What the model is waiting on you for, across every chat, and chats with an answer you haven't read." },
   { id: "notes", label: "Notes", icon: "note", desc: "Your notes: lists, todos and reminders. The model can read and change them too." },
   { id: "email", label: "Email", icon: "mail", desc: "Your mailbox: read, search, reply. The model can read it and write emails you check before they go." },
@@ -5137,6 +5161,7 @@ function openPanel(id, arg) {
   if (id === "documents") { panel.querySelector(".desc").remove(); return docsPanel(out, arg); }
   if (id === "canvas") { panel.querySelector(".desc").remove(); return canvasPanel(out, arg); }
   if (id === "info") return infoPanel(out);
+  if (id === "home") { panel.querySelector(".desc").remove(); return homePanel(out, arg); }
   if (id === "machines") { panel.querySelector(".desc").remove(); return machinesPanel(out); }
   if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
@@ -7850,7 +7875,7 @@ async function widgetCardFor(node, output) {
   if (!m) return;
   const card = document.createElement("div");
   card.className = "wg-card";
-  card.innerHTML = '<div class="wg-top">' + icon("grid") + '<b>Widget</b><select title="Its versions"></select><a target="_blank" rel="noopener" title="Open it in a tab of its own">Open ↗</a></div><div class="wg-note"></div>' +
+  card.innerHTML = '<div class="wg-top">' + icon("grid") + '<b>Widget</b><select title="Its versions"></select><a target="_blank" rel="noopener" title="Open it in a tab of its own">Open ↗</a><button type="button" class="wg-home" title="Keep this version as an app on your Home screen">Add to Home</button></div><div class="wg-note"></div>' +
     '<iframe sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer" loading="lazy"></iframe>';
   const thread = node.closest(".thread");
   (thread || node).after(card);
@@ -7873,6 +7898,11 @@ async function widgetCardFor(node, output) {
     sel.value = v.n;
   };
   sel.onchange = () => show(sel.value);
+  card.querySelector(".wg-home").onclick = async (e) => {
+    e.target.disabled = true;
+    try { const a = await api("POST", "/v1/apps", { widget: w.id, version: Number(sel.value) }); toast("“" + a.name + "” is on your Home screen", "success"); openPanel("home", a.id); }
+    catch (err) { e.target.disabled = false; toast(err.message, "error"); }
+  };
   show(m[2]);
 }
 window.addEventListener("message", (e) => {
@@ -8306,6 +8336,101 @@ async function fileView(out, m, path) {
     }
   }
 }
+// Home (nanokit/apps.py over /v1/apps): the apps the model built, as tiles; one opens in a sandboxed frame whose
+// nanocode.storage calls come here (postMessage) and go to the server.
+const home = { app: null };
+async function homePanel(out, id) {
+  if (!out) return;
+  cvWide(true);
+  if (id) return appOpen(out, id);
+  home.app = null;
+  let list;
+  try { list = (await api("GET", "/v1/apps")).data; } catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "home" || home.app) return;
+  out.innerHTML = '<div class="hm-grid"></div>';
+  const grid = out.querySelector(".hm-grid");
+  if (!list.length) {
+    out.innerHTML = '<div class="hm-empty">' + icon("grid") + '<b>No apps yet</b><span>Ask the model to build one: “make me a habit tracker”, “an app to split bills with friends”. It shows up here, and keeps its own data. A widget in the chat can be added here too.</span><button type="button" class="primary hm-ask">Ask for an app</button></div>';
+    out.querySelector(".hm-ask").onclick = () => { closeTool(); $("input").value = "Build me an app: "; $("input").dispatchEvent(new Event("input")); if (!matchMedia("(pointer: coarse)").matches) $("input").focus(); };
+    return;
+  }
+  for (const a of list) {
+    const tile = document.createElement("button");
+    tile.type = "button"; tile.className = "hm-tile"; tile.draggable = true; tile.dataset.id = a.id;
+    tile.innerHTML = '<span class="hm-icon c-' + esc(a.color) + '"></span><span class="hm-name"></span>';
+    tile.querySelector(".hm-icon").textContent = a.icon;
+    tile.querySelector(".hm-name").textContent = a.name;
+    tile.title = a.description || a.name;
+    tile.onclick = () => appOpen(out, a.id);
+    tile.ondragstart = (e) => { e.dataTransfer.setData("text/plain", a.id); tile.classList.add("dragging"); };
+    tile.ondragend = () => tile.classList.remove("dragging");
+    tile.ondragover = (e) => e.preventDefault();
+    tile.ondrop = async (e) => {
+      e.preventDefault();
+      const from = e.dataTransfer.getData("text/plain"); if (!from || from === a.id) return;
+      const ids = list.map((x) => x.id).filter((x) => x !== from);
+      ids.splice(ids.indexOf(a.id), 0, from);
+      try { await api("POST", "/v1/apps/order", { ids }); } catch (err) { toast(err.message, "error"); }
+      homePanel(out);
+    };
+    grid.appendChild(tile);
+  }
+}
+async function appOpen(out, id) {
+  let a;
+  try { a = await api("GET", "/v1/apps/" + id); } catch (e) { toast(e.message, "error"); return homePanel(out); }
+  if (state.tool !== "home") return;
+  cvWide(true);
+  home.app = a;
+  out.innerHTML = '<div class="dc-bar"><button type="button" class="dc-back" title="Home">←</button><span class="hm-icon sm c-' + esc(a.color) + '"></span><b class="ap-name"></b><span class="grow"></span>' +
+    '<select class="dc-hist ap-vers" title="Its versions"></select><button type="button" class="ap-change">' + icon("pencil") + ' Change it</button><a class="ap-tab" target="_blank" rel="noopener" title="Open it in a tab of its own">↗</a>' +
+    '<button type="button" class="ap-more" title="More">' + icon("more") + '</button></div><iframe class="ap-frame" sandbox="allow-scripts allow-forms allow-popups allow-modals allow-downloads" referrerpolicy="no-referrer"></iframe>';
+  out.querySelector(".hm-icon").textContent = a.icon;
+  out.querySelector(".ap-name").textContent = a.name;
+  const frame = out.querySelector(".ap-frame");
+  frame.dataset.app = a.id;
+  frame.src = a.url + "?v=" + a.versions[a.versions.length - 1].n;
+  out.querySelector(".ap-tab").href = a.url;
+  out.querySelector(".dc-back").onclick = () => homePanel(out);
+  const vers = out.querySelector(".ap-vers");
+  vers.innerHTML = '<option value="">Version ' + a.versions[a.versions.length - 1].n + "</option>";
+  for (const v of a.versions.slice(0, -1).reverse()) { const o = document.createElement("option"); o.value = v.n; o.textContent = "Back to version " + v.n + (v.note ? " · " + v.note : "") + " · " + ago(v.time); vers.appendChild(o); }
+  vers.disabled = a.versions.length < 2;
+  vers.onchange = async () => {
+    const n = vers.value; vers.value = "";
+    if (!n || !confirm("Go back to version " + n + "? It becomes the newest version; nothing is lost.")) return;
+    try { await api("POST", "/v1/apps/" + a.id + "/back", { version: Number(n) }); appOpen(out, a.id); } catch (e) { toast(e.message, "error"); }
+  };
+  out.querySelector(".ap-change").onclick = () => {
+    closeTool();
+    $("input").value = "Change the app “" + a.name + "” (" + a.id + "): ";
+    $("input").dispatchEvent(new Event("input"));
+    if (!matchMedia("(pointer: coarse)").matches) $("input").focus();
+  };
+  out.querySelector(".ap-more").onclick = (e) => {
+    const menu = document.createElement("div");
+    menu.className = "more-menu over-window"; menu.setAttribute("role", "menu");
+    const item = (ic, label, fn, danger) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = icon(ic) + "<span></span>"; b.lastChild.textContent = label; if (danger) b.classList.add("danger"); b.onclick = () => { closeFloating(); fn(); }; menu.appendChild(b); };
+    item("pencil", "Rename", async () => { const name = prompt("The app's name:", a.name); if (!name) return; try { await api("PUT", "/v1/apps/" + a.id, { name }); appOpen(out, a.id); } catch (err) { toast(err.message, "error"); } });
+    item("star", "Change its icon", async () => { const ic = prompt("An emoji for its tile:", a.icon); if (!ic) return; try { await api("PUT", "/v1/apps/" + a.id, { icon: ic }); appOpen(out, a.id); } catch (err) { toast(err.message, "error"); } });
+    item("trash", "Delete it", async () => { if (!confirm("Delete “" + a.name + "” and its data?")) return; try { await api("DELETE", "/v1/apps/" + a.id); homePanel(out); } catch (err) { toast(err.message, "error"); } }, true);
+    openFloating(menu, e.currentTarget);
+  };
+}
+window.addEventListener("message", async (e) => {
+  const d = e.data;
+  if (!d || typeof d !== "object" || !d.nanocodeApp) return;
+  const frame = [...document.querySelectorAll(".ap-frame")].find((f) => f.contentWindow === e.source);
+  if (!frame) return;                                   // only an open app's frame is listened to
+  if (d.nanocodeApp === "ask") {
+    if (typeof d.value !== "string") return;
+    $("input").value = d.value.slice(0, 20000); $("input").dispatchEvent(new Event("input"));
+    return toast("The app put a message in the box: close it to send, or change it first");
+  }
+  const reply = (msg) => e.source.postMessage(Object.assign({ nanocodeAppReply: 1, id: d.id }, msg), "*");
+  try { reply({ value: (await api("POST", "/v1/apps/" + frame.dataset.app + "/data", { op: d.nanocodeApp, key: d.key, value: d.value })).value }); }
+  catch (err) { reply({ error: err.message }); }
+});
 // Canvas (nanokit/canvas.py over /v1/canvas): boards of shapes you and the model draw on. The page keeps the board,
 // sends it whole (on its revision) a moment after a change, and reads it again every few seconds for the model's.
 const CV_TOOLS = [["select", "Select and move (V)", "v"], ["rect", "Box (R)", "r"], ["ellipse", "Ellipse (O)", "o"], ["sticky", "Sticky note (S)", "s"],
