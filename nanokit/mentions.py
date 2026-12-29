@@ -34,7 +34,7 @@ def project_files():
     for root, dirs, files in os.walk("."):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
         for name in sorted(files):
-            found.append(os.path.relpath(os.path.join(root, name)))
+            found.append(os.path.relpath(os.path.join(root, name)).replace(os.sep, "/"))   # @src/x.py on Windows too
             if len(found) >= MAX_FILES:
                 return found
     return found

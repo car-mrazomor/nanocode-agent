@@ -42,7 +42,7 @@ def test_password_devices_and_signing_out():
         remote.set_password("short")
     remote.set_password("correct horse battery")
     assert remote.password_set()
-    assert stat.S_IMODE(os.stat(remote.path()).st_mode) == 0o600
+    assert stat.S_IMODE(os.stat(remote.path()).st_mode) == 0o600 or os.name == "nt"
     assert "correct horse" not in remote.path().read_text()
     with pytest.raises(remote.RemoteError) as e:
         remote.login("wrong password!", PHONE, "1.2.3.4")

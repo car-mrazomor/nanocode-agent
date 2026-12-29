@@ -1,6 +1,7 @@
 """Backups (nanokit/backups.py): nanocode's data in a zip, and put back."""
 import asyncio
 import json
+import os
 import sys
 import time
 import zipfile
@@ -27,7 +28,8 @@ def test_a_backup_holds_the_data_and_puts_it_back(sandbox):
     (project / "snapshots" / "objects").write_text("git stuff")
     made = backups.make("by hand")
     path = backups.folder() / made["name"]
-    assert path.stat().st_mode & 0o777 == 0o600
+    if os.name != "nt":                                # Windows has no owner-only mode bits
+        assert path.stat().st_mode & 0o777 == 0o600
     names = zipfile.ZipFile(path).namelist()
     assert "home/memory.md" in names and "project/documents/d_1.md" in names and "backup.json" in names
     assert not any(n.startswith(("home/venv", "home/vault.json", "project/snapshots", "home/backups")) for n in names)

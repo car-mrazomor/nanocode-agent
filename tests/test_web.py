@@ -37,7 +37,7 @@ def test_page_and_pwa_files_need_no_key(sandbox):
 def test_languages_and_your_own(sandbox):
     codes = {lang["code"]: lang for lang in web.languages()}
     assert {"es", "de", "fr", "it", "pt", "hr", "sr"} <= set(codes) and codes["es"]["name"] == "Español"
-    english = set(json.loads((web.LANG_DIR / "es.json").read_text())["strings"])
+    english = set(json.loads((web.LANG_DIR / "es.json").read_text(encoding="utf-8"))["strings"])
     for code in codes:                                     # every language has every string
         assert set(web.language(code)["strings"]) == english, code
     mine = nc.home_dir() / "lang"

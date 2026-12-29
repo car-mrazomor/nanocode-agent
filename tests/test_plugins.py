@@ -123,7 +123,7 @@ def test_a_plugin_adds_a_web_panel_and_can_be_turned_off(sandbox):
     import asyncio
     folder = nc.home_dir() / "plugins"
     folder.mkdir(parents=True)
-    (folder / "weather.py").write_text(WEB_PLUGIN)
+    (folder / "weather.py").write_text(WEB_PLUGIN, encoding="utf-8")
     (folder / "broken.py").write_text("raise RuntimeError('nope')\n")
     listed = {p["name"]: p for p in plugins.listing()}
     assert listed["weather"]["status"] == "loaded" and listed["weather"]["web_panels"] == ["weather"]

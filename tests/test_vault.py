@@ -1,6 +1,7 @@
 """The vault (nanokit/vault.py): secrets the model's commands use as $NAME, never shown to the model."""
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -23,14 +24,18 @@ def test_a_secret_is_used_but_never_seen(file_vault):
     vault.put("api_token", "s3cr3t-value-123", "the test API")
     listed = vault.listing()
     assert listed[0]["name"] == "API_TOKEN" and listed[0]["note"] == "the test API" and "s3cr3t" not in json.dumps(listed)
-    assert (nc.home_dir() / "vault.json").stat().st_mode & 0o777 == 0o600
+    assert (nc.home_dir() / "vault.json").stat().st_mode & 0o777 == 0o600 or os.name == "nt"
     assert "$API_TOKEN: the test API" in nc.build_system_prompt()
     nc.st.auto_approve = True
-    text, is_error = asyncio.run(nc.run_tool("bash", {"command": 'echo "token is $API_TOKEN"; echo ${#API_TOKEN}'}))
+    command = ('echo "token is $API_TOKEN"; echo ${#API_TOKEN}' if os.name != "nt" else   # Windows: whatever the shell
+               f'"{sys.executable}" -c "import os; t = os.environ[\'API_TOKEN\']; print(\'token is \' + t); print(len(t))"')
+    text, is_error = asyncio.run(nc.run_tool("bash", {"command": command}))
     assert "token is [secret API_TOKEN]" in text and "16" in text and "s3cr3t" not in text
     vault.remove("API_TOKEN")
     assert vault.listing() == [] and "Secrets" not in nc.build_system_prompt()
-    text, _ = asyncio.run(nc.run_tool("bash", {"command": 'echo "[$API_TOKEN]"'}))
+    command = 'echo "[$API_TOKEN]"' if os.name != "nt" else \
+        f'"{sys.executable}" -c "import os; print(\'[\' + os.environ.get(\'API_TOKEN\', \'\') + \']\')"'
+    text, _ = asyncio.run(nc.run_tool("bash", {"command": command}))
     assert "[]" in text
 
 

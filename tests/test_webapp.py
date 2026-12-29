@@ -1009,7 +1009,7 @@ def test_a_plugin_panel_in_the_sidebar(browser, app):
     from nanokit import plugins
     folder = nc.home_dir() / "plugins"
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "weather.py").write_text(WEB_PLUGIN)
+    (folder / "weather.py").write_text(WEB_PLUGIN, encoding="utf-8")
     plugins.PLUGINS.clear()
     plugins.STATE["loaded"] = False
     try:
