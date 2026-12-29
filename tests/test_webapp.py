@@ -732,6 +732,41 @@ def test_a_document_written_together(browser, app):
     page.context.close()
 
 
+def test_a_board_drawn_together(browser, app):
+    shapes = [{"id": "a", "type": "rect", "x": 0, "y": 0, "w": 180, "h": 80, "text": "Start"},
+              {"id": "b", "type": "rect", "x": 320, "y": 0, "w": 180, "h": 80, "text": "End"},
+              {"id": "ab", "type": "arrow", "from": "a", "to": "b"}]
+    app.replies = [[tool_call_chunk("c1", "canvas", {"action": "create", "title": "Flow", "shapes": shapes})], text_chunks("Drew it.")]
+    page = open_page(browser, app)
+    send(page, "draw the flow")
+    until(page, "!!document.querySelector('.node .sa-watch')")
+    page.click(".node .sa-watch")
+    until(page, "document.querySelectorAll('#toolBody .cv-world .cv-shape').length === 3")
+    assert page.evaluate("$('toolWin').classList.contains('wide')")
+    assert "Start" in page.evaluate("document.querySelector('#toolBody .cv-world').textContent") and page.locator("#toolBody .cv-world line[marker-end]").count() == 1
+    box = page.locator("#toolBody .cv-svg").bounding_box()
+    page.click("#toolBody .cv-tools button[data-t=ellipse]")
+    page.mouse.move(box["x"] + 60, box["y"] + box["height"] - 120)
+    page.mouse.down()
+    page.mouse.move(box["x"] + 200, box["y"] + box["height"] - 40, steps=5)
+    page.mouse.up()
+    until(page, "!cv.dirty && !cv.saving && cv.board.rev === 2")
+    from nanokit import canvas
+    (listed,) = canvas.listing()
+    saved = canvas.get(listed["id"])["shapes"]
+    assert [s["type"] for s in saved] == ["rect", "rect", "arrow", "ellipse"] and saved[-1]["w"] > 60
+    page.focus("#toolBody .cv-wrap")
+    page.keyboard.press("Delete")                                   # the new ellipse is selected
+    until(page, "!cv.dirty && !cv.saving && cv.board.rev === 3")
+    assert len(canvas.get(listed["id"])["shapes"]) == 3
+    canvas.put(listed["id"], canvas.get(listed["id"])["shapes"] + [{"type": "sticky", "x": 0, "y": 200, "text": "from the model", "color": "yellow"}], by="nanocode")
+    until(page, "document.querySelector('#toolBody .cv-world').textContent.includes('from the model')", timeout=10)
+    page.keyboard.press("Escape")
+    until(page, "$('toolWrap').hidden")
+    assert not page.evaluate("$('toolWin').classList.contains('wide')") and page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

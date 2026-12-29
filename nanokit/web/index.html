@@ -295,6 +295,40 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .wg-card .wg-note { padding: 6px 12px 0; font-size: 11px; color: color-mix(in srgb, var(--fg) 55%, transparent); }
 .wg-card .wg-note:empty { display: none; }
 .wg-card iframe { display: block; width: 100%; height: 160px; border: 0; background: #fff; color-scheme: normal; }
+/* Canvas: a whiteboard in the tool window (widened), drawn in the theme's colors */
+.theme-win.tool-win.wide { width: min(1240px, 96vw); max-height: 92vh; }
+.cv-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.cv-bar .grow { flex: 1; }
+.cv-bar > button { height: 28px; width: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.cv-bar > button .i { width: 14px; height: 14px; }
+.cv-tools button { min-width: 30px; font-size: 14px; }
+.cv-colors { display: inline-flex; gap: 4px; }
+.cv-sw { width: 18px; height: 18px; min-width: 0; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--c); }
+.cv-sw.on { border-color: var(--fg); }
+.cv-wrap { position: relative; height: min(64vh, 640px); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; outline: none; background: var(--bg); touch-action: none; }
+.cv-wrap:focus-visible { border-color: color-mix(in srgb, var(--red) 50%, var(--border)); }
+.cv-wrap[data-tool="select"] .cv-svg { cursor: default; }
+.cv-wrap:not([data-tool="select"]) .cv-svg { cursor: crosshair; }
+.cv-svg { width: 100%; height: 100%; display: block; user-select: none; }
+.cv-svg #cvDots circle { fill: color-mix(in srgb, var(--fg) 14%, transparent); }
+.cv-svg #cvHead path { fill: context-stroke; }
+.c-default { --c: color-mix(in srgb, var(--fg) 75%, transparent); }
+.c-red { --c: #e5484d; } .c-orange { --c: #f76b15; } .c-yellow { --c: #e2b203; } .c-green { --c: #30a46c; }
+.c-blue { --c: #3e63dd; } .c-purple { --c: #8e4ec6; } .c-gray { --c: #8b8d98; }
+.cv-shape rect, .cv-shape ellipse { stroke: var(--c); stroke-width: 1.6; fill: color-mix(in srgb, var(--c) 10%, var(--panel)); }
+.cv-shape.t-sticky rect { fill: color-mix(in srgb, var(--c) 32%, var(--panel)); stroke: color-mix(in srgb, var(--c) 60%, transparent); filter: drop-shadow(0 2px 3px rgb(0 0 0 / .25)); }
+.cv-shape.t-text .hitbox { fill: transparent; stroke: none; }
+.cv-shape line, .cv-shape path { stroke: var(--c); stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.cv-shape .hit { stroke: transparent; stroke-width: 14; }
+.cv-shape.cv-temp { opacity: .6; pointer-events: none; }
+.cv-label { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 8px; box-sizing: border-box; font-size: 13px; line-height: 1.35; color: var(--fg); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; pointer-events: none; }
+.t-sticky .cv-label { align-items: flex-start; justify-content: flex-start; text-align: left; }
+.t-text .cv-label { justify-content: flex-start; text-align: left; padding: 4px 2px; font-size: 14px; }
+.t-arrow .cv-label, .t-line .cv-label { font-size: 12px; }
+.t-arrow .cv-label::before, .t-line .cv-label::before { content: none; }
+.cv-selbox { fill: none !important; stroke: var(--red) !important; stroke-width: 1 !important; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+.cv-handle { fill: var(--red) !important; stroke: none !important; cursor: nwse-resize; }
+.cv-edit { position: absolute; z-index: 2; box-sizing: border-box; resize: none; padding: 6px 8px; border: 1px solid var(--red); border-radius: 6px; background: var(--panel); color: var(--fg); font-family: inherit; line-height: 1.35; }
 /* Documents: a list, then one document to edit or read */
 .dc-bar { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
 .dc-bar .grow { flex: 1; }
@@ -2772,6 +2806,7 @@ try { ncTheme.early(); } catch (e) { console.error(e); }
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <symbol id="logo" viewBox="0 0 48 48"><defs><linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6fb6c6"/><stop offset=".5" stop-color="#8a8cc4"/><stop offset="1" stop-color="#bf89ae"/></linearGradient></defs><rect x="1" y="1" width="46" height="46" rx="12" fill="#1b1d21" stroke="#34373d"/><rect x="12" y="11" width="5" height="26" rx="2.5" fill="url(#logo-g)"/><path d="M24 17l9 7-9 7" fill="none" stroke="#e6e7ea" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+  <symbol id="i-board" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="14" rx="2"/><path d="M7 21h10"/><path d="M12 17v4"/><path d="m8 12 3-3 2 2 3-3"/></symbol>
   <symbol id="i-diff" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></symbol>
   <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></symbol>
   <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
@@ -4015,11 +4050,11 @@ function toolDone(d, output, isError) {
   if (!isError && (d._name === "email_send" || d._name === "email_draft")) mailCardFor(d, d._name, d._args, output);
   if (!isError && d._name === "email_read") mailNodeLink(d, d._args);
   if (!isError && d._name === "widget") widgetCardFor(d, output);
-  const docId = !isError && d._name === "document" && /\((d_[0-9a-f]{10})[,)]/.exec(String(output || ""));
+  const docId = !isError && (d._name === "document" || d._name === "canvas") && /\(((?:d|c)_[0-9a-f]{10})[,)]/.exec(String(output || ""));
   if (docId && !d.querySelector(".sa-watch")) {
     const b = document.createElement("button");
     b.type = "button"; b.className = "sa-watch"; b.textContent = "Open";
-    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openPanel("documents", docId[1]); };
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openPanel(d._name === "canvas" ? "canvas" : "documents", docId[1]); };
     d.querySelector(".node-status").before(b);
   }
   if (!d.parentElement.querySelector(".running")) d.parentElement.classList.remove("streaming");
@@ -4572,6 +4607,8 @@ function closeTool() {
   const w = $("toolWrap");
   if (w.hidden) return;
   if (state.tool === "documents") docFlush();
+  if (state.tool === "canvas") { cvFlush(); cv.board = null; }
+  cvWide(false);
   w.hidden = true;
   $("toolBody").innerHTML = "";
   for (const n of document.querySelectorAll("[data-panel]")) if (n.dataset.panel === state.tool) n.classList.remove("active");
@@ -4950,6 +4987,7 @@ async function command(text, opts) {
       else if (ev.event === "tool.completed" && runTools[ev.id]) { toolDone(runTools[ev.id], ev.output, ev.is_error); status("thinking…", true); if (ev.name === "notebook") bookTouched(); if (ev.name === "chats") loadSessions(); }
       else if (ev.event && ev.event.startsWith("agent.")) subagentEvent(ev);
       else if (ev.event === "document.changed") docChanged(ev);
+      else if (ev.event === "canvas.changed") canvasChanged(ev);
       else if (ev.event === "run.failed") failed = ev.error;
       else if (ev.event === "chat.opened") opened = ev.session_id;     // /handoff: the new chat
       if (follow && !opts.panel) bottom();
@@ -4991,6 +5029,7 @@ const PANELS = [
     forms: [{ placeholder: "every day at 9:00 | summarize yesterday's commits", run: (v) => "/cron add " + v, button: "Schedule" },
             { placeholder: "pause|resume|remove|run <id>", run: (v) => "/cron " + v, button: "Run" }] },
   { id: "documents", label: "Documents", icon: "file", desc: "Markdown documents you and the model write together: plans, specs, reports. You see its changes as it makes them." },
+  { id: "canvas", label: "Canvas", icon: "board", desc: "Whiteboards you and the model draw on: boxes, sticky notes, arrows, text, pen. You see its drawing as it makes it." },
   { id: "changes", label: "Changes", icon: "diff", desc: "What changed in the project, as git sees it. Click a line to leave a comment; send them to the chat for the model to address." },
   { id: "info", label: "Session Info", icon: "info", desc: "This chat: where it's kept, its model and usage, what it did, and its scratch folder." },
   { id: "ports", label: "Ports", icon: "globe", desc: "Programs listening on this machine: the ones started in this project first (a dev server the model ran), then the rest." },
@@ -5056,6 +5095,8 @@ function openPanel(id, arg) {
   if (!p) return;
   closeTheme();
   for (const n of document.querySelectorAll("[data-panel]")) n.classList.toggle("active", n.dataset.panel === id);
+  if (state.tool === "canvas" && id !== "canvas") { cvFlush(); cv.board = null; }
+  cvWide(false);
   state.tool = id;                                // a tool: a window over the chat, like Theme
   const w = $("toolWrap");
   if (w.hidden) { w.hidden = false; const st = $("toolWin").style; st.left = st.top = ""; st.translate = ""; }
@@ -5071,6 +5112,7 @@ function openPanel(id, arg) {
   if (id === "inbox") return inboxPanel(out);
   if (id === "changes") return changesPanel(out);
   if (id === "documents") { panel.querySelector(".desc").remove(); return docsPanel(out, arg); }
+  if (id === "canvas") { panel.querySelector(".desc").remove(); return canvasPanel(out, arg); }
   if (id === "info") return infoPanel(out);
   if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
@@ -6791,6 +6833,8 @@ async function followRun(runId, text) {
         subagentEvent(ev);
       } else if (ev.event === "document.changed") {
         docChanged(ev);
+      } else if (ev.event === "canvas.changed") {
+        canvasChanged(ev);
       } else if (ev.event === "run.completed" || ev.event === "run.failed" || ev.event === "run.cancelled") {
         const u = ev.usage || {};
         const parts = [];
@@ -7739,6 +7783,376 @@ window.addEventListener("message", (e) => {
     toast("The widget put a message in the box: send it, or change it first");
   }
 });
+// Canvas (nanokit/canvas.py over /v1/canvas): boards of shapes you and the model draw on. The page keeps the board,
+// sends it whole (on its revision) a moment after a change, and reads it again every few seconds for the model's.
+const CV_TOOLS = [["select", "Select and move (V)", "v"], ["rect", "Box (R)", "r"], ["ellipse", "Ellipse (O)", "o"], ["sticky", "Sticky note (S)", "s"],
+                  ["text", "Text (T)", "t"], ["arrow", "Arrow (A)", "a"], ["line", "Line (L)", "l"], ["pen", "Pen (P)", "p"]];
+const CV_COLORS = ["default", "red", "orange", "yellow", "green", "blue", "purple", "gray"];
+const cv = { board: null, base: {}, shapes: [], sel: new Set(), tool: "select", color: "default", view: { x: 40, y: 40, k: 1 },
+             drag: null, dirty: false, saving: false, timer: 0, poll: 0, undo: [], redo: [] };
+const cvSvg = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; };
+function cvWide(on) { $("toolWin").classList.toggle("wide", !!on); }
+async function canvasPanel(out, id) {
+  clearTimeout(cv.poll);
+  if (!out) return;
+  cvWide(false);
+  if (id) return cvOpen(out, id);
+  cv.board = null;
+  out.innerHTML = '<div class="dc-bar"><span class="grow"></span><button type="button" class="primary cv-new">' + icon("plus") + ' New board</button></div><div class="dc-list"></div>';
+  out.querySelector(".cv-new").onclick = async () => {
+    try { const b = await api("POST", "/v1/canvas", { title: "Board" }); cvOpen(out, b.id, true); } catch (e) { toast(e.message, "error"); }
+  };
+  let list;
+  try { list = (await api("GET", "/v1/canvas")).data; } catch (e) { out.querySelector(".dc-list").innerHTML = '<div class="ch-empty"></div>'; out.querySelector(".ch-empty").textContent = e.message; return; }
+  if (state.tool !== "canvas" || cv.board) return;
+  const box = out.querySelector(".dc-list");
+  if (!list.length) { box.innerHTML = '<div class="ch-empty">No boards yet. Start one, or ask the model: “draw the plan as boxes and arrows on a board”.</div>'; return; }
+  const pl = document.createElement("div"); pl.className = "picklist";
+  for (const b of list) {
+    const row = document.createElement("div"); row.className = "pick";
+    row.innerHTML = '<span class="t"><b></b><span></span></span><span class="m"></span>';
+    row.querySelector("b").textContent = b.title;
+    row.querySelector(".t span").textContent = b.shapes + (b.shapes === 1 ? " shape" : " shapes");
+    row.querySelector(".m").textContent = (b.by === "nanocode" ? "the model · " : "") + ago(b.updated);
+    row.onclick = () => cvOpen(out, b.id);
+    pl.appendChild(row);
+  }
+  box.appendChild(pl);
+}
+async function cvOpen(out, id, fresh) {
+  let b;
+  try { b = await api("GET", "/v1/canvas/" + id); } catch (e) { toast(e.message, "error"); return canvasPanel(out); }
+  if (state.tool !== "canvas") return;
+  cvWide(true);
+  cv.board = b; cv.shapes = JSON.parse(JSON.stringify(b.shapes)); cvRebase(b.shapes); cv.sel = new Set(); cv.undo = []; cv.redo = [];
+  cv.dirty = false; cv.tool = "select";
+  out.innerHTML = '<div class="dc-bar"><button type="button" class="dc-back" title="All boards">←</button><input class="dc-title" maxlength="120">' +
+    '<span class="dc-state"></span><button type="button" class="cv-del" title="Delete the board">' + icon("trash") + '</button></div>' +
+    '<div class="cv-bar"><span class="dc-seg cv-tools"></span><span class="cv-colors"></span><span class="grow"></span>' +
+    '<button type="button" class="cv-undo" title="Undo (⌘Z)">' + icon("undo") + '</button><button type="button" class="cv-rm" title="Delete the selection (Delete)">' + icon("x") + '</button>' +
+    '<span class="dc-seg"><button type="button" class="cv-out" title="Zoom out">−</button><button type="button" class="cv-fit" title="Show it all">Fit</button><button type="button" class="cv-in" title="Zoom in">+</button></span></div>' +
+    '<div class="cv-wrap" tabindex="0"><svg class="cv-svg"><defs><pattern id="cvDots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1"/></pattern>' +
+    '<marker id="cvHead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>' +
+    '<rect class="cv-bg" width="100%" height="100%" fill="url(#cvDots)"/><g class="cv-world"></g></svg></div>';
+  const title = out.querySelector(".dc-title");
+  title.value = b.title;
+  title.oninput = () => { cv.board.title = title.value; cvChanged(out, false); };
+  out.querySelector(".dc-back").onclick = () => { cvFlush(); canvasPanel(out); };
+  out.querySelector(".cv-del").onclick = async () => {
+    if (!confirm("Delete the board “" + cv.board.title + "”?")) return;
+    try { await api("DELETE", "/v1/canvas/" + cv.board.id); cv.board = null; canvasPanel(out); } catch (e) { toast(e.message, "error"); }
+  };
+  const tools = out.querySelector(".cv-tools");
+  for (const [t, label] of CV_TOOLS) {
+    const btn = document.createElement("button"); btn.type = "button"; btn.dataset.t = t; btn.title = label;
+    btn.textContent = { select: "↖", rect: "▭", ellipse: "◯", sticky: "▤", text: "T", arrow: "→", line: "╱", pen: "✎" }[t];
+    btn.onclick = () => { cv.tool = t; cvPaintBar(out); };
+    tools.appendChild(btn);
+  }
+  const colors = out.querySelector(".cv-colors");
+  for (const c of CV_COLORS) {
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "cv-sw c-" + c; btn.dataset.c = c; btn.title = c;
+    btn.onclick = () => { cv.color = c; if (cv.sel.size) { cvSnap(); for (const s of cvSelected()) s.color = c; cvChanged(out); } cvPaintBar(out); };
+    colors.appendChild(btn);
+  }
+  out.querySelector(".cv-undo").onclick = () => cvUndo(out);
+  out.querySelector(".cv-rm").onclick = () => cvDelete(out);
+  out.querySelector(".cv-in").onclick = () => cvZoom(out, 1.25);
+  out.querySelector(".cv-out").onclick = () => cvZoom(out, 0.8);
+  out.querySelector(".cv-fit").onclick = () => cvFit(out);
+  cvBind(out);
+  cvPaintBar(out);
+  cvFit(out);
+  if (fresh) title.select();
+  cv.poll = setTimeout(() => cvPoll(out), 2000);
+}
+function cvRebase(shapes) { cv.base = {}; for (const s of shapes) cv.base[s.id] = JSON.stringify(s); }
+const cvSelected = () => cv.shapes.filter((s) => cv.sel.has(s.id));
+function cvPaintBar(out) {
+  for (const b of out.querySelectorAll(".cv-tools button")) b.classList.toggle("on", b.dataset.t === cv.tool);
+  for (const b of out.querySelectorAll(".cv-sw")) b.classList.toggle("on", b.dataset.c === cv.color);
+  out.querySelector(".cv-wrap").dataset.tool = cv.tool;
+  out.querySelector(".cv-rm").disabled = !cv.sel.size;
+  out.querySelector(".cv-undo").disabled = !cv.undo.length;
+  const st = out.querySelector(".dc-state"), b = cv.board;
+  st.textContent = cv.saving ? "saving…" : cv.dirty ? "editing" : (b.by === "nanocode" ? "the model changed it " : "saved ") + ago(b.updated);
+  st.classList.toggle("live", b.by === "nanocode" && Date.now() / 1000 - b.updated < 10);
+}
+function cvSnap() { cv.undo.push(JSON.stringify(cv.shapes)); if (cv.undo.length > 60) cv.undo.shift(); cv.redo = []; }
+function cvUndo(out) { if (!cv.undo.length) return; cv.redo.push(JSON.stringify(cv.shapes)); cv.shapes = JSON.parse(cv.undo.pop()); cv.sel = new Set([...cv.sel].filter((id) => cv.shapes.some((s) => s.id === id))); cvChanged(out); }
+function cvDelete(out) {
+  if (!cv.sel.size) return;
+  cvSnap();
+  cv.shapes = cv.shapes.filter((s) => !cv.sel.has(s.id));
+  for (const s of cv.shapes) { if (cv.sel.has(s.from)) s.from = null; if (cv.sel.has(s.to)) s.to = null; }
+  cv.sel = new Set(); cvChanged(out);
+}
+function cvChanged(out, redraw) {
+  cv.dirty = true;
+  if (redraw !== false) cvDraw(out);
+  cvPaintBar(out);
+  clearTimeout(cv.timer); cv.timer = setTimeout(() => cvSave(out), 600);
+}
+function cvFlush() { if (cv.dirty && cv.board) { clearTimeout(cv.timer); cvSave($("toolBody").querySelector("#out") || document.createElement("div")); } }
+async function cvSave(out) {
+  const b = cv.board; if (!b || cv.saving) return;
+  if (cv.drag) { cv.timer = setTimeout(() => cvSave(out), 400); return; }
+  cv.saving = true; if (out.querySelector(".dc-state")) cvPaintBar(out);
+  const mine = JSON.stringify(cv.shapes);
+  let shapes = cv.shapes;
+  try {
+    for (let tries = 0; tries < 3; tries++) {
+      const res = await fetch("/v1/canvas/" + b.id, { method: "PUT", headers: { "Authorization": "Bearer " + state.key, "Content-Type": "application/json" },
+                                                    body: JSON.stringify({ shapes, title: b.title, rev: b.rev }) });
+      const body = await res.json();
+      if (res.status === 409) {           // the model changed it meanwhile: its shapes, with your changes on top
+        const theirs = body.board.shapes, gone = new Set(Object.keys(cv.base).filter((id) => !shapes.some((s) => s.id === id)));
+        const changed = shapes.filter((s) => cv.base[s.id] !== JSON.stringify(s));
+        const merged = theirs.filter((s) => !gone.has(s.id)).map((s) => changed.find((c) => c.id === s.id) || s);
+        for (const c of changed) if (!merged.some((s) => s.id === c.id)) merged.push(c);
+        b.rev = body.board.rev; shapes = merged;
+        continue;
+      }
+      if (!res.ok) throw new Error((body.error && body.error.message) || res.status);
+      cv.board = body; cvRebase(body.shapes);
+      if (JSON.stringify(cv.shapes) === mine) { cv.shapes = JSON.parse(JSON.stringify(body.shapes)); cv.dirty = false; }
+      break;
+    }
+  } catch (e) { toast(e.message, "error"); }
+  cv.saving = false;
+  if (cv.board && cv.board.id === b.id && out.querySelector(".cv-world")) { cvDraw(out); cvPaintBar(out); }
+  if (cv.dirty) { clearTimeout(cv.timer); cv.timer = setTimeout(() => cvSave(out), 600); }
+}
+async function cvPoll(out) {
+  clearTimeout(cv.poll);
+  if (state.tool !== "canvas" || !cv.board || $("toolWrap").hidden) return;
+  try {
+    const b = await api("GET", "/v1/canvas/" + cv.board.id);
+    if (cv.board && b.rev !== cv.board.rev && !cv.dirty && !cv.saving && !cv.drag && !out.querySelector(".cv-edit")) {
+      cv.board = b; cv.shapes = JSON.parse(JSON.stringify(b.shapes)); cvRebase(b.shapes);
+      cv.sel = new Set([...cv.sel].filter((id) => cv.shapes.some((s) => s.id === id)));
+      out.querySelector(".dc-title").value = b.title;
+      cvDraw(out); cvPaintBar(out);
+    }
+  } catch (e) {}
+  cv.poll = setTimeout(() => cvPoll(out), document.hidden ? 10000 : 2000);
+}
+function canvasChanged(ev) {
+  if (state.tool !== "canvas" || $("toolWrap").hidden) return;
+  const out = $("toolBody").querySelector("#out");
+  if (cv.board && cv.board.id === ev.id) cvPoll(out); else if (!cv.board) canvasPanel(out);
+}
+// Geometry: an arrow joined to shapes runs between their edges, centre to centre.
+function cvCenter(s) { return [s.x + s.w / 2, s.y + s.h / 2]; }
+function cvEdge(s, toward) {
+  const [cx, cy] = cvCenter(s), dx = toward[0] - cx, dy = toward[1] - cy;
+  if (!dx && !dy) return [cx, cy];
+  if (s.type === "ellipse") { const t = 1 / Math.sqrt((dx * dx) / ((s.w / 2) ** 2) + (dy * dy) / ((s.h / 2) ** 2)); return [cx + dx * t, cy + dy * t]; }
+  const t = Math.min(Math.abs((s.w / 2) / (dx || 1e-9)), Math.abs((s.h / 2) / (dy || 1e-9)));
+  return [cx + dx * Math.min(t, 1), cy + dy * Math.min(t, 1)];
+}
+function cvEnds(s) {
+  const a = s.from && cv.shapes.find((x) => x.id === s.from), b = s.to && cv.shapes.find((x) => x.id === s.to);
+  let p1 = [s.x, s.y], p2 = [s.x + s.w, s.y + s.h];
+  if (a) p1 = cvCenter(a);
+  if (b) p2 = cvCenter(b);
+  if (a) p1 = cvEdge(a, b ? cvCenter(b) : p2);
+  if (b) p2 = cvEdge(b, a ? cvCenter(a) : p1);
+  return [p1, p2];
+}
+function cvBounds(s) {
+  if (s.type === "arrow" || s.type === "line") { const [p, q] = cvEnds(s); return { x: Math.min(p[0], q[0]), y: Math.min(p[1], q[1]), w: Math.abs(q[0] - p[0]), h: Math.abs(q[1] - p[1]) }; }
+  if (s.type === "pen" && s.points && s.points.length) {
+    const xs = s.points.map((p) => p[0]), ys = s.points.map((p) => p[1]);
+    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }
+  return { x: Math.min(s.x, s.x + s.w), y: Math.min(s.y, s.y + s.h), w: Math.abs(s.w), h: Math.abs(s.h) };
+}
+function cvDraw(out) {
+  const g = out.querySelector(".cv-world"); if (!g) return;
+  const v = cv.view;
+  g.setAttribute("transform", "translate(" + v.x + " " + v.y + ") scale(" + v.k + ")");
+  const bg = out.querySelector("#cvDots");
+  bg.setAttribute("patternTransform", "translate(" + v.x + " " + v.y + ") scale(" + v.k + ")");
+  g.innerHTML = "";
+  for (const s of cv.shapes) {
+    const el = cvSvg("g", { class: "cv-shape t-" + s.type + " c-" + (s.color || "default") + (cv.sel.has(s.id) ? " sel" : ""), "data-id": s.id });
+    const box = cvBounds(s);
+    if (s.type === "rect" || s.type === "sticky") el.appendChild(cvSvg("rect", { x: box.x, y: box.y, width: box.w, height: box.h, rx: s.type === "sticky" ? 4 : 10 }));
+    else if (s.type === "ellipse") el.appendChild(cvSvg("ellipse", { cx: box.x + box.w / 2, cy: box.y + box.h / 2, rx: box.w / 2, ry: box.h / 2 }));
+    else if (s.type === "arrow" || s.type === "line") {
+      const [p, q] = cvEnds(s);
+      el.appendChild(cvSvg("line", { class: "hit", x1: p[0], y1: p[1], x2: q[0], y2: q[1] }));
+      el.appendChild(cvSvg("line", Object.assign({ x1: p[0], y1: p[1], x2: q[0], y2: q[1] }, s.type === "arrow" ? { "marker-end": "url(#cvHead)" } : {})));
+    } else if (s.type === "pen" && s.points && s.points.length) {
+      const d = "M" + s.points.map((p) => p[0] + " " + p[1]).join("L");
+      el.appendChild(cvSvg("path", { class: "hit", d })); el.appendChild(cvSvg("path", { d }));
+    } else if (s.type === "text") el.appendChild(cvSvg("rect", { class: "hitbox", x: box.x, y: box.y, width: box.w, height: box.h }));
+    if (s.text && s.type !== "pen") {
+      let fx = box.x, fy = box.y, fw = box.w, fh = box.h;
+      if (s.type === "arrow" || s.type === "line") { fw = 160; fh = 40; fx = box.x + box.w / 2 - 80; fy = box.y + box.h / 2 - 20; }
+      const fo = cvSvg("foreignObject", { x: fx, y: fy, width: Math.max(fw, 20), height: Math.max(fh, 20) });
+      const div = document.createElement("div");
+      div.className = "cv-label"; div.textContent = s.text;
+      fo.appendChild(div); el.appendChild(fo);
+    }
+    if (cv.sel.has(s.id)) {
+      el.appendChild(cvSvg("rect", { class: "cv-selbox", x: box.x - 4, y: box.y - 4, width: box.w + 8, height: box.h + 8 }));
+      if (cv.sel.size === 1 && !["arrow", "line", "pen"].includes(s.type))
+        el.appendChild(cvSvg("rect", { class: "cv-handle", "data-handle": "1", x: box.x + box.w - 5 / v.k, y: box.y + box.h - 5 / v.k, width: 10 / v.k, height: 10 / v.k }));
+    }
+    g.appendChild(el);
+  }
+  if (cv.drag && cv.drag.temp) g.appendChild(cv.drag.temp);
+}
+function cvPoint(out, e) {
+  const r = out.querySelector(".cv-svg").getBoundingClientRect();
+  return [(e.clientX - r.left - cv.view.x) / cv.view.k, (e.clientY - r.top - cv.view.y) / cv.view.k];
+}
+function cvZoom(out, f, at) {
+  const r = out.querySelector(".cv-svg").getBoundingClientRect(), v = cv.view;
+  const [sx, sy] = at || [r.width / 2, r.height / 2];
+  const k = Math.max(0.2, Math.min(4, v.k * f));
+  v.x = sx - (sx - v.x) * (k / v.k); v.y = sy - (sy - v.y) * (k / v.k); v.k = k;
+  cvDraw(out);
+}
+function cvFit(out) {
+  const r = out.querySelector(".cv-svg").getBoundingClientRect();
+  if (!cv.shapes.length || !r.width) { cv.view = { x: 40, y: 40, k: 1 }; return cvDraw(out); }
+  const bs = cv.shapes.map(cvBounds);
+  const x0 = Math.min(...bs.map((b) => b.x)), y0 = Math.min(...bs.map((b) => b.y));
+  const x1 = Math.max(...bs.map((b) => b.x + b.w)), y1 = Math.max(...bs.map((b) => b.y + b.h));
+  const k = Math.max(0.2, Math.min(1.5, Math.min((r.width - 80) / Math.max(x1 - x0, 1), (r.height - 80) / Math.max(y1 - y0, 1))));
+  cv.view = { k, x: (r.width - (x1 - x0) * k) / 2 - x0 * k, y: (r.height - (y1 - y0) * k) / 2 - y0 * k };
+  cvDraw(out);
+}
+function cvEditText(out, s) {
+  const wrap = out.querySelector(".cv-wrap"), v = cv.view, box = cvBounds(s);
+  out.querySelector(".cv-edit") && out.querySelector(".cv-edit").remove();
+  const ta = document.createElement("textarea");
+  ta.className = "cv-edit"; ta.value = s.text || "";
+  const w = s.type === "arrow" || s.type === "line" ? 160 : Math.max(box.w, 60), h = s.type === "arrow" || s.type === "line" ? 40 : Math.max(box.h, 32);
+  const x = s.type === "arrow" || s.type === "line" ? box.x + box.w / 2 - 80 : box.x, y = s.type === "arrow" || s.type === "line" ? box.y + box.h / 2 - 20 : box.y;
+  Object.assign(ta.style, { left: (x * v.k + v.x) + "px", top: (y * v.k + v.y) + "px", width: (w * v.k) + "px", height: (h * v.k) + "px", fontSize: (13 * v.k) + "px" });
+  wrap.appendChild(ta); ta.focus(); ta.select();
+  const done = (keep) => {
+    if (!ta.isConnected) return;
+    const text = ta.value; ta.remove();
+    if (keep && text !== (s.text || "")) { cvSnap(); s.text = text; }
+    if (s.type === "text" && !s.text) cv.shapes = cv.shapes.filter((x) => x !== s);
+    cvChanged(out); wrap.focus();
+  };
+  ta.onblur = () => done(true);
+  ta.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); done(false); } if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); done(true); } };
+}
+function cvBind(out) {
+  const wrap = out.querySelector(".cv-wrap"), svg = out.querySelector(".cv-svg");
+  const newId = () => "s_" + Math.random().toString(16).slice(2, 10);
+  svg.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 && e.button !== 1) return;
+    wrap.focus();
+    const p = cvPoint(out, e), hit = e.target.closest(".cv-shape"), handle = e.target.dataset && e.target.dataset.handle;
+    svg.setPointerCapture(e.pointerId);
+    if (e.button === 1 || (cv.tool === "select" && !hit) || e.target.classList.contains("cv-bg") && cv.tool === "select") {
+      if (cv.tool === "select" && !e.shiftKey && !hit) { cv.sel = new Set(); cvDraw(out); cvPaintBar(out); }
+      cv.drag = { kind: "pan", sx: e.clientX, sy: e.clientY, vx: cv.view.x, vy: cv.view.y };
+      return;
+    }
+    if (cv.tool === "select") {
+      const id = hit.dataset.id;
+      if (e.shiftKey) { cv.sel.has(id) ? cv.sel.delete(id) : cv.sel.add(id); }
+      else if (!cv.sel.has(id)) cv.sel = new Set([id]);
+      cvSnap();
+      cv.drag = { kind: handle ? "resize" : "move", p, moved: false, orig: JSON.stringify(cv.shapes) };
+      cvDraw(out); cvPaintBar(out);
+      return;
+    }
+    if (cv.tool === "text") {
+      cvSnap();
+      const s = { id: newId(), type: "text", x: p[0], y: p[1] - 10, w: 220, h: 40, text: "", color: cv.color };
+      cv.shapes.push(s); cv.sel = new Set([s.id]); cv.tool = "select"; cvDraw(out); cvPaintBar(out);
+      return cvEditText(out, s);
+    }
+    const from = (cv.tool === "arrow" || cv.tool === "line") && hit ? hit.dataset.id : null;
+    cv.drag = { kind: "make", p, from, points: [p] };
+  });
+  svg.addEventListener("pointermove", (e) => {
+    const d = cv.drag; if (!d) return;
+    if (d.kind === "pan") { cv.view.x = d.vx + e.clientX - d.sx; cv.view.y = d.vy + e.clientY - d.sy; return cvDraw(out); }
+    const p = cvPoint(out, e), dx = p[0] - d.p[0], dy = p[1] - d.p[1];
+    if (d.kind === "move" || d.kind === "resize") {
+      const orig = JSON.parse(d.orig);
+      d.moved = d.moved || Math.abs(dx) + Math.abs(dy) > 2;
+      for (const s of cv.shapes) {
+        if (!cv.sel.has(s.id)) continue;
+        const o = orig.find((x) => x.id === s.id);
+        if (d.kind === "resize") { s.w = Math.max(20, o.w + dx); s.h = Math.max(20, o.h + dy); continue; }
+        s.x = o.x + dx; s.y = o.y + dy;
+        if (o.points) s.points = o.points.map((q) => [q[0] + dx, q[1] + dy]);
+      }
+      return cvDraw(out);
+    }
+    if (cv.tool === "pen") d.points.push(p);
+    d.end = p;
+    const t = cv.tool, x = Math.min(d.p[0], p[0]), y = Math.min(d.p[1], p[1]);
+    let temp;
+    if (t === "pen") temp = cvSvg("path", { d: "M" + d.points.map((q) => q[0] + " " + q[1]).join("L") });
+    else if (t === "arrow" || t === "line") temp = cvSvg("line", Object.assign({ x1: d.p[0], y1: d.p[1], x2: p[0], y2: p[1] }, t === "arrow" ? { "marker-end": "url(#cvHead)" } : {}));
+    else if (t === "ellipse") temp = cvSvg("ellipse", { cx: x + Math.abs(dx) / 2, cy: y + Math.abs(dy) / 2, rx: Math.abs(dx) / 2, ry: Math.abs(dy) / 2 });
+    else temp = cvSvg("rect", { x, y, width: Math.abs(dx), height: Math.abs(dy), rx: 8 });
+    const g = cvSvg("g", { class: "cv-shape cv-temp t-" + t + " c-" + cv.color }); g.appendChild(temp);
+    d.temp = g; cvDraw(out);
+  });
+  const up = (e) => {
+    const d = cv.drag; if (!d) return;
+    cv.drag = null;
+    if (d.kind === "pan") return;
+    if (d.kind === "move" || d.kind === "resize") { if (d.moved) cvChanged(out); else { cv.undo.pop(); cvDraw(out); } return; }
+    const t = cv.tool, p = d.end || d.p, dx = p[0] - d.p[0], dy = p[1] - d.p[1], small = Math.abs(dx) < 6 && Math.abs(dy) < 6;
+    cvSnap();
+    let s;
+    if (t === "pen") { if (d.points.length < 2) { cv.undo.pop(); return cvDraw(out); } s = { id: newId(), type: "pen", x: 0, y: 0, w: 0, h: 0, points: d.points.map((q) => [Math.round(q[0]), Math.round(q[1])]) }; }
+    else if (t === "arrow" || t === "line") {
+      if (small) { cv.undo.pop(); return cvDraw(out); }
+      const target = e.target.closest && e.target.closest(".cv-shape:not(.cv-temp)");
+      const to = target && target.dataset.id !== d.from ? target.dataset.id : null;
+      s = { id: newId(), type: t, x: d.p[0], y: d.p[1], w: dx, h: dy, from: d.from, to };
+    } else {
+      const w = small ? (t === "sticky" ? 160 : 160) : Math.abs(dx), h = small ? (t === "sticky" ? 120 : 90) : Math.abs(dy);
+      s = { id: newId(), type: t, x: small ? d.p[0] - w / 2 : Math.min(d.p[0], p[0]), y: small ? d.p[1] - h / 2 : Math.min(d.p[1], p[1]), w, h, text: "" };
+    }
+    s.color = t === "sticky" && cv.color === "default" ? "yellow" : cv.color;
+    cv.shapes.push(s); cv.sel = new Set([s.id]);
+    if (t !== "pen") cv.tool = "select";
+    cvChanged(out);
+    if (t === "sticky" || (small && (t === "rect" || t === "ellipse"))) cvEditText(out, s);
+  };
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", up);
+  svg.addEventListener("dblclick", (e) => {
+    const hit = e.target.closest(".cv-shape");
+    if (hit) { const s = cv.shapes.find((x) => x.id === hit.dataset.id); if (s && s.type !== "pen") cvEditText(out, s); return; }
+    cvSnap();
+    const p = cvPoint(out, e), s = { id: newId(), type: "text", x: p[0], y: p[1] - 10, w: 220, h: 40, text: "", color: cv.color };
+    cv.shapes.push(s); cv.sel = new Set([s.id]); cvDraw(out); cvEditText(out, s);
+  });
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const r = svg.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) cvZoom(out, Math.exp(-e.deltaY / 300), [e.clientX - r.left, e.clientY - r.top]);
+    else { cv.view.x -= e.deltaX; cv.view.y -= e.deltaY; cvDraw(out); }
+  }, { passive: false });
+  wrap.addEventListener("keydown", (e) => {
+    if (e.target !== wrap) return;
+    if ((e.key === "Delete" || e.key === "Backspace") && cv.sel.size) { e.preventDefault(); return cvDelete(out); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); return cvUndo(out); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") { e.preventDefault(); cv.sel = new Set(cv.shapes.map((s) => s.id)); cvDraw(out); return cvPaintBar(out); }
+    if (e.key === "Escape" && (cv.sel.size || cv.tool !== "select")) { e.preventDefault(); e.stopPropagation(); cv.sel = new Set(); cv.tool = "select"; cvDraw(out); return cvPaintBar(out); }
+    if (e.key === "Enter" && cv.sel.size === 1) { e.preventDefault(); return cvEditText(out, cvSelected()[0]); }
+    const tool = !e.metaKey && !e.ctrlKey && !e.altKey && CV_TOOLS.find((t) => t[2] === e.key.toLowerCase());
+    if (tool) { cv.tool = tool[0]; cvPaintBar(out); }
+  });
+}
 // Documents (nanokit/documents.py over /v1/documents): the list, then one open to edit (saved as you type, on its
 // revision: a 409 means the model changed it meanwhile) or to read; the model's changes show as they're made.
 const docs = { open: null, mode: "edit", timer: 0, poll: 0, dirty: false, saving: false };

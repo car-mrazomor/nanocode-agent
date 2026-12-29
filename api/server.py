@@ -530,6 +530,8 @@ class ApiServer:
             return await write_json(writer, 200, await asyncio.to_thread(
                 api_session_info, session_id, self.chats.get(session_id),
                 any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
+        if parts[:2] == ["v1", "canvas"]:
+            return await self.canvas(method, parts[2:], body, writer)
         if parts[:2] == ["v1", "documents"]:
             return await self.documents(method, parts[2:], body, writer)
         if method == "GET" and parts[:2] == ["v1", "widgets"] and len(parts) == 3:
@@ -1016,6 +1018,35 @@ class ApiServer:
         except docs.Conflict as e:
             return await write_json(writer, 409, {"error": {"message": str(e), "type": "conflict"}, "document": e.doc})
         except ValueError as e:
+            raise ApiError(400, str(e)) from None
+        raise ApiError(404, "not found", "not_found")
+
+    async def canvas(self, method, rest, body, writer):
+        """Whiteboards (nanokit/canvas.py): the page sends the whole board on its revision (409 if it's older)."""
+        from nanokit import canvas
+        try:
+            if not rest and method == "GET":
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(canvas.listing)})
+            if not rest and method == "POST":
+                data = parse_json(body)
+                return await write_json(writer, 200, await asyncio.to_thread(canvas.create, data.get("title"), data.get("shapes") or []))
+            if len(rest) == 1 and method == "GET":
+                b = await asyncio.to_thread(canvas.get, rest[0])
+                if b is None:
+                    raise KeyError(rest[0])
+                return await write_json(writer, 200, b)
+            if len(rest) == 1 and method in ("PUT", "PATCH"):
+                data = parse_json(body)
+                b = await asyncio.to_thread(canvas.put, rest[0], data.get("shapes"), data.get("title"), data.get("rev"), "you")
+                return await write_json(writer, 200, b)
+            if len(rest) == 1 and method == "DELETE":
+                await asyncio.to_thread(canvas.remove, rest[0])
+                return await write_json(writer, 200, {"id": rest[0], "deleted": True})
+        except KeyError:
+            raise ApiError(404, "no such board", "not_found") from None
+        except canvas.Conflict as e:
+            return await write_json(writer, 409, {"error": {"message": str(e), "type": "conflict"}, "board": e.board})
+        except (ValueError, TypeError) as e:
             raise ApiError(400, str(e)) from None
         raise ApiError(404, "not found", "not_found")
 
