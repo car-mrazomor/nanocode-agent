@@ -599,6 +599,32 @@ def test_the_changes_pane_and_review_comments(browser, app):
     page.context.close()
 
 
+def test_session_info_and_ports(browser, app):
+    import socket
+    app.replies = [[tool_call_chunk("c1", "write", {"path": "notes.txt", "content": "hi\n"})], text_chunks("Wrote it.")]
+    page = open_page(browser, app)
+    send(page, "write notes")
+    until(page, "!state.busy && document.querySelector('#chat').textContent.includes('Wrote it.')")
+    Path(".nanocode/scratch", page.evaluate("state.session")).mkdir(parents=True)
+    Path(".nanocode/scratch", page.evaluate("state.session"), "draft.md").write_text("x" * 2048)
+    page.evaluate("openPanel('info')")
+    until(page, "!!document.querySelector('#toolBody .si-tools')")
+    body = page.inner_text("#toolBody")
+    assert "write × 1" in body and "notes.txt" in body and "draft.md" in body and "2.0 KB" in body
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0)); listener.listen()
+    port = listener.getsockname()[1]
+    try:
+        page.evaluate("openPanel('ports')")
+        until(page, f"!!document.querySelector('#toolBody .pt-row') && document.querySelector('#toolBody').textContent.includes(':{port}')")
+        row = page.locator(f"#toolBody .pt-row:has-text(':{port}')")
+        assert row.locator("a").get_attribute("href") == f"http://127.0.0.1:{port}/"
+    finally:
+        listener.close()
+    assert page.errors == []
+    page.context.close()
+
+
 def test_the_top_bar_and_its_menu(browser, app):
     page = open_page(browser, app)
     send(page, "hello")

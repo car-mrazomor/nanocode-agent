@@ -456,6 +456,17 @@ class ApiServer:
             session_id = api_session_id(parts[2])
             tab = self.chats.get(session_id)
             return await write_json(writer, 200, await asyncio.to_thread(api_context, session_id, tab))
+        if method == "GET" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["info"]:
+            session_id = api_session_id(parts[2])
+            return await write_json(writer, 200, await asyncio.to_thread(
+                api_session_info, session_id, self.chats.get(session_id),
+                any(r.session_id == session_id and not r.done and not r.command for r in self.runs.values())))
+        if method == "GET" and path == "/v1/ports":
+            from nanokit import ports
+            try:
+                return await write_json(writer, 200, {"object": "list", "data": await asyncio.to_thread(ports.listening, getattr(self, "port", None))})
+            except RuntimeError as e:
+                raise ApiError(400, str(e)) from None
         if method == "POST" and parts[:2] == ["v1", "sessions"] and parts[3:] == ["pin"]:
             session_id = api_session_id(parts[2])
             return await write_json(writer, 200, {"id": session_id, "pinned": set_pinned(session_id, bool(parse_json(body).get("pinned", True)))})
@@ -1656,6 +1667,61 @@ def api_context(session_id, tab=None):
             "auto_compact": nc.st.config.get("auto_compact") is not False, "auto_compact_applies": not claude,
             "auto_compact_at": None if claude else round(min(100.0, 100 * (overhead + 0.8 * budget) / total)),
             "can_compact": asked >= 2, "can_change": bool(nc.st.auto_approve)}
+
+
+def api_session_info(session_id, tab=None, running=False):
+    """What the Session Info pane shows: the chat's file and folder, its model and usage, the tools it used, the
+    files it changed, its scratch folder, and the chats it was handed off from or to."""
+    info = api_context(session_id, tab)
+    try:
+        data = read_session_file(session_id)
+    except ApiError:
+        data = {}
+    if tab is not None and tab.messages:
+        messages = list(tab.messages)
+    else:
+        messages = data.get("messages") or nc.turns_to_messages(nc.saved_turns(data))
+    tools, files, commands = {}, [], 0
+    for m in messages:
+        for call in m.get("tool_calls") or []:
+            fn = call.get("function") or {}
+            name = fn.get("name") or "?"
+            tools[name] = tools.get(name, 0) + 1
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except (TypeError, ValueError):
+                args = {}
+            if name in ("write", "edit", "notebook_edit") and isinstance(args, dict) and isinstance(args.get("path"), str):
+                if args["path"] not in files:
+                    files.append(args["path"])
+            if name == "bash":
+                commands += 1
+    scratch = Path(".nanocode/scratch") / session_id
+    scratch_files = []
+    if scratch.is_dir():
+        for f in sorted(scratch.rglob("*"))[:200]:
+            if f.is_file():
+                scratch_files.append({"path": str(f.relative_to(scratch)), "size": f.stat().st_size})
+    times = [m.get("time") for m in messages if isinstance(m.get("time"), (int, float))]
+    def title_of(sid):
+        try:
+            return read_session_file(sid).get("title") or sid
+        except ApiError:
+            return None
+    linked = {}
+    for key in ("handed_off_from", "handed_off_to"):
+        sid = data.get(key) or ((tab.session or {}).get(key) if tab is not None else None)
+        if isinstance(sid, str) and SESSION_ID_RE.match(sid):
+            t = title_of(sid)
+            if t:
+                linked[key] = {"id": sid, "title": t}
+    info.update({"object": "nanocode.session_info", "title": data.get("title") or ((tab.session or {}).get("title") if tab else "") or "",
+                 "folder": os.getcwd(), "file": str(nc.sessions_dir() / f"{session_id}.json") if data else None,
+                 "created": data.get("created"), "first_message": min(times) if times else None,
+                 "last_message": max(times) if times else None, "tools": dict(sorted(tools.items(), key=lambda t: -t[1])),
+                 "files_changed": files[:200], "commands": commands, "scratch": str(scratch),
+                 "scratch_files": scratch_files, "linked": linked, "running": running})
+    return info
 
 
 async def api_notes(method, rest, query, body):

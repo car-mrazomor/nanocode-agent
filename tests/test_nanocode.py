@@ -1717,3 +1717,10 @@ def test_selecting_in_the_prompt_and_at_the_chat_edge(sandbox, monkeypatch):
     assert seen["arrow"] == (" X new world", None)
     assert seen["pinned"] and seen["no_jump"]
     assert seen["slow"] is not None and 1 <= 300 - nc.st.view["height"] - seen["slow"][0] <= 9   # ~12 rows a second
+
+
+def test_a_chat_has_a_scratch_folder_but_a_temporary_one_doesnt(sandbox):
+    nc.st.session = {"id": "20260101-000000-cccc", "title": "x"}
+    assert ".nanocode/scratch/20260101-000000-cccc/" in nc.build_system_prompt()
+    nc.st.session = {"id": "20260101-000000-dddd", "title": "x", "temporary": True}
+    assert "Scratch folder" not in nc.build_system_prompt()

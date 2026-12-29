@@ -36,6 +36,7 @@ nanokit/notebooks.py
 nanokit/outbox.py
 nanokit/permissions.py
 nanokit/plugins.py
+nanokit/ports.py
 nanokit/providers.py
 nanokit/remote.py
 nanokit/sessions.py

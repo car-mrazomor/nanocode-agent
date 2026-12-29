@@ -284,6 +284,19 @@ body.detail-1 #chat > .thread, body.detail-1 #chat > .msg.notice { display: none
 .ch-note .said { white-space: pre-wrap; }
 .ch-note .row button { height: 26px; }
 .ch-empty { padding: 16px 4px; color: color-mix(in srgb, var(--fg) 55%, transparent); font-size: 12px; }
+/* Session Info and Ports */
+.si-tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.si-tools span { font-size: 11px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: color-mix(in srgb, var(--fg) 75%, transparent); font-family: var(--font-mono, ui-monospace, monospace); }
+.si-files { font-family: var(--font-mono, ui-monospace, monospace); font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
+.si-files span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.si-files .m { color: color-mix(in srgb, var(--fg) 45%, transparent); }
+.kv a { color: var(--fg); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.pt-row .t { font-family: var(--font-mono, ui-monospace, monospace); }
+.pt-row .t b { font-weight: 600; margin-right: 8px; }
+.pt-row a { font-size: 12px; color: var(--red); text-decoration: none; flex: none; }
+.pt-row a:hover { text-decoration: underline; }
+.pt-row.own .t b::after { content: " nanocode"; font-weight: 400; color: var(--red); font-size: 11px; }
+.pt-more > summary { cursor: pointer; font-size: .75rem; color: color-mix(in srgb, var(--fg) 65%, transparent); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 10px; }
 /* The model's question (ask_user), in the chat and in the Inbox */
 .msg.question { align-self: flex-start; margin-left: 8px; max-width: min(560px, 92%); background: var(--panel); border: 1px solid color-mix(in srgb, var(--red) 35%, var(--border)); border-radius: 8px; gap: 8px; }
 .msg.question .q-head, .inbox-q .q-head { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--red); font-weight: 600; }
@@ -4920,6 +4933,8 @@ const PANELS = [
     forms: [{ placeholder: "every day at 9:00 | summarize yesterday's commits", run: (v) => "/cron add " + v, button: "Schedule" },
             { placeholder: "pause|resume|remove|run <id>", run: (v) => "/cron " + v, button: "Run" }] },
   { id: "changes", label: "Changes", icon: "diff", desc: "What changed in the project, as git sees it. Click a line to leave a comment; send them to the chat for the model to address." },
+  { id: "info", label: "Session Info", icon: "info", desc: "This chat: where it's kept, its model and usage, what it did, and its scratch folder." },
+  { id: "ports", label: "Ports", icon: "globe", desc: "Programs listening on this machine: the ones started in this project first (a dev server the model ran), then the rest." },
   { id: "checkpoints", label: "Checkpoints", icon: "undo", cmd: "/rollback", desc: "Every turn's file changes, kept apart from your git repo.",
     buttons: [{ label: "Undo last turn", cmd: "/undo" }, { label: "Redo", cmd: "/redo" }],
     forms: [{ placeholder: "Turn number to go back to", run: (v) => "/rollback " + v, button: "Restore" }] },
@@ -4996,6 +5011,8 @@ function openPanel(id, arg) {
   if (id === "settings") { panel.querySelector(".desc").remove(); return settingsPanel(out, arg); }
   if (id === "inbox") return inboxPanel(out);
   if (id === "changes") return changesPanel(out);
+  if (id === "info") return infoPanel(out);
+  if (id === "ports") return portsPanel(out);
   const show = (cmd) => {
     const term = document.createElement("div");
     term.className = "term";
@@ -7612,6 +7629,61 @@ function changesSendButton() {
     submit();
   };
 }
+// Session Info: GET /v1/sessions/{id}/info.
+async function infoPanel(out) {
+  if (!out) return;
+  if (!state.session || state.temp) { out.innerHTML = '<div class="ch-empty">' + (state.temp ? "A temporary chat isn't kept anywhere: there's nothing more to show." : "Start or open a chat to see its details.") + "</div>"; return; }
+  out.innerHTML = '<div class="ch-empty">Reading…</div>';
+  let d;
+  try { d = await api("GET", "/v1/sessions/" + encodeURIComponent(state.session) + "/info"); }
+  catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "info") return;
+  const when = (t) => t ? new Date(t * 1000).toLocaleString() : "";
+  const num = (n) => Number(n || 0).toLocaleString();
+  const kv = (rows) => '<div class="card"><div class="kv">' + rows.filter((r) => r[1] !== "" && r[1] != null)
+    .map(([k, v, raw]) => "<span>" + esc(k) + "</span><b>" + (raw ? v : esc(String(v))) + "</b>").join("") + "</div></div>";
+  const link = (l) => l ? '<a data-open="' + esc(l.id) + '">' + esc(l.title) + "</a>" : "";
+  const sec = (title, body) => '<div class="section"><h3>' + esc(title) + "</h3>" + body + "</div>";
+  const toolNames = Object.entries(d.tools || {});
+  out.innerHTML =
+    sec("This chat", kv([["Title", d.title || "untitled"], ["Id", d.id], ["Started", when(d.created || d.first_message)], ["Last message", when(d.last_message)],
+      ["Status", d.running ? "a reply is being written" : "idle"], ["Folder", d.folder], ["Kept in", d.file || "not saved yet"],
+      ["Handed off from", link(d.linked && d.linked.handed_off_from), true], ["Handed off to", link(d.linked && d.linked.handed_off_to), true]])) +
+    sec("Model and usage", kv([["Model", d.model], ["Provider", d.provider], ["Messages", num(d.messages)],
+      ["Context", num(d.used_tokens) + " of " + num(d.context_length) + " tokens (" + d.percent + "%)"],
+      ["Tokens in / out", num(d.tokens_in) + " / " + num(d.tokens_out)],
+      ["Cache hits", d.tokens_in ? Math.round(100 * d.tokens_cached / d.tokens_in) + "% of the input" : ""],
+      ["Cost", d.cost ? "$" + d.cost.toFixed(4) : ""]])) +
+    sec("What it did", (toolNames.length ? '<div class="si-tools">' + toolNames.map(([n, c]) => "<span>" + esc(n) + " × " + c + "</span>").join("") + "</div>" : '<div class="empty-note" style="padding:0">No tools used yet.</div>') +
+      (d.files_changed.length ? '<div class="si-files" style="margin-top:10px">' + d.files_changed.map((f) => "<span>" + esc(f) + "</span>").join("") + "</div>" : "")) +
+    sec("Scratch folder", '<div class="si-files"><span class="m">' + esc(d.scratch) + "/</span>" +
+      (d.scratch_files.length ? d.scratch_files.map((f) => "<span>" + esc(f.path) + ' <span class="m">' + esc(fmtSize(f.size)) + "</span></span>").join("") : '<span class="m">Empty: the model keeps scratch work for this chat here (notes, downloads, experiments).</span>') + "</div>");
+  for (const a of out.querySelectorAll("a[data-open]")) a.onclick = () => { closeTool(); openSession(a.dataset.open); };
+}
+// Ports: GET /v1/ports, read again every few seconds while the pane is open.
+let portsTimer = 0;
+async function portsPanel(out) {
+  clearTimeout(portsTimer);
+  if (!out || state.tool !== "ports" || $("toolWrap").hidden) return;
+  let list;
+  try { list = (await api("GET", "/v1/ports")).data; }
+  catch (e) { out.innerHTML = '<div class="ch-empty"></div>'; out.firstChild.textContent = e.message; return; }
+  if (state.tool !== "ports") return;
+  const openMore = !!out.querySelector(".pt-more[open]");
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+  const rows = (ps) => ps.map((p) => {
+    const reach = local || !p.local_only;
+    return '<div class="pick pt-row' + (p.nanocode ? " own" : "") + '"><span class="t"><b>:' + p.port + "</b>" + esc(p.command || "?") + '</span><span class="m">' +
+      esc((p.pid ? "pid " + p.pid : "") + (p.local_only ? " · this machine only" : "")) + "</span>" +
+      (reach && !p.nanocode ? '<a target="_blank" rel="noopener" href="' + esc(location.protocol + "//" + location.hostname + ":" + p.port + "/") + '">Open ↗</a>' : "") + "</div>";
+  }).join("");
+  const here = list.filter((p) => p.here), rest = list.filter((p) => !p.here);
+  out.innerHTML = '<div class="section"><h3>Started in this project' + (here.length ? " · " + here.length : "") + "</h3>" +
+    (here.length ? '<div class="picklist">' + rows(here) + "</div>" : '<div class="empty-note" style="padding:0 0 12px">Nothing listening: when the model starts a dev server here, it shows up.</div>') + "</div>" +
+    (rest.length ? '<details class="pt-more"' + (openMore ? " open" : "") + "><summary>Elsewhere on this machine · " + rest.length + '</summary><div class="picklist">' + rows(rest) + "</div></details>" : "") +
+    (local ? "" : '<div class="empty-note" style="padding:0">You\'re on another device: a port open only to this machine can\'t be opened from here.</div>');
+  portsTimer = setTimeout(() => portsPanel(out), 5000);
+}
 // The model's question (the ask_user tool): its turn waits for the answer, given here or in the Inbox.
 function questionForm(q, box, after) {
   box.innerHTML = '<div class="q-head">' + icon("help") + '<span>The model asks</span></div><div class="q-text"></div>' +
@@ -7720,6 +7792,7 @@ function moreMenu(from) {
     ["fork", "Fork", () => forkChat(state.session)],
     ["info", "Recap", () => needChat("recap") && command("/recap")],
     ["send", "Hand off", () => needChat("hand off") && handoffChat()],
+    ["info", "Session info", () => openPanel("info")],
     ["eye", "Detail: " + DETAIL[detail()].label, () => setDetail(detail() % 3 + 1, true)],
     ["download", "Export Markdown", () => exportChat(state.session, "md")],
     ["file", "Export JSON", () => exportChat(state.session, "json")],

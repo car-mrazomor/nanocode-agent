@@ -3142,6 +3142,14 @@ TOOL_FILTER = contextvars.ContextVar("tool_filter", default=None)  # sub-agents 
 TEMPORARY_HIDDEN_TOOLS = {"remember", "skill", "save_skill", "session_search"}
 
 
+def scratch_dir():
+    """This chat's own folder for scratch work, .nanocode/scratch/<chat id> (None for a temporary chat)."""
+    sid = (st.session or {}).get("id")
+    if not sid or is_temporary() or not re.match(r"^[\w.-]{1,64}$", sid):
+        return None
+    return f".nanocode/scratch/{sid}"
+
+
 def is_temporary():
     return bool((st.session or {}).get("temporary"))
 
@@ -3174,6 +3182,11 @@ def build_system_prompt():
     if temporary:
         parts.append("# Temporary chat\nThe user started a temporary chat: it isn't saved, and no memory or skills "
                      "are used. Don't save anything to memory or as a skill, and don't look up past chats.")
+    scratch = scratch_dir()
+    if scratch:
+        parts.append(f"# Scratch folder\nThis chat has a folder of its own for scratch work (notes, downloads, "
+                     f"experiments, files the user doesn't need in the project): {scratch}/ . Create it when you "
+                     f"first need it. Keep the project itself for what belongs in it.")
     memories = [] if temporary else memory_files()
     if memories:
         parts.append("# Memory\nFacts, preferences and lessons saved earlier. Follow them.")
